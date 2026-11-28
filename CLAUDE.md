@@ -86,4 +86,4 @@ Handanimationen (Abzug, Repetieren, Nachladen, Auslöser). Git-Repository angele
 Offen / Ideen:
 - Feinschliff Balancing mit echten Spielrunden (Bot weicht nicht aus, zielt mittelmäßig)
 - Grafik: Kreatur bei Gegenlicht nur Silhouette; Taschenlampe brennt nahe helle Flächen aus
-- Ton für neue Abläufe (Repetieren/Nachladen sind vertont? prüfen), fallende Blätter
+- Ton: eigenes Repetier-Geräusch nach dem Schuss fehlt (Nachladen hat `audio.reload`)
