@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "schattentann",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["--hot", "server.js"],
+      "port": 3000
+    }
+  ]
+}

@@ -1,0 +1,739 @@
+// Inventar, Werkzeuge, platzierbare Objekte (Wildkamera, Falle, Köder), Fackeln
+import * as THREE from "three";
+import { CFG, G, nightFactor } from "./state.js";
+import { Input } from "./input.js";
+import { heightAt } from "./terrain.js";
+import { lineBlocked } from "./world.js";
+import { clamp, lerp, fmtTime, angleDiff } from "./util.js";
+import { buildArm, GRIPS } from "./hands.js";
+
+export const SLOTS = [
+  { id: "rifle", name: "Gewehr" },
+  { id: "camera", name: "Kamera" },
+  { id: "trailcam", name: "Wildkamera" },
+  { id: "trap", name: "Bärenfalle" },
+  { id: "bait", name: "Köder" },
+  { id: "flare", name: "Leuchtfackel" },
+  { id: "binoculars", name: "Fernglas" },
+  { id: "knocker", name: "Klopfholz" },
+];
+
+const MAX = { trailcam: 3, trap: 2, bait: 3, flare: 3, reserve: 20 };
+const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
+
+function bx(w, h, d, m, x = 0, y = 0, z = 0) {
+  const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  o.position.set(x, y, z);
+  return o;
+}
+function cy(r1, r2, h, m, seg = 10) {
+  return new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m);
+}
+
+function glowTexture(color) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, color);
+  grd.addColorStop(0.3, color.replace("1)", "0.5)"));
+  grd.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// ------- Modelle -------
+function rifleModel() {
+  const g = new THREE.Group();
+  const wood = lam(0x5a3a22), metal = lam(0x26282b);
+  g.add(bx(0.055, 0.1, 0.34, wood, 0, -0.02, 0.12));
+  g.add(bx(0.05, 0.065, 0.32, metal, 0, 0.01, -0.18));
+  g.add(bx(0.045, 0.05, 0.3, wood, 0, -0.02, -0.38));
+  const barrel = cy(0.011, 0.013, 0.62, metal, 8);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 0.03, -0.55);
+  g.add(barrel);
+  const scope = cy(0.021, 0.021, 0.24, metal, 10);
+  scope.rotation.x = Math.PI / 2;
+  scope.position.set(0, 0.082, -0.16);
+  g.add(scope);
+  const bolt = bx(0.05, 0.015, 0.015, metal, 0.04, 0.03, -0.06);
+  g.add(bolt);
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.0035, 5, 14, Math.PI), metal);
+  guard.rotation.set(0, Math.PI / 2, Math.PI);
+  guard.position.set(0, -0.06, -0.045);
+  g.add(guard);
+  const trigger = bx(0.006, 0.03, 0.008, metal, 0, -0.07, -0.04);
+  trigger.rotation.x = 0.35;
+  g.add(trigger);
+  g.userData.muzzle = new THREE.Vector3(0, 0.03, -0.88);
+  return g;
+}
+function cameraModel() {
+  const g = new THREE.Group();
+  g.add(bx(0.15, 0.095, 0.06, lam(0x3a3a3e)));
+  const lens = cy(0.032, 0.035, 0.06, lam(0x0d0d0e), 14);
+  lens.rotation.x = Math.PI / 2;
+  lens.position.set(0.02, -0.005, -0.05);
+  g.add(lens);
+  g.add(bx(0.04, 0.02, 0.03, lam(0x77787a), -0.045, 0.055, 0));
+  return g;
+}
+export function trailcamModel() {
+  const g = new THREE.Group();
+  g.add(bx(0.16, 0.24, 0.1, lam(0x4a4a30)));
+  g.add(bx(0.165, 0.06, 0.105, lam(0x34361f), 0, 0.05, 0));
+  const lens = cy(0.03, 0.03, 0.02, lam(0x050505), 12);
+  lens.rotation.x = Math.PI / 2;
+  lens.position.set(0, 0.02, -0.055);
+  g.add(lens);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff2020 }));
+  led.position.set(0.05, -0.07, -0.052);
+  g.add(led);
+  g.userData.led = led;
+  return g;
+}
+export function trapModel() {
+  const g = new THREE.Group();
+  const metal = lam(0x5a5650);
+  g.add(bx(0.5, 0.03, 0.12, metal));
+  const j1 = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.015, 5, 16, Math.PI), metal);
+  const j2 = j1.clone();
+  j1.rotation.set(-Math.PI / 2, 0, 0);
+  j2.rotation.set(-Math.PI / 2, 0, Math.PI);
+  g.add(j1, j2);
+  g.add(cy(0.06, 0.06, 0.02, metal, 10));
+  g.userData.jaws = [j1, j2];
+  return g;
+}
+export function baitModel() {
+  const g = new THREE.Group();
+  const meat = new THREE.Mesh(new THREE.DodecahedronGeometry(0.17, 0), lam(0x6d1e18));
+  meat.scale.set(1.4, 0.6, 1);
+  meat.position.y = 0.08;
+  g.add(meat);
+  const bone = cy(0.025, 0.025, 0.45, lam(0xd8d0bd), 6);
+  bone.rotation.z = Math.PI / 2;
+  bone.position.y = 0.1;
+  g.add(bone);
+  return g;
+}
+function flareModel() {
+  const g = new THREE.Group();
+  const s = cy(0.022, 0.022, 0.24, lam(0xb0281c), 8);
+  s.rotation.x = Math.PI / 2;
+  g.add(s);
+  const cap = cy(0.024, 0.024, 0.04, lam(0x222222), 8);
+  cap.rotation.x = Math.PI / 2;
+  cap.position.z = -0.13;
+  g.add(cap);
+  return g;
+}
+function binocularModel() {
+  const g = new THREE.Group();
+  const m = lam(0x1d2220);
+  for (const x of [-0.04, 0.04]) {
+    const t = cy(0.028, 0.032, 0.13, m, 10);
+    t.rotation.x = Math.PI / 2;
+    t.position.x = x;
+    g.add(t);
+  }
+  g.add(bx(0.05, 0.02, 0.05, m));
+  return g;
+}
+function knockerModel() {
+  const g = new THREE.Group();
+  const s = cy(0.025, 0.035, 0.55, lam(0x6b4a2c), 7);
+  s.rotation.x = Math.PI / 2 - 0.4;
+  g.add(s);
+  return g;
+}
+
+// ------- Hände (Halbfinger-Handschuhe + Jackenärmel, siehe hands.js) -------
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+function attachHands(models) {
+  const add = (id, arms) => {
+    const m = models[id];
+    const s = m.scale.x;
+    for (const a of arms) {
+      // in "sichtbaren" Einheiten gebaut; die Skalierung des Modells wird ausgeglichen
+      const mesh = buildArm(a);
+      mesh.scale.setScalar(1 / s);
+      m.add(mesh);
+    }
+  };
+  // at = Handflächenmitte, fwd = Fingerrichtung (gestreckt), up = Handrücken, elbow bleibt vor der Kamera
+  add("rifle", [
+    { at: V3(0.043, -0.02, 0.075), fwd: V3(0, -0.25, -1), up: V3(1, 0.22, 0), elbow: V3(0.2, -0.32, 0.33), side: 1, pose: GRIPS.trigger },
+    { at: V3(0.002, -0.06, -0.33), fwd: V3(0.8, 0.05, -0.5), up: V3(-0.25, -1, 0), elbow: V3(-0.22, -0.34, -0.12), side: -1, pose: GRIPS.cradle },
+  ]);
+  add("camera", [
+    { at: V3(0.094, -0.02, 0.012), fwd: V3(-0.1, 0.45, -0.9), up: V3(1, 0, 0.2), elbow: V3(0.22, -0.34, 0.1), side: 1, pose: GRIPS.shutter },
+    { at: V3(-0.094, -0.022, 0.012), fwd: V3(0.1, 0.45, -0.9), up: V3(-1, 0, 0.2), elbow: V3(-0.22, -0.34, 0.1), side: -1, pose: GRIPS.wrap },
+  ]);
+  add("binoculars", [
+    { at: V3(0.084, -0.004, 0.03), fwd: V3(-0.25, 0.9, -0.35), up: V3(1, 0.2, 0.1), elbow: V3(0.2, -0.34, 0.12), side: 1, pose: GRIPS.wrap },
+    { at: V3(-0.084, -0.004, 0.03), fwd: V3(0.25, 0.9, -0.35), up: V3(-1, 0.2, 0.1), elbow: V3(-0.2, -0.34, 0.12), side: -1, pose: GRIPS.wrap },
+  ]);
+  add("flare", [{ at: V3(0.04, -0.03, 0.01), fwd: V3(-0.1, 1, -0.1), up: V3(1, 0.1, 0), elbow: V3(0.15, -0.34, 0.2), side: 1, pose: GRIPS.fist }]);
+  add("knocker", [{ at: V3(0.042, 0.03, 0.14), fwd: V3(0, 0.92, -0.39), up: V3(1, 0, 0), elbow: V3(0.15, -0.3, 0.38), side: 1, pose: GRIPS.fist }]);
+  add("bait", [{ at: V3(0.03, -0.05, -0.02), fwd: V3(-0.1, 0.3, -0.95), up: V3(0, -1, 0.3), elbow: V3(0.15, -0.36, 0.2), side: 1, pose: GRIPS.palmUp }]);
+  add("trailcam", [{ at: V3(0.084, -0.04, 0.01), fwd: V3(-0.1, 0.45, -0.9), up: V3(1, 0, 0.2), elbow: V3(0.2, -0.38, 0.15), side: 1, pose: GRIPS.wrap }]);
+}
+
+// ------------------------------------------------------------------
+export class Items {
+  constructor(camera, scene) {
+    this.camera = camera;
+    this.scene = scene;
+    this.sel = 0;
+    this.counts = { trailcam: 3, trap: 2, bait: 3, flare: 3 };
+    this.mag = 5;
+    this.reserve = 20;
+    this.cool = 0;
+    this.reloading = 0;
+    this.aiming = false;
+    this.camNum = 0;
+    this.creaturePhotos = 0;
+    this.lastCreaturePhoto = -99;
+    this.swap = 0;
+    this.useAnim = 0;
+
+    this.vm = new THREE.Group();
+    camera.add(this.vm);
+    this.models = {
+      rifle: rifleModel(), camera: cameraModel(), trailcam: trailcamModel(), trap: trapModel(),
+      bait: baitModel(), flare: flareModel(), binoculars: binocularModel(), knocker: knockerModel(),
+    };
+    for (const [id, m] of Object.entries(this.models)) {
+      m.visible = false;
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      this.vm.add(m);
+    }
+    this.models.rifle.scale.setScalar(0.85);
+    this.models.trap.scale.setScalar(0.5);
+    this.models.trap.rotation.x = 0.9;
+    this.models.trailcam.scale.setScalar(0.8);
+    this.models.bait.scale.setScalar(0.7);
+    attachHands(this.models);
+
+    // vorab angelegte Lichter (konstante Anzahl -> keine Shader-Neukompilierung)
+    this.muzzleLight = new THREE.PointLight(0xffc27a, 0, 25, 2);
+    camera.add(this.muzzleLight);
+    this.muzzleLight.position.set(0.2, -0.1, -1);
+    this.photoLight = new THREE.PointLight(0xe8f0ff, 0, 40, 1.4);
+    camera.add(this.photoLight);
+    this.photoLight.position.set(0, 0, -1.2); // vor der Kamera, damit das Viewmodel nicht überstrahlt
+    this.irLight = new THREE.PointLight(0xffffff, 0, 45, 1.2);
+    scene.add(this.irLight);
+    this.flareLights = [0, 1, 2].map(() => {
+      const l = new THREE.PointLight(0xff3a22, 0, 34, 1.5);
+      scene.add(l);
+      return { light: l, used: false };
+    });
+    this.flareGlowTex = glowTexture("rgba(255,70,40,1)");
+    this.muzzleSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture("rgba(255,200,120,1)"), color: new THREE.Color(4, 3.4, 2.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+    this.muzzleSprite.scale.setScalar(0.35);
+    this.muzzleSprite.visible = false;
+    this.models.rifle.add(this.muzzleSprite);
+    this.muzzleSprite.position.copy(this.models.rifle.userData.muzzle);
+
+    this.thrown = [];
+    this.rt = new THREE.WebGLRenderTarget(256, 144);
+    this.pcam = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 260);
+    this.updateModelVisibility();
+  }
+
+  get slot() { return SLOTS[this.sel]; }
+
+  countLabel(id) {
+    if (id === "rifle") return `${this.mag}/${this.reserve}`;
+    if (id in this.counts) return `${this.counts[id]}`;
+    return "";
+  }
+
+  select(i) {
+    if (i === this.sel || i < 0 || i >= SLOTS.length) return;
+    this.sel = i;
+    this.swap = 1;
+    this.aiming = false;
+    this.reloading = 0;
+    this.updateModelVisibility();
+    G.audio.click(0.5);
+  }
+
+  updateModelVisibility() {
+    for (const [id, m] of Object.entries(this.models)) m.visible = id === this.slot.id;
+  }
+
+  addAmmo(n) {
+    this.reserve = Math.min(MAX.reserve + 10, this.reserve + n);
+    G.hud.note(`+${n} Patronen.`);
+    G.audio.click();
+  }
+
+  restock() {
+    if (G.crateReadyDay > G.day) {
+      G.hud.note("Die Kiste ist leer. Morgen früh kommt Nachschub.");
+      return;
+    }
+    G.crateReadyDay = G.day + 1;
+    this.reserve = Math.max(this.reserve, MAX.reserve);
+    G.player.battery = 100;
+    for (const k of ["trailcam", "trap"]) {
+      const placed = G.placed.filter((p) => p.type === k && !p.broken).length;
+      this.counts[k] = Math.max(this.counts[k], MAX[k] - placed);
+    }
+    this.counts.bait = Math.max(this.counts.bait, MAX.bait);
+    this.counts.flare = Math.max(this.counts.flare, MAX.flare);
+    G.hud.note("Ausrüstung aufgefüllt: Munition, Batterien, Köder, Fackeln.");
+    G.audio.click();
+  }
+
+  rest() {
+    const t = G.time % 24;
+    if (!(t >= 6 && t < 17.5)) {
+      G.hud.note("Nachts schläft hier draußen niemand.");
+      return;
+    }
+    if (G.creature.distanceToPlayer() < 70) {
+      G.hud.note("Du kannst nicht ruhen... irgendetwas ist ganz in der Nähe.");
+      return;
+    }
+    G.hud.fadeOut(() => {
+      G.time = Math.floor(G.time / 24) * 24 + 18;
+      G.player.health = 100;
+      G.player.stamina = 100;
+      G.hud.note("Du wachst auf. Die Sonne geht bald unter.");
+    });
+  }
+
+  // ---------- Hauptschleife ----------
+  update(dt) {
+    const canAct = G.overlay == null && !G.player.dead;
+    if (canAct) {
+      for (let i = 0; i < SLOTS.length; i++) if (Input.hit("Digit" + (i + 1))) this.select(i);
+      if (Input.wheel) this.select((this.sel + Input.wheel + SLOTS.length) % SLOTS.length);
+    }
+    this.cool = Math.max(0, this.cool - dt);
+    this.swap = Math.max(0, this.swap - dt * 4);
+    this.useAnim = Math.max(0, this.useAnim - dt * 3);
+
+    const id = this.slot.id;
+    const rmb = canAct && Input.mouse.has(2);
+    const lmbHit = canAct && Input.clicked.has(0);
+    const lmbHeld = canAct && Input.mouse.has(0);
+
+    this.aiming = false;
+    G.player.fovTarget = 72;
+    G.hud.setBinocular(false);
+
+    if (id === "rifle") {
+      this.aiming = rmb && this.reloading <= 0;
+      if (this.aiming) G.player.fovTarget = 38;
+      if (this.reloading > 0) {
+        this.reloading -= dt;
+        if (this.reloading <= 0) {
+          const n = Math.min(5 - this.mag, this.reserve);
+          this.mag += n;
+          this.reserve -= n;
+          G.audio.click(0.8);
+        }
+      } else if (canAct && Input.hit("KeyR") && this.mag < 5 && this.reserve > 0) {
+        this.reloading = 2.0;
+        G.audio.reload();
+      } else if (lmbHit && this.cool <= 0) {
+        if (this.mag > 0) this.fire();
+        else { G.audio.click(0.7); this.cool = 0.3; }
+      }
+    } else if (id === "camera") {
+      if (lmbHit && this.cool <= 0) this.takePhoto();
+    } else if (id === "binoculars") {
+      if (rmb || lmbHeld) { G.player.fovTarget = 13; G.hud.setBinocular(true); }
+    } else if (id === "knocker") {
+      if (lmbHit && this.cool <= 0) {
+        this.cool = 7;
+        this.useAnim = 1;
+        G.audio.knock(G.player.pos.clone().setY(G.player.pos.y + 1.5), 3, 1.0, 0.05);
+        G.creature.hearKnock(G.player.pos);
+      }
+    } else if (id === "flare") {
+      if (lmbHit && this.cool <= 0 && this.counts.flare > 0) this.throwFlare();
+    } else if (["trailcam", "trap", "bait"].includes(id)) {
+      if (lmbHit && this.cool <= 0) this.place(id);
+    }
+
+    // Lichtblitze abklingen lassen
+    this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 900);
+    this.photoLight.intensity = Math.max(0, this.photoLight.intensity - dt * 700);
+    this.muzzleSprite.visible = this.muzzleLight.intensity > 5;
+
+    this.updateInteract(canAct);
+    this.updatePlaced(dt);
+    this.updateFlares(dt);
+    this.updateViewmodel(dt);
+  }
+
+  // ---------- Gewehr ----------
+  fire() {
+    this.mag--;
+    this.cool = 1.15;
+    G.stats.shots++;
+    G.player.recoil = 1;
+    G.player.shake = Math.max(G.player.shake, 0.35);
+    this.muzzleLight.intensity = 120;
+    this.muzzleSprite.material.rotation = Math.random() * 6;
+    G.audio.gunshot();
+    G.creature.hearNoise(G.player.pos, 500, "shot");
+    G.wildlife.scare(G.player.pos, 120);
+
+    const origin = this.camera.getWorldPosition(new THREE.Vector3());
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const spread = this.aiming ? 0.002 : 0.018;
+    dir.x += (Math.random() - 0.5) * spread;
+    dir.y += (Math.random() - 0.5) * spread;
+    dir.z += (Math.random() - 0.5) * spread;
+    dir.normalize();
+
+    const spheres = [...G.creature.hitSpheres(), ...G.wildlife.hitSpheres()];
+    let best = null, bestT = 400;
+    const oc = new THREE.Vector3();
+    for (const s of spheres) {
+      oc.subVectors(origin, s.center);
+      const b = oc.dot(dir);
+      const c = oc.lengthSq() - s.r * s.r;
+      const disc = b * b - c;
+      if (disc < 0) continue;
+      const t = -b - Math.sqrt(disc);
+      if (t > 0 && t < bestT) { bestT = t; best = s; }
+    }
+    if (best) {
+      const hit = origin.clone().addScaledVector(dir, bestT);
+      if (!lineBlocked(origin.x, origin.y, origin.z, hit.x, hit.y, hit.z, 0)) {
+        G.stats.hits++;
+        best.onHit(best.dmg, best.part, hit);
+        return;
+      }
+    }
+  }
+
+  // ---------- Kamera ----------
+  takePhoto() {
+    this.cool = 1.4;
+    this.photoLight.intensity = 260;
+    G.audio.shutter();
+    G.hud.flash();
+    G.stats.photos++;
+    const origin = this.camera.getWorldPosition(new THREE.Vector3());
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const results = [];
+
+    const cr = G.creature;
+    if (cr.alive) {
+      const info = cr.visibilityFrom(origin, dir, 24, true);
+      if (info.visible && info.dist < 70) {
+        cr.onPhotographed(info.dist);
+        if (G.clock - this.lastCreaturePhoto > 25 && this.creaturePhotos < 3) {
+          this.lastCreaturePhoto = G.clock;
+          this.creaturePhotos++;
+          results.push({ text: `Foto: Der Hohle (${Math.round(info.dist)} m)`, points: 6 });
+          G.stats.sightings++;
+        } else {
+          results.push({ text: "Noch ein Foto vom Hohlen", points: 0 });
+        }
+      }
+    }
+    results.push(...G.clues.photoCheck(origin, dir));
+
+    const label = results.length ? results.map((r) => r.text).join(" · ") : "Nichts Besonderes";
+    G.requestCapture((canvas) => {
+      G.photos.unshift({ url: canvas.toDataURL("image/jpeg", 0.8), label, time: G.time, day: G.day });
+      if (G.photos.length > 24) G.photos.pop();
+    });
+    let gained = 0;
+    for (const r of results) if (r.points > 0) { G.addEvidence(r.text, r.points); gained += r.points; }
+    if (!gained) G.hud.note(results.length ? label : "Foto gespeichert. Nichts Ungewöhnliches darauf.");
+  }
+
+  // ---------- Platzieren ----------
+  placePoint(dist = 2.2) {
+    const p = G.player;
+    const x = p.pos.x - Math.sin(p.yaw) * dist;
+    const z = p.pos.z - Math.cos(p.yaw) * dist;
+    return new THREE.Vector3(x, heightAt(x, z), z);
+  }
+
+  place(type) {
+    if (this.counts[type] <= 0) {
+      G.hud.note(`Keine ${this.slot.name} mehr. Hol Nachschub im Camp.`);
+      this.cool = 0.5;
+      return;
+    }
+    const pos = this.placePoint(type === "trailcam" ? 1.4 : 2.0);
+    const yaw = G.player.yaw;
+    let mesh, obj;
+    if (type === "trailcam") {
+      mesh = new THREE.Group();
+      const post = cy(0.04, 0.05, 1.0, lam(0x4a3825), 6);
+      post.position.y = 0.5;
+      const cam = trailcamModel();
+      cam.position.y = 1.05;
+      mesh.add(post, cam);
+      this.camNum++;
+      obj = { type, num: this.camNum, cool: 0, led: cam.userData.led, lens: new THREE.Vector3(), nightHit: -1, broken: false, scan: 0 };
+    } else if (type === "trap") {
+      mesh = trapModel();
+      mesh.position.y = 0.02;
+      obj = { type, armed: true, jaws: mesh.userData.jaws };
+    } else {
+      mesh = baitModel();
+      obj = { type, eaten: false, placedAt: G.clock };
+    }
+    const g = new THREE.Group();
+    g.add(mesh);
+    g.position.copy(pos);
+    g.rotation.y = yaw;
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    this.scene.add(g);
+    obj.group = g;
+    obj.pos = pos;
+    obj.yaw = yaw;
+    G.placed.push(obj);
+    this.counts[type]--;
+    this.cool = 0.6;
+    this.useAnim = 1;
+    G.audio.place(type);
+    const names = { trailcam: `Wildkamera ${obj.num} aufgestellt.`, trap: "Bärenfalle gespannt.", bait: "Köder ausgelegt. Nachts lockt der Geruch." };
+    G.hud.note(names[type]);
+  }
+
+  pickUp(obj) {
+    this.scene.remove(obj.group);
+    G.placed.splice(G.placed.indexOf(obj), 1);
+    if (obj.type === "trailcam" && obj.broken) { G.hud.note("Die Wildkamera ist zerstört."); return; }
+    if (obj.type === "bait" && obj.eaten) return;
+    this.counts[obj.type]++;
+    G.audio.click();
+    G.hud.note(`${SLOTS.find((s) => s.id === obj.type).name} eingesammelt.`);
+  }
+
+  updatePlaced(dt) {
+    for (const o of G.placed) {
+      if (o.type === "trailcam") {
+        if (o.broken) { o.led.visible = false; continue; }
+        o.led.visible = Math.sin(G.clock * 3 + o.num) > 0.85;
+        o.cool -= dt;
+        o.scan -= dt;
+        if (o.cool > 0 || o.scan > 0) continue;
+        o.scan = 0.3;
+        o.lens.set(o.pos.x, o.pos.y + 1.05, o.pos.z);
+        const fwd = { x: -Math.sin(o.yaw), z: -Math.cos(o.yaw) };
+        const targets = [];
+        if (G.creature.alive) targets.push({ p: G.creature.pos, h: 1.9, who: "creature" });
+        for (const a of G.wildlife.animals) if (a.alive) targets.push({ p: a.pos, h: 0.8, who: a.kind });
+        for (const t of targets) {
+          const dx = t.p.x - o.pos.x, dz = t.p.z - o.pos.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 22 || d < 1) continue;
+          const dot = (dx * fwd.x + dz * fwd.z) / d;
+          if (dot < 0.82) continue;
+          if (lineBlocked(o.lens.x, o.lens.y, o.lens.z, t.p.x, t.p.y + t.h, t.p.z, 0.4)) continue;
+          this.trailCapture(o, t);
+          break;
+        }
+      } else if (o.type === "trap" && o.armed) {
+        const p = G.player.pos;
+        if (Math.hypot(p.x - o.pos.x, p.z - o.pos.z) < 0.45) {
+          this.snapTrap(o);
+          G.player.damage(25);
+          G.hud.note("Au! Du bist in deine eigene Falle getreten.");
+        }
+      }
+    }
+  }
+
+  snapTrap(o) {
+    o.armed = false;
+    o.jaws[0].rotation.set(0, 0, 0);
+    o.jaws[1].rotation.set(0, 0, 0);
+    o.jaws[0].position.z = -0.012;
+    o.jaws[1].position.z = 0.012;
+    G.audio.trapSnap(o.pos);
+  }
+
+  trailCapture(o, target) {
+    o.cool = 18;
+    const r = G.renderer;
+    const pc = this.pcam;
+    pc.position.copy(o.lens);
+    pc.lookAt(o.lens.x - Math.sin(o.yaw) * 10, o.lens.y - 0.3, o.lens.z - Math.cos(o.yaw) * 10);
+    pc.updateMatrixWorld();
+    this.irLight.position.copy(o.lens);
+    this.irLight.intensity = 260 * Math.max(0.15, nightFactor());
+    this.vm.visible = false;
+    const old = r.getRenderTarget();
+    r.setRenderTarget(this.rt);
+    r.render(this.scene, pc);
+    r.setRenderTarget(old);
+    this.vm.visible = true;
+    this.irLight.intensity = 0;
+    const W = 256, H = 144;
+    const buf = new Uint8Array(W * H * 4);
+    r.readRenderTargetPixels(this.rt, 0, 0, W, H, buf);
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d");
+    const img = ctx.createImageData(W, H);
+    const night = nightFactor() > 0.5;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const si = ((H - 1 - y) * W + x) * 4, di = (y * W + x) * 4;
+        let l = (buf[si] * 0.3 + buf[si + 1] * 0.59 + buf[si + 2] * 0.11) / 255;
+        l = Math.pow(l, 1 / 2.2) * (night ? 1.6 : 1.1);
+        l += (Math.random() - 0.5) * 0.08;
+        const v = clamp(l, 0, 1) * 255;
+        if (night) { img.data[di] = v * 0.85; img.data[di + 1] = v; img.data[di + 2] = v * 0.82; }
+        else { img.data[di] = buf[si]; img.data[di + 1] = buf[si + 1]; img.data[di + 2] = buf[si + 2]; }
+        img.data[di + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    ctx.font = "10px monospace";
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.fillText(`CAM${o.num}  TAG ${G.day}  ${fmtTime(G.time)}  ${night ? "IR" : ""}`, 6, H - 6);
+    G.camShots.unshift({ url: cv.toDataURL("image/jpeg", 0.85), label: `Wildkamera ${o.num} – Tag ${G.day}, ${fmtTime(G.time)}` });
+    if (G.camShots.length > 20) G.camShots.pop();
+    G.hud.note(`Wildkamera ${o.num}: Bewegung erfasst (${fmtTime(G.time)}). [Tab] Tagebuch`);
+    G.audio.beep();
+    if (target.who === "creature" && o.nightHit !== G.nights) {
+      o.nightHit = G.nights;
+      G.addEvidence(`Wildkamera ${o.num}: große, aufrechte Gestalt`, 4);
+    }
+  }
+
+  // ---------- Fackeln ----------
+  throwFlare() {
+    this.counts.flare--;
+    this.cool = 1;
+    this.useAnim = 1;
+    const origin = this.camera.getWorldPosition(new THREE.Vector3());
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    const mesh = flareModel();
+    mesh.scale.setScalar(1.6);
+    mesh.position.copy(origin).addScaledVector(dir, 0.6);
+    this.scene.add(mesh);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flareGlowTex, color: new THREE.Color(3.5, 3, 3), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
+    glow.scale.setScalar(2.2);
+    mesh.add(glow);
+    let slot = this.flareLights.find((s) => !s.used);
+    if (!slot) {
+      const oldest = G.flares.find((f) => f.slot);
+      if (oldest) this.extinguish(oldest);
+      slot = this.flareLights.find((s) => !s.used);
+    }
+    slot.used = true;
+    const f = {
+      mesh, glow, slot, pos: mesh.position,
+      vel: dir.clone().multiplyScalar(15).add(new THREE.Vector3(0, 3.5, 0)),
+      life: 60, resting: false,
+    };
+    G.flares.push(f);
+    G.audio.flare(f.pos);
+    G.hud.note("Leuchtfackel geworfen. Licht hält es auf Abstand.");
+  }
+
+  extinguish(f) {
+    if (f.slot) { f.slot.used = false; f.slot.light.intensity = 0; f.slot = null; }
+    this.scene.remove(f.mesh);
+    G.flares.splice(G.flares.indexOf(f), 1);
+  }
+
+  updateFlares(dt) {
+    for (const f of [...G.flares]) {
+      f.life -= dt;
+      if (f.life <= 0) { this.extinguish(f); continue; }
+      if (!f.resting) {
+        f.vel.y -= 15 * dt;
+        f.pos.addScaledVector(f.vel, dt);
+        f.mesh.rotation.x += dt * 8;
+        const g = heightAt(f.pos.x, f.pos.z) + 0.05;
+        if (f.pos.y < g) {
+          f.pos.y = g;
+          f.vel.multiplyScalar(0.35);
+          f.vel.y = Math.abs(f.vel.y) * 0.25;
+          if (f.vel.length() < 0.6) { f.resting = true; f.mesh.rotation.set(0, Math.random() * 6, 0); }
+        }
+      }
+      const fl = 0.75 + Math.random() * 0.25;
+      const fade = Math.min(1, f.life / 6);
+      f.slot.light.position.set(f.pos.x, f.pos.y + 0.5, f.pos.z);
+      f.slot.light.intensity = 45 * fl * fade;
+      f.glow.scale.setScalar((1.8 + Math.random() * 0.6) * fade);
+    }
+  }
+
+  nearFlare(pos, r) {
+    return G.flares.some((f) => Math.hypot(f.pos.x - pos.x, f.pos.z - pos.z) < r);
+  }
+
+  // ---------- Interaktion ----------
+  updateInteract(canAct) {
+    const cam = this.camera.getWorldPosition(new THREE.Vector3());
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    let best = null, bestScore = 1e9;
+    const consider = (pos, label, use, range = 2.6) => {
+      const dx = pos.x - cam.x, dy = pos.y - cam.y, dz = pos.z - cam.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d > range) return;
+      const dot = (dx * dir.x + dy * dir.y + dz * dir.z) / (d || 1);
+      if (dot < 0.8 && d > 1.3) return;
+      const score = d * (2 - dot);
+      if (score < bestScore) { bestScore = score; best = { label, use }; }
+    };
+    for (const it of G.world.interactables) consider(it.pos, it.label(), it.use, 3);
+    for (const o of G.placed) {
+      const names = { trailcam: `Wildkamera ${o.num} abbauen`, trap: o.armed ? "Falle aufheben" : "Zugeschnappte Falle aufheben", bait: o.eaten ? "Reste" : "Köder aufheben" };
+      const p = o.pos.clone();
+      p.y += o.type === "trailcam" ? 1.0 : 0.1;
+      consider(p, o.broken ? "Zerstörte Wildkamera entfernen" : names[o.type], () => this.pickUp(o));
+    }
+    for (const c of G.clues.interactables()) consider(c.pos, c.label, c.use, 3.2);
+    G.hud.setPrompt(best && canAct ? best.label : null);
+    if (best && canAct && Input.hit("KeyE")) best.use();
+  }
+
+  // ---------- Viewmodel ----------
+  updateViewmodel(dt) {
+    const id = this.slot.id;
+    const m = this.models[id];
+    const p = G.player;
+    const hs = Math.hypot(p.vel.x, p.vel.z);
+    const bob = Math.sin(p.bob * 2) * 0.012 * Math.min(1, hs / 3);
+    const bobX = Math.cos(p.bob) * 0.01 * Math.min(1, hs / 3);
+    this.swayX = lerp(this.swayX || 0, -Input.mdx * 0.0006, Math.min(1, dt * 8));
+    this.swayY = lerp(this.swayY || 0, Input.mdy * 0.0006, Math.min(1, dt * 8));
+    const base = {
+      rifle: [0.2, -0.22, -0.42], camera: [0.13, -0.2, -0.42], trailcam: [0.17, -0.2, -0.42],
+      trap: [0.2, -0.26, -0.45], bait: [0.2, -0.22, -0.4], flare: [0.17, -0.19, -0.38],
+      binoculars: [0.0, -0.17, -0.3], knocker: [0.2, -0.2, -0.5],
+    }[id];
+    let [x, y, z] = base;
+    if (id === "rifle" && this.aiming) { x = 0; y = -0.103; z = -0.3; }
+    if (id === "binoculars" && p.fovTarget < 20) { y = -0.05; z = -0.12; }
+    if (id === "rifle" && this.reloading > 0) { y -= 0.08; x -= 0.05; }
+    y -= this.swap * 0.3;
+    const target = this.vmTarget || (this.vmTarget = new THREE.Vector3());
+    target.set(x + bobX + this.swayX, y + bob + this.swayY, z + p.recoil * 0.06);
+    m.position.lerp(target, Math.min(1, dt * 14));
+    if (id === "rifle") {
+      m.rotation.x = p.recoil * 0.12 + (this.reloading > 0 ? 0.5 : 0);
+      m.rotation.z = this.reloading > 0 ? 0.5 : 0;
+    }
+    if (id === "knocker") m.rotation.x = -this.useAnim * 1.2;
+    if (id === "flare") m.rotation.x = -this.useAnim * 1.5;
+  }
+}

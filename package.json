@@ -1,0 +1,17 @@
+{
+  "name": "schattentann",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun --hot server.js",
+    "start": "bun server.js",
+    "build": "bun build ./index.html --outdir dist --minify"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}

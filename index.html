@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Schattentann</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="game"></div>
+    <canvas id="grain" width="320" height="200"></canvas>
+    <div id="vignette"></div>
+    <div id="damage"></div>
+    <div id="flash"></div>
+    <div id="binoMask"></div>
+    <div id="fade"></div>
+
+    <div id="hud" class="hidden">
+      <canvas id="compass" width="360" height="26"></canvas>
+      <div id="clock"></div>
+      <div id="evidence"></div>
+      <div id="notes"></div>
+      <div id="crosshair"></div>
+      <div id="prompt"></div>
+      <div id="bars">
+        <div class="bar"><span>LEBEN</span><div><i id="hpBar"></i></div></div>
+        <div class="bar"><span>AUSDAUER</span><div><i id="stBar"></i></div></div>
+        <div class="bar lamp"><span>LAMPE [F]</span><div><i id="batBar"></i></div></div>
+      </div>
+      <div id="itemInfo"></div>
+      <div id="hotbar"></div>
+    </div>
+
+    <div id="mapOverlay" class="overlay hidden">
+      <div class="mapwrap">
+        <canvas id="mapCanvas" width="640" height="640"></canvas>
+        <div class="legend">
+          <b>Karte</b> [M] schließen<br />
+          ■ Camp · ■ Wildkamera · ○ Falle · ● Köder<br />
+          ✚ Kadaver · Ʌ Ast-Konstrukt · ≡ Kratzspuren · • Fußspur<br />
+          <span class="gold">gelb</span> = entdeckt · <span class="red">rot</span> = fotografiert
+        </div>
+      </div>
+    </div>
+
+    <div id="journal" class="overlay hidden"></div>
+
+    <div id="readOverlay" class="overlay hidden">
+      <div class="paper" id="paperText"></div>
+      <div class="hint">[E] schließen</div>
+    </div>
+
+    <div id="start" class="overlay screen">
+      <div class="title">
+        <h1>SCHATTENTANN</h1>
+        <p class="sub">Etwas geht zwischen den Tannen.</p>
+        <p class="story">
+          Herbst. Der Revierförster Albrecht ist seit zwei Wochen verschwunden.
+          Im Tal erzählt man von gerissenen Rehen, von Klopfen in der Nacht und von Abdrücken,
+          die kein Bär hinterlässt. Du hast ein Camp am Waldrand, ein Gewehr, eine Kamera und
+          drei Wildkameras.<br /><br />
+          <b>Finde Beweise. Dann finde es.</b>
+        </p>
+        <div class="controls">
+          <div><b>WASD</b> laufen · <b>Shift</b> sprinten · <b>C</b> ducken · <b>Leertaste</b> springen</div>
+          <div><b>Maus</b> umsehen · <b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen</div>
+          <div><b>1–8 / Mausrad</b> Ausrüstung · <b>F</b> Taschenlampe · <b>E</b> untersuchen / aufheben</div>
+          <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>Esc</b> Pause</div>
+        </div>
+        <div class="volume"></div>
+        <button id="startBtn">In den Wald</button>
+        <p class="tip">Kopfhörer empfohlen.</p>
+      </div>
+    </div>
+
+    <div id="pause" class="overlay screen hidden">
+      <div class="title">
+        <h1>PAUSE</h1>
+        <div class="volume"></div>
+        <p class="sub">Irgendwo klicken zum Fortsetzen</p>
+      </div>
+    </div>
+
+    <div id="end" class="overlay screen hidden">
+      <div class="title">
+        <h1 id="endTitle"></h1>
+        <p class="story" id="endText"></p>
+        <button id="restart">Nochmal</button>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

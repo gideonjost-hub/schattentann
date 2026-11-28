@@ -1,0 +1,305 @@
+// HUD, Karte, Tagebuch, Notizbuch, Effekte
+import { CFG, G } from "./state.js";
+import { SLOTS } from "./items.js";
+import { worldToMap } from "./world.js";
+import { fmtTime, compassName } from "./util.js";
+
+const $ = (id) => document.getElementById(id);
+
+const HINTS = {
+  rifle: "LMB schießen · RMB zielen · R nachladen",
+  camera: "LMB Foto – sichert Beweise",
+  trailcam: "LMB aufstellen – blickt in deine Richtung",
+  trap: "LMB Falle auslegen",
+  bait: "LMB Köder auslegen – lockt nachts",
+  flare: "LMB werfen – Licht hält es fern",
+  binoculars: "LMB/RMB halten – zoomen",
+  knocker: "LMB klopfen – vielleicht antwortet etwas",
+};
+
+const NOTEBOOK = `<h2>Notizbuch – K. Albrecht, Revierförster</h2>
+<p><b>3. Okt.</b> Wieder ein Reh. Zerrissen, nicht gefressen. Wölfe machen so etwas nicht.</p>
+<p><b>7. Okt.</b> Abdrücke am Seeufer. Fünf Zehen. So lang wie mein Unterarm.</p>
+<p><b>9. Okt.</b> Nachts habe ich gegen einen Stamm geklopft. Es hat geantwortet. Dreimal, aus Nordosten.</p>
+<p><b>11. Okt.</b> Es meidet Feuer und grelles Licht. Die roten Fackeln halten es fern, wenigstens eine Weile. Am Lagerfeuer wagt es sich nicht heran. Noch nicht.</p>
+<p><b>13. Okt.</b> Ich habe Fleisch ausgelegt. Es kam. Es hat sich hingehockt und gefressen wie ein Mensch. Mit einer Falle daneben hätte ich es vielleicht halten können.</p>
+<p><b>14. Okt.</b> Es wirft Steine. Es versteht, was ein Gewehr ist. Wenn es verletzt ist, flieht es zur Höhle unter den Felsen im Nordosten, am Fuß der Berge. Dort heilt es. Man darf ihm keine Ruhe lassen.</p>
+<p><b>16. Okt.</b> Jede Nacht kommt es näher. Es steht am Waldrand und sieht zur Hütte. Ich glaube, es lernt. Ich gehe morgen ins Tal und hole Hilfe. Ich</p>`;
+
+export class Hud {
+  constructor() {
+    this.notes = $("notes");
+    this.dmg = 0;
+    this.flashV = 0;
+    this.hit = 0;
+    this.compass = $("compass");
+    this.cctx = this.compass.getContext("2d");
+    this.mapCanvas = $("mapCanvas");
+    this.buildHotbar();
+    this.grain = $("grain");
+    this.gctx = this.grain.getContext("2d");
+    this.grainImg = this.gctx.createImageData(320, 200);
+    this.frame = 0;
+  }
+
+  buildHotbar() {
+    const hb = $("hotbar");
+    hb.innerHTML = "";
+    this.slots = SLOTS.map((s, i) => {
+      const d = document.createElement("div");
+      d.className = "slot";
+      d.innerHTML = `<span class="k">${i + 1}</span><span class="n">${s.name}</span><span class="c"></span>`;
+      hb.appendChild(d);
+      return d;
+    });
+  }
+
+  note(text, secs = 5, important = false) {
+    const d = document.createElement("div");
+    d.className = "note" + (important ? " important" : "");
+    d.textContent = text;
+    this.notes.prepend(d);
+    while (this.notes.children.length > 6) this.notes.lastChild.remove();
+    setTimeout(() => d.classList.add("fade"), secs * 1000);
+    setTimeout(() => d.remove(), secs * 1000 + 1200);
+  }
+
+  hurt(a) { this.dmg = Math.min(1, this.dmg + a / 40); }
+  flash() { this.flashV = 0.85; }
+  hitmarker(head) { this.hit = head ? 2 : 1; this.hitT = 0.25; }
+  setBinocular(on) { $("binoMask").style.opacity = on ? 1 : 0; }
+
+  setPrompt(label) {
+    const p = $("prompt");
+    if (label === this._prompt) return;
+    this._prompt = label;
+    p.textContent = label ? `[E] ${label}` : "";
+    p.style.opacity = label ? 1 : 0;
+  }
+
+  fadeOut(cb) {
+    const f = $("fade");
+    f.style.opacity = 1;
+    setTimeout(() => { cb(); setTimeout(() => (f.style.opacity = 0), 600); }, 1300);
+  }
+
+  showNote() {
+    G.readHut = true;
+    $("paperText").innerHTML = NOTEBOOK;
+    this.openOverlay("read");
+  }
+
+  openOverlay(name) {
+    G.overlay = name;
+    $("mapOverlay").classList.toggle("hidden", name !== "map");
+    $("journal").classList.toggle("hidden", name !== "journal");
+    $("readOverlay").classList.toggle("hidden", name !== "read");
+    if (name === "map") this.drawMap();
+    if (name === "journal") this.buildJournal();
+  }
+
+  closeOverlay() { this.openOverlay(null); }
+
+  // ---------------- pro Frame ----------------
+  update(dt) {
+    const p = G.player, it = G.items;
+    $("hpBar").style.width = p.health + "%";
+    $("stBar").style.width = p.stamina + "%";
+    $("batBar").style.width = p.battery + "%";
+    $("hpBar").parentElement.classList.toggle("low", p.health < 30);
+    $("batBar").parentElement.classList.toggle("off", !p.flashOn);
+    $("clock").textContent = `TAG ${G.day}  ·  ${fmtTime(G.time)}`;
+    $("evidence").textContent = `Beweise: ${G.evidence}`;
+    this.slots.forEach((d, i) => {
+      d.classList.toggle("active", i === it.sel);
+      d.querySelector(".c").textContent = it.countLabel(SLOTS[i].id);
+    });
+    const s = SLOTS[it.sel];
+    let info = `<b>${s.name}</b> ${it.countLabel(s.id) ? "· " + it.countLabel(s.id) : ""}<br><span>${HINTS[s.id]}</span>`;
+    if (s.id === "rifle" && it.reloading > 0) info = `<b>Gewehr</b> · lädt nach…<br><span>${HINTS.rifle}</span>`;
+    $("itemInfo").innerHTML = info;
+
+    // Effekte
+    this.dmg = Math.max(0, this.dmg - dt * 0.6);
+    const low = p.health < 30 ? 0.35 + Math.sin(G.clock * 4) * 0.1 : 0;
+    $("damage").style.opacity = Math.max(this.dmg, low);
+    this.flashV = Math.max(0, this.flashV - dt * 4);
+    $("flash").style.opacity = this.flashV;
+    if (this.hitT > 0) {
+      this.hitT -= dt;
+      $("crosshair").className = this.hit === 2 ? "hit head" : "hit";
+    } else $("crosshair").className = it.aiming ? "aim" : "";
+    $("crosshair").style.opacity = s.id === "binoculars" && p.fovTarget < 20 ? 0 : 1;
+
+    this.drawCompass();
+    this.frame++;
+    if (G.overlay === "map" && this.frame % 10 === 0) this.drawMap();
+  }
+
+  drawGrain() {
+    const d = this.grainImg.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.random() * 255;
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+    this.gctx.putImageData(this.grainImg, 0, 0);
+  }
+
+  drawCompass() {
+    const c = this.cctx, W = this.compass.width, H = this.compass.height;
+    c.clearRect(0, 0, W, H);
+    const bearing = ((-G.player.yaw * 180) / Math.PI % 360 + 360) % 360;
+    const span = 120;
+    c.font = "bold 13px 'Courier New', monospace";
+    c.textAlign = "center";
+    for (let d = Math.floor((bearing - span / 2) / 15) * 15; d <= bearing + span / 2; d += 15) {
+      const x = W / 2 + ((d - bearing) / span) * W;
+      const nd = ((d % 360) + 360) % 360;
+      const fade = 1 - Math.abs(x - W / 2) / (W / 2);
+      c.globalAlpha = Math.max(0, fade);
+      c.fillStyle = "#e8e0cc";
+      if (nd % 45 === 0) c.fillText(compassName(nd), x, 15);
+      else c.fillRect(x - 0.5, 8, 1, 6);
+    }
+    // Richtung zum Camp
+    const dx = CFG.CAMP.x - G.player.pos.x, dz = CFG.CAMP.z - G.player.pos.z;
+    if (Math.hypot(dx, dz) > 25) {
+      const cb = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
+      let rel = cb - bearing;
+      rel = ((rel + 540) % 360) - 180;
+      if (Math.abs(rel) < span / 2) {
+        const x = W / 2 + (rel / span) * W;
+        c.globalAlpha = 0.9;
+        c.fillStyle = "#e2873a";
+        c.beginPath();
+        c.moveTo(x, 18); c.lineTo(x - 4, 24); c.lineTo(x + 4, 24);
+        c.fill();
+      }
+    }
+    c.globalAlpha = 1;
+    c.fillStyle = "#e8e0cc";
+    c.fillRect(W / 2 - 1, 0, 2, 5);
+  }
+
+  drawMap() {
+    const cv = this.mapCanvas, c = cv.getContext("2d"), S = cv.width;
+    c.drawImage(G.world.mapImage, 0, 0, S, S);
+    c.fillStyle = "rgba(20,16,10,0.12)";
+    c.fillRect(0, 0, S, S);
+    const P = (x, z) => worldToMap(x, z, S);
+    const label = (txt, x, y, col = "#2a2016") => {
+      c.font = "bold 12px 'Courier New', monospace";
+      c.fillStyle = col;
+      c.textAlign = "center";
+      c.fillText(txt, x, y);
+    };
+    // Camp
+    let [x, y] = P(CFG.CAMP.x, CFG.CAMP.z);
+    c.fillStyle = "#c0541f";
+    c.fillRect(x - 5, y - 5, 10, 10);
+    label("Camp", x, y - 9);
+    [x, y] = P(CFG.HUT.x, CFG.HUT.z);
+    c.fillStyle = "#5a3a20";
+    c.fillRect(x - 4, y - 4, 8, 8);
+    label("Försterhütte", x, y - 8);
+    // Höhle
+    const lairKnown = G.clues.lair.discovered;
+    if (lairKnown || G.readHut) {
+      [x, y] = P(CFG.LAIR.x, CFG.LAIR.z);
+      if (lairKnown) {
+        c.fillStyle = "#3a0d0a";
+        c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill();
+        label("Höhle", x, y - 10, "#3a0d0a");
+      } else {
+        c.strokeStyle = "rgba(80,20,10,0.8)";
+        c.setLineDash([4, 4]);
+        c.beginPath(); c.arc(x + 14, y + 10, 38, 0, 7); c.stroke();
+        c.setLineDash([]);
+        label("Höhle?", x + 14, y + 14, "#5a1a10");
+      }
+    }
+    // Hinweise
+    for (const m of G.clues.mapMarkers()) {
+      if (m.type === "lair") continue;
+      [x, y] = P(m.x, m.z);
+      c.fillStyle = m.documented ? "#7a1c14" : "#c79a3a";
+      const sym = { carcass: "✚", sticks: "Ʌ", scratch: "≡", print: "•" }[m.type] || "?";
+      c.font = "bold 13px monospace";
+      c.textAlign = "center";
+      c.fillText(sym, x, y + 4);
+    }
+    // Platzierte Ausrüstung
+    for (const o of G.placed) {
+      [x, y] = P(o.pos.x, o.pos.z);
+      if (o.type === "trailcam") {
+        c.fillStyle = o.broken ? "#8a1010" : "#1d4a7a";
+        c.fillRect(x - 4, y - 4, 8, 8);
+        label(`${o.num}`, x, y - 7, c.fillStyle);
+      } else if (o.type === "trap") {
+        c.strokeStyle = o.armed ? "#333" : "#8a1010";
+        c.lineWidth = 2;
+        c.beginPath(); c.arc(x, y, 4, 0, 7); c.stroke();
+        c.lineWidth = 1;
+      } else if (!o.eaten) {
+        c.fillStyle = "#8a2a1a";
+        c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill();
+      }
+    }
+    // Spieler
+    [x, y] = P(G.player.pos.x, G.player.pos.z);
+    c.save();
+    c.translate(x, y);
+    c.rotate(-G.player.yaw);
+    c.fillStyle = "#f4efe2";
+    c.strokeStyle = "#111";
+    c.beginPath();
+    c.moveTo(0, -9); c.lineTo(6, 7); c.lineTo(0, 3); c.lineTo(-6, 7); c.closePath();
+    c.fill(); c.stroke();
+    c.restore();
+    label("N", S / 2, 16, "#1a140c");
+  }
+
+  buildJournal() {
+    const j = $("journal");
+    const ev = G.evidenceLog.map((e) => `<li><span>+${e.points}</span> ${e.text} <i>Tag ${e.day}, ${fmtTime(e.time)}</i></li>`).join("") || "<li class='none'>Noch keine Beweise. Untersuche Spuren [E] und fotografiere sie [2].</li>";
+    let goal;
+    if (G.evidence < 6) goal = "Finde Spuren der Kreatur. Untersuche sie und halte sie mit der Kamera fest.";
+    else if (G.evidence < 14) goal = "Es ist real. Sammle weiter Beweise: Wildkameras, Köder, Fotos. Halte dich nachts in Feuernähe auf.";
+    else goal = "Du hast genug gesehen. Stell ihm eine Falle und erlege den Hohlen. Wenn er verletzt flieht, verfolge ihn zur Höhle.";
+    const tips = [
+      "Am Lagerfeuer bist du sicher (vorerst).",
+      "Köder + Falle in der Nähe einer Wildkamera ist eine gute Kombination.",
+      "Leuchtfackeln [6] vertreiben es für eine Weile.",
+      "Das Klopfholz [8] verrät dir, aus welcher Richtung es antwortet.",
+      "Die Ausrüstungskiste im Camp füllt sich jeden Morgen wieder auf.",
+    ];
+    if (G.readHut) tips.push("Der Förster schrieb: Verletzt flieht es zur Höhle im Nordosten.");
+    const imgs = (arr) => arr.map((p) => `<figure><img src="${p.url}"><figcaption>${p.label}</figcaption></figure>`).join("") || "<p class='none'>Keine Aufnahmen.</p>";
+    j.innerHTML = `
+      <div class="jcol">
+        <h2>Tagebuch</h2>
+        <div class="goal"><b>Ziel:</b> ${goal}</div>
+        <h3>Beweise – ${G.evidence} Punkte</h3>
+        <ul class="ev">${ev}</ul>
+        <h3>Notizen</h3>
+        <ul class="tips">${tips.map((t) => `<li>${t}</li>`).join("")}</ul>
+        <p class="hint">[Tab] schließen · Mausrad scrollen</p>
+      </div>
+      <div class="jcol pics">
+        <h3>Wildkameras</h3><div class="grid">${imgs(G.camShots)}</div>
+        <h3>Fotos</h3><div class="grid">${imgs(G.photos)}</div>
+      </div>`;
+  }
+
+  showEnd(win) {
+    const s = G.stats;
+    $("hud").classList.add("hidden");
+    $("end").classList.remove("hidden");
+    $("endTitle").textContent = win ? "Der Hohle ist tot." : "Der Wald hat dich geholt.";
+    $("endText").innerHTML = (win
+      ? "Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise."
+      : "Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang.")
+      + `<br><br><span class="stats">Tage: ${G.day} · Beweise: ${G.evidence} · Fotos: ${s.photos} · Schüsse: ${s.shots} (Treffer ${s.hits}) · Sichtungen: ${s.sightings}</span>`;
+  }
+}
