@@ -30,6 +30,7 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
 | `world.js` | Terrain, Felsen, Stämme, Büsche, Camp (Feuer, Wohnwagen, Laterne, Kiste), Försterhütte, Höhle, Kollisionsgitter, `lineBlocked`, Karte |
 | `vegetation.js` | Bäume aus Zweig-Karten mit LOD-Chunks (nah/fern), Büsche, Gras/gebogene Farne/Schilf/Falllaub in Zellen um den Spieler, `FallingLeaves` (fallende Blätter am Tag) |
 | `campProps.js` | Firstzelt (Stoffbahnen, Tür, Leinen, Heringe), Retro-Wohnwagen-Aufbau (extrudiertes Profil) + Anbauteile, Pickup (Kabine extrudiert, Ladefläche, Felgen, Grill), Ausrüstungskiste (Bretter, Metallecken, Seilgriffe) |
+| `routes.js` | Routen-Modus zum Testen: `?routen` in der URL oder F9. Kreatur (rot), Rehe (orange), Wölfe (blau) dauerhaft markiert (durch Wände), Spuren als Linien, Ziel der Kreatur gestrichelt, Infokasten, Routen auf der Karte [M] |
 | `debug.js` | `await G.debugSheet()` rendert 6 feste Kontrollansichten (Camp, Wiese, Wald, See, Dämmerung, Nacht) als ein Rasterbild; `await G.debugHands()` zeigt Ego-Zustände (Ruhe, Abzug, Repetieren, Nachladen, Kamera) + Pickup/Kiste – EIN Screenshot statt vieler |
 | `sky.js` | Tag/Nacht, Sonne, Nebelfarben, setzt Atmosphären-Uniforms. Himmels-Shader zeichnet Wolken (fbm auf Wolkenebene, Selbstschatten, Dämmerungsfarben), Sterne und Mond selbst, damit Wolken sie verdecken |
 | `player.js` | Bewegung, Ausdauer, Leben, Taschenlampe (+ Streulicht im Nebel) |

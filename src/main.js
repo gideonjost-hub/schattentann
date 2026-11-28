@@ -14,6 +14,7 @@ import { Creature } from "./creature.js";
 import { Wildlife } from "./wildlife.js";
 import { AudioSys } from "./audio.js";
 import { Hud } from "./hud.js";
+import { RouteDebug } from "./routes.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,6 +47,7 @@ G.creature = new Creature(scene);
 G.wildlife = new Wildlife(scene);
 Input.init(renderer.domElement);
 const post = new Post(renderer, scene, camera);
+G.routes = new RouteDebug(scene); // Routen-Modus: ?routen oder F9
 G.post = post;
 
 // ---------- Grafikstufe ----------
@@ -207,6 +209,7 @@ function frame(now) {
     G.clues.update(dt);
     G.audio.update(dt, camera);
     G.hud.update(dt);
+    G.routes.update(dt);
   } else if (G.over && G.running) {
     G.creature.update(dt);
     G.player.update(dt);
