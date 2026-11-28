@@ -206,3 +206,179 @@ export function trailerDetails(windowBoxes) {
   }
   return g;
 }
+
+// ---------------------------------------------------------------- Pickup
+
+/** Alter Pickup: extrudierte Kabine + Motorhaube, offene Ladefläche, Räder mit Felgen, Lichter. Vorne = +x */
+export function buildPickup() {
+  const g = new THREE.Group();
+  const red = C(0x5d241b), dirt = C(0x3a2a20);
+  const paint = (p) => red.clone().lerp(dirt, smoothstep(0.95, 0.55, p.y) * 0.6);
+  const paintMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+  // Kabine + Motorhaube (Seitenprofil)
+  const s = new THREE.Shape();
+  s.moveTo(-0.2, 0.6);
+  s.lineTo(2.3, 0.6);
+  s.quadraticCurveTo(2.45, 0.6, 2.45, 0.78);
+  s.lineTo(2.45, 1.25);
+  s.quadraticCurveTo(2.43, 1.43, 2.22, 1.46);
+  s.lineTo(1.05, 1.5);
+  s.lineTo(0.62, 2.2);
+  s.quadraticCurveTo(0.55, 2.27, 0.42, 2.27);
+  s.lineTo(-0.05, 2.27);
+  s.quadraticCurveTo(-0.2, 2.27, -0.2, 2.1);
+  s.lineTo(-0.2, 0.6);
+  const cab = new THREE.ExtrudeGeometry(s, { depth: 1.72, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 3, curveSegments: 8 });
+  cab.translate(0, 0, -0.86);
+  g.add(shadowed(new THREE.Mesh(paintFn(cab, paint), paintMat)));
+
+  // Scheiben (dunkles Glas)
+  const glass = new THREE.MeshLambertMaterial({ color: 0x10161a });
+  const ws = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.78, 1.5), glass));
+  ws.position.set(0.85, 1.86, 0);
+  ws.rotation.z = Math.atan2(0.43, 0.7);
+  g.add(ws);
+  for (const z of [-0.93, 0.93]) {
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.52, 0.02), glass);
+    sw.position.set(0.28, 1.88, z);
+    g.add(sw);
+  }
+  const rw = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.4, 1.3), glass);
+  rw.position.set(-0.27, 1.95, 0);
+  g.add(rw);
+
+  // Ladefläche (offen)
+  const bedMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const bedBox = (w, h, d, x, y, z) => {
+    const b = paintFn(new THREE.BoxGeometry(w, h, d), (p) => paint({ y: p.y + y }));
+    const m = shadowed(new THREE.Mesh(b, bedMat));
+    m.position.set(x, y, z);
+    return m;
+  };
+  g.add(bedBox(2.25, 0.42, 1.78, -1.35, 0.8, 0)); // Unterbau
+  g.add(bedBox(2.25, 0.5, 0.07, -1.35, 1.25, 0.87));
+  g.add(bedBox(2.25, 0.5, 0.07, -1.35, 1.25, -0.87));
+  g.add(bedBox(0.07, 0.5, 1.8, -2.45, 1.25, 0)); // Heckklappe
+  const floor = shadowed(new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.04, 1.68), new THREE.MeshLambertMaterial({ color: 0x2b2622 })));
+  floor.position.set(-1.35, 1.03, 0);
+  g.add(floor);
+  // etwas Ladung: Plane über einem Bündel + Kanister
+  const tarp = shadowed(new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x3d4a33 })));
+  tarp.scale.set(1.2, 0.55, 0.9);
+  tarp.position.set(-1.6, 1.05, -0.2);
+  g.add(tarp);
+  const can = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.36, 0.32), new THREE.MeshLambertMaterial({ color: 0x6a5a22 })));
+  can.position.set(-0.7, 1.23, 0.5);
+  g.add(can);
+
+  // Stoßstangen, Grill, Lichter, Spiegel
+  const chrome = new THREE.MeshLambertMaterial({ color: 0x8a8a86 });
+  const bump = (x) => { const b = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 1.9), chrome)); b.position.set(x, 0.62, 0); g.add(b); };
+  bump(2.53); bump(-2.52);
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 1.0), new THREE.MeshLambertMaterial({ color: 0x1a1a18 }));
+  grille.position.set(2.5, 1.0, 0);
+  g.add(grille);
+  for (let i = 0; i < 5; i++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.025, 0.98), chrome);
+    bar.position.set(2.52, 0.86 + i * 0.07, 0);
+    g.add(bar);
+  }
+  const lamp = new THREE.MeshLambertMaterial({ color: 0xd8d2b0, emissive: 0x2a2614 });
+  for (const z of [-0.66, 0.66]) {
+    const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 12), lamp);
+    hl.rotation.z = Math.PI / 2;
+    hl.position.set(2.5, 1.12, z);
+    g.add(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.1), new THREE.MeshLambertMaterial({ color: 0x6a1410 }));
+    tl.position.set(-2.5, 1.3, z * 1.25);
+    g.add(tl);
+    const mirror = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.1), chrome));
+    mirror.position.set(0.95, 1.65, Math.sign(z) * 1.02);
+    g.add(mirror);
+  }
+
+  // Räder: Reifen + Felge + Radlauf
+  const tire = new THREE.MeshLambertMaterial({ color: 0x161616 });
+  const rim = new THREE.MeshLambertMaterial({ color: 0x777670 });
+  const archMat = new THREE.MeshLambertMaterial({ color: 0x0e0d0c, side: THREE.DoubleSide });
+  for (const x of [-1.5, 1.55]) for (const z of [-0.9, 0.9]) {
+    const t = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.28, 16), tire));
+    t.rotation.x = Math.PI / 2;
+    t.position.set(x, 0.42, z);
+    g.add(t);
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.3, 12), rim);
+    r.rotation.x = Math.PI / 2;
+    r.position.set(x, 0.42, z * 1.01);
+    g.add(r);
+    const arch = new THREE.Mesh(new THREE.CircleGeometry(0.52, 16, 0, Math.PI), archMat);
+    arch.position.set(x, 0.45, Math.sign(z) * 0.925);
+    g.add(arch);
+  }
+  return g;
+}
+
+// ---------------------------------------------------------------- Ausrüstungskiste
+
+/** Holzkiste aus Brettern mit Metallecken, Scharnieren, Verschluss und Seilgriffen. Maße ca. 1,3 × 0,7 × 0,75 */
+export function buildCrate() {
+  const g = new THREE.Group();
+  const W = 1.3, H = 0.7, D = 0.75;
+  const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const boardMat = () => new THREE.MeshLambertMaterial({ color: new THREE.Color(0x4a5232).multiplyScalar(0.85 + rnd() * 0.3) });
+  const board = (w, h, d, x, y, z) => { const m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boardMat())); m.position.set(x, y, z); g.add(m); };
+  // Seitenwände aus je 3 Brettern mit schmalen Fugen
+  const n = 3, bh = (H - 0.08) / n;
+  for (let i = 0; i < n; i++) {
+    const y = 0.04 + bh * (i + 0.5);
+    board(W, bh - 0.012, 0.03, 0, y, D / 2 - 0.015);
+    board(W, bh - 0.012, 0.03, 0, y, -D / 2 + 0.015);
+    board(0.03, bh - 0.012, D - 0.06, W / 2 - 0.015, y, 0);
+    board(0.03, bh - 0.012, D - 0.06, -W / 2 + 0.015, y, 0);
+  }
+  board(W - 0.06, 0.03, D - 0.06, 0, 0.04, 0); // Boden (Innenseite)
+  const dark = new THREE.MeshLambertMaterial({ color: 0x1c1d18 });
+  const inner = new THREE.Mesh(new THREE.BoxGeometry(W - 0.07, H - 0.1, D - 0.07), dark);
+  inner.position.y = H / 2;
+  g.add(inner);
+  // Deckel (leicht überstehend) mit Querleisten
+  board(W + 0.04, 0.05, D + 0.04, 0, H + 0.02, 0);
+  for (const x of [-0.42, 0.42]) board(0.08, 0.025, D + 0.04, x, H + 0.06, 0);
+  // Kufen unten
+  for (const x of [-0.45, 0.45]) board(0.1, 0.06, D, x, 0.01, 0);
+  // Metallecken
+  const metal = new THREE.MeshLambertMaterial({ color: 0x3c3c38 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0.08, H - 0.04]) {
+    const c = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), metal));
+    c.position.set(sx * (W / 2 - 0.035), y, sz * (D / 2 - 0.035));
+    g.add(c);
+  }
+  // Scharniere hinten, Verschluss vorne
+  for (const x of [-0.4, 0.4]) {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.02), metal);
+    h.position.set(x, H - 0.02, -D / 2 - 0.012);
+    g.add(h);
+  }
+  const latch = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.025), metal);
+  latch.position.set(0, H - 0.06, D / 2 + 0.014);
+  g.add(latch);
+  const lock = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.008, 5, 10), new THREE.MeshLambertMaterial({ color: 0x8a7a40 }));
+  lock.position.set(0, H - 0.14, D / 2 + 0.03);
+  g.add(lock);
+  // Seilgriffe an den Stirnseiten
+  const rope = new THREE.MeshLambertMaterial({ color: 0x8a7650 });
+  for (const sx of [-1, 1]) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.015, 5, 12, Math.PI), rope);
+    r.rotation.set(0, Math.PI / 2, Math.PI);
+    r.position.set(sx * (W / 2 + 0.02), H * 0.62, 0);
+    g.add(r);
+  }
+  // Schablonen-Markierung (helle Balken als angedeutete Schrift)
+  const stencil = new THREE.MeshLambertMaterial({ color: 0xb8b090 });
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.07 + (i % 2) * 0.03, 0.09), stencil);
+    m.position.set(-0.2 + i * 0.12, 0.3, D / 2 + 0.002);
+    g.add(m);
+  }
+  return g;
+}

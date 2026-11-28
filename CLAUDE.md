@@ -29,8 +29,8 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
 | `terrain.js` | Höhenfeld (`heightAt` exakt wie Mesh), Straße, Walddichte, See |
 | `world.js` | Terrain, Felsen, Stämme, Büsche, Camp (Feuer, Wohnwagen, Laterne, Kiste), Försterhütte, Höhle, Kollisionsgitter, `lineBlocked`, Karte |
 | `vegetation.js` | Bäume aus Zweig-Karten mit LOD-Chunks (nah/fern), Büsche, Gras/gebogene Farne/Schilf/Falllaub in Zellen um den Spieler, `FallingLeaves` (fallende Blätter am Tag) |
-| `campProps.js` | Firstzelt (Stoffbahnen, Tür, Leinen, Heringe), Retro-Wohnwagen-Aufbau (extrudiertes Profil) + Anbauteile |
-| `debug.js` | `await G.debugSheet()` rendert 6 feste Kontrollansichten (Camp, Wiese, Wald, See, Dämmerung, Nacht) als ein Rasterbild – EIN Screenshot statt vieler |
+| `campProps.js` | Firstzelt (Stoffbahnen, Tür, Leinen, Heringe), Retro-Wohnwagen-Aufbau (extrudiertes Profil) + Anbauteile, Pickup (Kabine extrudiert, Ladefläche, Felgen, Grill), Ausrüstungskiste (Bretter, Metallecken, Seilgriffe) |
+| `debug.js` | `await G.debugSheet()` rendert 6 feste Kontrollansichten (Camp, Wiese, Wald, See, Dämmerung, Nacht) als ein Rasterbild; `await G.debugHands()` zeigt Ego-Zustände (Ruhe, Abzug, Repetieren, Nachladen, Kamera) + Pickup/Kiste – EIN Screenshot statt vieler |
 | `sky.js` | Tag/Nacht, Sonne, Nebelfarben, setzt Atmosphären-Uniforms. Himmels-Shader zeichnet Wolken (fbm auf Wolkenebene, Selbstschatten, Dämmerungsfarben), Sterne und Mond selbst, damit Wolken sie verdecken |
 | `player.js` | Bewegung, Ausdauer, Leben, Taschenlampe (+ Streulicht im Nebel) |
 | `items.js` | Gewehr, Kamera, Wildkameras (IR-Bilder per RenderTarget), Fallen, Köder, Fackeln, Fernglas, Klopfholz; `attachHands()` legt pro Ausrüstung Griff fest (`at` Handflächenmitte, `fwd` Fingerrichtung, `up` Handrücken, `elbow`) |
@@ -71,6 +71,9 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
 - **Optik prüfen sparsam**: erst mehrere Änderungen bündeln, dann einmal `G.debugSheet()` + ein Screenshot.
   Nicht per Einzel-Screenshots herumlaufen (teuer). Neue Dateien unter `src/` brauchen einen Server-Neustart.
 - Bäume wachsen bis 118 m Höhe; der Hügelring am Kartenrand wird zusätzlich dicht bewaldet (nur Fern-LOD sichtbar).
+- Handanimationen (`Items.animateHands`): Zeigefinger ist ein eigenes Gelenk (`arm.userData.finger.rotation.x < 0`
+  = beugen). Arme nur verschieben, nicht drehen (Drehung wäre um den Modell-Ursprung). Gewehr: Abzug,
+  Repetieren nach dem Schuss (`fireT`), Nachladen mit gekantetem Gewehr (`reloadPose`), Verschluss `userData.bolt`.
 - Hände: `fwd` sollte grob die Unterarm-Richtung (Ellbogen → Hand) fortsetzen, sonst knickt das
   Handgelenk und der Bund verdeckt die Hand. Rechte Hand am Gewehr ist vom Schaft großteils verdeckt (gewollt).
 
@@ -78,7 +81,9 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
 Erledigt: Spielmechaniken, Lautstärkeregler, Grafik Stufe 1–4 (Atmosphäre, Vegetation,
 Boden/Wasser/Materialien, Fell + Hände), Rehe und Wölfe mit Skelett, Fell und Gangarten,
 detaillierte Hände mit Griffhaltungen, echte Wasserspiegelung (Stufe "hoch"), Balancing per Zeitraffer,
-Wolkenhimmel, bewaldete Randhügel, Camp-Details, Herbstfarne + Falllaub.
+Wolkenhimmel, bewaldete Randhügel, Camp-Details (Zelt, Wohnwagen, Pickup, Kiste), Herbstfarne + Falllaub,
+Handanimationen (Abzug, Repetieren, Nachladen, Auslöser). Git-Repository angelegt.
 Offen / Ideen:
 - Feinschliff Balancing mit echten Spielrunden (Bot weicht nicht aus, zielt mittelmäßig)
-- Grafik: Pickup und Kiste im Camp noch kastenförmig; Kreatur bei Gegenlicht nur Silhouette
+- Grafik: Kreatur bei Gegenlicht nur Silhouette; Taschenlampe brennt nahe helle Flächen aus
+- Ton für neue Abläufe (Repetieren/Nachladen sind vertont? prüfen), fallende Blätter

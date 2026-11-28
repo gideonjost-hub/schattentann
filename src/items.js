@@ -62,6 +62,10 @@ function rifleModel() {
   g.add(scope);
   const bolt = bx(0.05, 0.015, 0.015, metal, 0.04, 0.03, -0.06);
   g.add(bolt);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), metal);
+  knob.position.set(0.025, 0, 0);
+  bolt.add(knob);
+  g.userData.bolt = bolt;
   const guard = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.0035, 5, 14, Math.PI), metal);
   guard.rotation.set(0, Math.PI / 2, Math.PI);
   guard.position.set(0, -0.06, -0.045);
@@ -159,11 +163,13 @@ function attachHands(models) {
   const add = (id, arms) => {
     const m = models[id];
     const s = m.scale.x;
+    m.userData.arms = [];
     for (const a of arms) {
       // in "sichtbaren" Einheiten gebaut; die Skalierung des Modells wird ausgeglichen
-      const mesh = buildArm(a);
-      mesh.scale.setScalar(1 / s);
-      m.add(mesh);
+      const arm = buildArm(a);
+      arm.scale.setScalar(1 / s);
+      m.add(arm);
+      m.userData.arms.push(arm);
     }
   };
   // at = Handflächenmitte, fwd = Fingerrichtung (gestreckt), up = Handrücken, elbow bleibt vor der Kamera
@@ -380,6 +386,7 @@ export class Items {
 
   // ---------- Gewehr ----------
   fire() {
+    this.fireT = 0;
     this.mag--;
     this.cool = 1.15;
     G.stats.shots++;
@@ -423,6 +430,7 @@ export class Items {
 
   // ---------- Kamera ----------
   takePhoto() {
+    this.photoT = 0;
     this.cool = 1.4;
     this.photoLight.intensity = 260;
     G.audio.shutter();
@@ -724,16 +732,70 @@ export class Items {
     let [x, y, z] = base;
     if (id === "rifle" && this.aiming) { x = 0; y = -0.103; z = -0.3; }
     if (id === "binoculars" && p.fovTarget < 20) { y = -0.05; z = -0.12; }
-    if (id === "rifle" && this.reloading > 0) { y -= 0.08; x -= 0.05; }
+    if (id === "rifle" && this.reloading > 0) { y -= 0.02; x -= 0.08; z += 0.04; }
     y -= this.swap * 0.3;
     const target = this.vmTarget || (this.vmTarget = new THREE.Vector3());
     target.set(x + bobX + this.swayX, y + bob + this.swayY, z + p.recoil * 0.06);
     m.position.lerp(target, Math.min(1, dt * 14));
     if (id === "rifle") {
-      m.rotation.x = p.recoil * 0.12 + (this.reloading > 0 ? 0.5 : 0);
-      m.rotation.z = this.reloading > 0 ? 0.5 : 0;
+      // Nachladen: Gewehr seitlich gekantet, Verschluss zur Kamera gedreht
+      const rl = this.reloading > 0 ? 1 : 0;
+      this.reloadPose = (this.reloadPose ?? 0) + (rl - (this.reloadPose ?? 0)) * Math.min(1, dt * 10);
+      m.rotation.x = p.recoil * 0.12 + this.reloadPose * 0.15;
+      m.rotation.z = this.reloadPose * 0.7;
+      m.rotation.y = this.reloadPose * 0.25;
     }
     if (id === "knocker") m.rotation.x = -this.useAnim * 1.2;
     if (id === "flare") m.rotation.x = -this.useAnim * 1.5;
+    this.animateHands(id, m, dt);
+  }
+
+  /** Handanimationen: Abzug, Repetieren nach dem Schuss, Nachladen, Auslöser */
+  animateHands(id, m, dt) {
+    const arms = m.userData.arms;
+    if (!arms) return;
+    const s = m.scale.x;
+    this.fireT = (this.fireT ?? 9) + dt;
+    this.photoT = (this.photoT ?? 9) + dt;
+    const pulse = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin(((t - a) / (b - a)) * Math.PI)); // 0 -> 1 -> 0
+    const ease = (x) => x * x * (3 - 2 * x);
+    for (const arm of arms) { arm.position.set(0, 0, 0); arm.rotation.set(0, 0, 0); }
+
+    if (id === "rifle") {
+      const [right, left] = arms;
+      const bolt = m.userData.bolt;
+      // Abzug: Finger kurz durchziehen
+      const tr = this.fireT < 0.1 ? this.fireT / 0.1 : Math.max(0, 1 - (this.fireT - 0.1) / 0.25);
+      right.userData.finger.rotation.x = -0.55 * tr;
+      // Repetieren: rechte Hand zum Kammerstängel, zurück-vor, wieder an den Griff
+      const cyc = this.fireT > 0.22 && this.fireT < 1.05 ? (this.fireT - 0.22) / 0.83 : -1;
+      let boltBack = 0;
+      if (cyc >= 0) {
+        const reach = ease(Math.min(1, cyc / 0.25)) * (1 - ease(Math.max(0, (cyc - 0.75) / 0.25)));
+        right.position.set(-0.012, 0.055, -0.115).multiplyScalar(reach / s);
+        boltBack = pulse(cyc, 0.25, 0.75);
+        right.position.z += (boltBack * 0.07) / s;
+      }
+      // Nachladen: linke Hand vom Vorderschaft zum Verschluss, Patronen eindrücken, zurück
+      let boltOpen = 0;
+      if (this.reloading > 0) {
+        const p = 1 - this.reloading / 2.0;
+        const reach = ease(Math.min(1, p / 0.2)) * (1 - ease(Math.max(0, (p - 0.85) / 0.15)));
+        const press = p > 0.3 && p < 0.8 ? Math.max(0, Math.sin((p - 0.3) * Math.PI * 8)) : 0;
+        left.position.set(0.04, 0.085 - press * 0.03, 0.26).multiplyScalar(reach / s);
+        left.userData.finger.rotation.x = -0.4 * press;
+        // Verschluss am Anfang auf, am Ende zu (rechte Hand)
+        boltOpen = p < 0.85 ? ease(Math.min(1, p / 0.15)) : 1 - ease((p - 0.85) / 0.15);
+        const rReach = pulse(p, 0.0, 0.25) + pulse(p, 0.8, 1.0);
+        right.position.set(-0.012, 0.05, -0.1).multiplyScalar(rReach / s);
+      }
+      if (bolt) bolt.position.z = -0.06 + (Math.max(boltBack, boltOpen) * 0.09) / s;
+    } else if (id === "camera") {
+      // Auslöser drücken
+      arms[0].userData.finger.rotation.x = -0.5 * pulse(this.photoT, 0, 0.22);
+    } else if (id === "knocker" || id === "flare") {
+      // Faust fester zudrücken beim Schlag/Wurf
+      arms[0].userData.finger.rotation.x = -0.25 * this.useAnim;
+    }
   }
 }

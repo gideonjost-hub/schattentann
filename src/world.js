@@ -10,7 +10,7 @@ import { buildTrees, buildBushes, Grass, FallingLeaves } from "./vegetation.js";
 import { patchTerrain, patchTriplanar, rockDetail, plankDetail } from "./render/ground.js";
 import { buildWater } from "./render/water.js";
 import { barkTexture } from "./render/textures.js";
-import { buildTent, trailerBody, trailerDetails } from "./campProps.js";
+import { buildTent, trailerBody, trailerDetails, buildPickup, buildCrate } from "./campProps.js";
 
 const HALF = CFG.HALF;
 
@@ -551,11 +551,7 @@ function buildCamp(scene, world) {
   const doorPos = new THREE.Vector3(-0.2, 0, 1.6).applyMatrix4(trailer.matrixWorld);
 
   // Ausrüstungskiste
-  const crate = new THREE.Group();
-  crate.add(box(1.3, 0.7, 0.75, lam(0x4a5232), 0, 0.35, 0));
-  crate.add(box(1.34, 0.08, 0.79, lam(0x2c301e), 0, 0.68, 0));
-  crate.add(box(0.1, 0.72, 0.8, lam(0x2c301e), -0.4, 0.36, 0));
-  crate.add(box(0.1, 0.72, 0.8, lam(0x2c301e), 0.4, 0.36, 0));
+  const crate = buildCrate();
   placeGroup(scene, crate, C.x + 4, C.z + 5, 0.4);
   addCollider({ x: crate.position.x, z: crate.position.z, r: 0.7, h: 0.8, kind: "crate" });
 
@@ -566,20 +562,7 @@ function buildCamp(scene, world) {
   addCollider({ x: tg.position.x, z: tg.position.z, r: 1.4, h: 2, kind: "tent" });
 
   // Pickup
-  const truck = new THREE.Group();
-  const paintMat = lam(0x5d241b);
-  truck.add(box(4.8, 0.9, 1.9, paintMat, 0, 0.95, 0));
-  truck.add(box(1.8, 0.85, 1.8, paintMat, 0.9, 1.8, 0));
-  truck.add(box(1.6, 0.55, 1.82, lam(0x141a1e), 1.0, 1.85, 0));
-  truck.add(box(2.2, 0.4, 1.8, lam(0x2a2520), -1.2, 1.55, 0));
-  for (const x of [-1.5, 1.5]) {
-    for (const z of [-0.95, 0.95]) {
-      const w = cyl(0.42, 0.42, 0.3, wheelMat, 12);
-      w.rotation.x = Math.PI / 2;
-      w.position.set(x, 0.42, z);
-      truck.add(w);
-    }
-  }
+  const truck = buildPickup();
   placeGroup(scene, truck, C.x - 5, C.z - 10, 1.9);
   rectColliders(truck, 4.8, 1.9, 0.6, 2);
 

@@ -237,4 +237,5 @@ requestAnimationFrame(frame);
 
 window.G = G; // zum Debuggen in der Konsole
 G.debugSheet = (...a) => import("./debug.js").then((m) => m.debugSheet(...a)); // Kontrollansichten als Raster
+G.debugHands = () => import("./debug.js").then((m) => m.debugHands()); // Ego-Ansicht: Hand-/Waffenzustände
 G.heightAt = heightAt;

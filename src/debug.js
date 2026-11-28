@@ -64,3 +64,67 @@ export async function debugSheet(views = VIEWS, cols = 3, w = 400, h = 300) {
   document.body.appendChild(img);
   return img;
 }
+
+/** Kontrollbild der Ego-Ansicht: Hand-/Waffenzustände + Camp-Details (Pickup, Kiste). Aufruf: await G.debugHands() */
+export async function debugHands() {
+  const { camera: cam, items: IT, renderer, post, sky, world } = G;
+  const W = 400, H = 300;
+  const sheet = document.createElement("canvas");
+  sheet.width = W * 4; sheet.height = H * 2;
+  const ctx = sheet.getContext("2d");
+  const saved = { running: G.running, paused: G.paused, time: G.time, sel: IT.sel };
+  G.running = true; G.paused = true; G.time = 13;
+  const label = (t, i) => {
+    ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect((i % 4) * W, Math.floor(i / 4) * H, 170, 20);
+    ctx.fillStyle = "#fff"; ctx.font = "13px monospace"; ctx.fillText(t, (i % 4) * W + 5, Math.floor(i / 4) * H + 14);
+  };
+  const frame = async (prep, i, t) => {
+    for (let k = 0; k < 3; k++) {
+      prep();
+      world.update(0.016, 1, cam.position);
+      sky.update(G.time, cam.position, G.heightAt(cam.position.x, cam.position.z));
+      post.update(1, sky, 0);
+      post.render();
+      if (k < 2) await new Promise((r) => requestAnimationFrame(r));
+    }
+    ctx.drawImage(renderer.domElement, (i % 4) * W, Math.floor(i / 4) * H, W, H);
+    label(t, i);
+  };
+  const px = -60, pz = 186;
+  const view = () => { cam.position.set(px, G.heightAt(px, pz) + 1.6, pz); cam.rotation.set(-0.05, 0, 0, "YXZ"); cam.updateMatrixWorld(true); };
+  const states = [
+    ["Ruhe", 0, () => { IT.fireT = 9; IT.reloading = 0; }],
+    ["Abzug", 0, () => { IT.fireT = 0.1; IT.reloading = 0; }],
+    ["Repetieren", 0, () => { IT.fireT = 0.6; IT.reloading = 0; }],
+    ["Nachladen: Hand", 0, () => { IT.fireT = 9; IT.reloading = 1.5; }],
+    ["Nachladen: Druecken", 0, () => { IT.fireT = 9; IT.reloading = 1.28; }],
+    ["Kamera-Ausloeser", 1, () => { IT.photoT = 0.11; IT.reloading = 0; }],
+  ];
+  for (let i = 0; i < states.length; i++) {
+    const [t, sel, set] = states[i];
+    IT.select(sel); IT.swap = 0;
+    await frame(() => {
+      view(); set();
+      IT.reloadPose = IT.reloading > 0 ? 1 : 0;
+      IT.updateViewmodel(1); // echte Viewmodel-Logik (dt=1: Position sofort am Ziel)
+      set(); // Animationszeiten zurücksetzen (updateViewmodel hat sie weitergezählt)
+      IT.reloadPose = IT.reloading > 0 ? 1 : 0;
+      IT.animateHands(IT.slot.id, IT.models[IT.slot.id], 0);
+    }, i, t);
+  }
+  IT.reloading = 0; IT.fireT = 9;
+  IT.vm.visible = false;
+  const C = { x: -60, z: 170 };
+  const look = (x, z, h, tx, tz, th) => () => { cam.position.set(x, G.heightAt(x, z) + h, z); cam.lookAt(tx, G.heightAt(tx, tz) + th, tz); cam.updateMatrixWorld(true); };
+  await frame(look(C.x + 1, C.z - 2, 1.7, C.x - 5, C.z - 10, 0.8), 6, "Pickup");
+  await frame(look(C.x + 5.5, C.z + 7.2, 1.5, C.x + 4, C.z + 5, 0.3), 7, "Kiste");
+  IT.vm.visible = true;
+  IT.select(saved.sel);
+  Object.assign(G, { running: saved.running, paused: saved.paused, time: saved.time });
+  const img = document.createElement("img");
+  img.src = sheet.toDataURL("image/jpeg", 0.85);
+  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9999";
+  img.onclick = () => img.remove();
+  document.body.appendChild(img);
+  return img;
+}

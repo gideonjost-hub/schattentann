@@ -95,7 +95,7 @@ function tubeAlong(pts, rFn, from = 0, to = 1, radial = 9) {
   return tube(spec, radial, 2);
 }
 
-function buildHand(parts, side, pose) {
+function buildHand(parts, side, pose, indexParts = null) {
   const s = side;
   const leatherCol = (p, n) => {
     let c = COL.leather.clone().lerp(COL.leatherPalm, smoothstep(0.1, -0.6, n.y)); // Handfläche heller/abgegriffen
@@ -117,9 +117,13 @@ function buildHand(parts, side, pose) {
 
   // Finger: Leder bis zur Mitte, dann Haut mit Fingernagel
   const curls = pose.fingers;
+  let indexKnuckle = null;
   FINGERS.forEach((f, i) => {
+    // Zeigefinger separat (eigenes Gelenk für Abzug/Auslöser)
+    const P = i === 0 && indexParts ? indexParts : parts;
     const c = Array.isArray(curls[i]) ? curls[i] : [curls[i], curls[i], curls[i] * 0.8];
     const start = V(s * f.x, 0, f.z + 0.008);
+    if (i === 0) indexKnuckle = start.clone();
     const dir = V(s * Math.sin(f.spread + (pose.spread || 0) * f.spread * 3), 0, -1);
     const segs = PHAL.map((k) => k * f.len);
     const bends = [c[0] * MAXC[0], c[1] * MAXC[1], c[2] * MAXC[2]];
@@ -130,11 +134,11 @@ function buildHand(parts, side, pose) {
       return [r * 1.08, r * 0.92];
     };
     const gloveEnd = 0.58;
-    parts.add(tubeAlong(pts, (t) => { const [a, b] = R(t); return [a + 0.0012, b + 0.0012]; }, 0, gloveEnd), leatherCol);
+    P.add(tubeAlong(pts, (t) => { const [a, b] = R(t); return [a + 0.0012, b + 0.0012]; }, 0, gloveEnd), leatherCol);
     // Bündchen-Rand am Ende des Halbfingers
-    parts.add(tubeAlong(pts, (t) => { const [a, b] = R(t); return [a + 0.0019, b + 0.0019]; }, gloveEnd - 0.035, gloveEnd), COL.leatherPad);
+    P.add(tubeAlong(pts, (t) => { const [a, b] = R(t); return [a + 0.0019, b + 0.0019]; }, gloveEnd - 0.035, gloveEnd), COL.leatherPad);
     // Haut bis zur Fingerkuppe (rund zulaufend)
-    parts.add(tubeAlong(pts, (t) => {
+    P.add(tubeAlong(pts, (t) => {
       const [a, b] = R(t);
       const tip = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (t - 0.9) / 0.1), 2)));
       return [a * Math.max(0.15, tip), b * Math.max(0.15, tip)];
@@ -147,7 +151,7 @@ function buildHand(parts, side, pose) {
     const nail = ellipsoid(0, 0, 0, f.r * 0.7, f.r * 0.22, f.r * 1.0, 8);
     nail.applyMatrix4(new THREE.Matrix4().lookAt(V(0, 0, 0), d.clone().negate(), up));
     nail.translate(tipP.x + up.x * f.r * 0.62, tipP.y + up.y * f.r * 0.62, tipP.z + up.z * f.r * 0.62);
-    parts.add(nail, COL.nail);
+    P.add(nail, COL.nail);
   });
 
   // Daumen
@@ -178,6 +182,7 @@ function buildHand(parts, side, pose) {
   cuff.computeVertexNormals();
   parts.add(cuff, (p) => COL.cuff.clone().multiplyScalar(0.85 + 0.3 * (0.5 + 0.5 * Math.cos(Math.atan2(p.y, p.x) * 14))));
   parts.add(new THREE.BoxGeometry(0.022, 0.004, 0.016).translate(s * 0.004, 0.026, 0.01), COL.strap);
+  return indexKnuckle;
 }
 
 // ---------------------------------------------------------------- Ärmel (im Arm-Raum)
@@ -235,9 +240,10 @@ let MAT = null;
  */
 export function buildArm(spec) {
   MAT ||= new THREE.MeshLambertMaterial({ vertexColors: true });
-  const parts = new Parts();
-  buildHand(parts, spec.side, spec.pose);
+  const parts = new Parts(), indexParts = new Parts();
+  const knuckle = buildHand(parts, spec.side, spec.pose, indexParts);
   const handGeo = parts.merge();
+  const indexGeo = indexParts.merge().translate(-knuckle.x, -knuckle.y, -knuckle.z);
   // Hand ausrichten: lokales -z = fwd, +y = up
   const fwd = spec.fwd.clone().normalize();
   const up = spec.up.clone().addScaledVector(fwd, -spec.up.dot(fwd)).normalize();
@@ -255,7 +261,16 @@ export function buildArm(spec) {
   const g = mergeColored([handGeo, sleeveGeo]);
   const mesh = new THREE.Mesh(g, MAT);
   mesh.castShadow = mesh.receiveShadow = false;
-  return mesh;
+  // Zeigefinger an einem Gelenk am Knöchel: finger.rotation.x < 0 beugt ihn zur Handfläche
+  const pivot = new THREE.Object3D();
+  new THREE.Matrix4().multiplyMatrices(m, new THREE.Matrix4().makeTranslation(knuckle.x, knuckle.y, knuckle.z))
+    .decompose(pivot.position, pivot.quaternion, pivot.scale);
+  const finger = new THREE.Mesh(indexGeo, MAT);
+  pivot.add(finger);
+  const arm = new THREE.Group();
+  arm.add(mesh, pivot);
+  arm.userData.finger = finger;
+  return arm;
 }
 
 function mergeColored(geos) {
