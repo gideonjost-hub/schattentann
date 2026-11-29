@@ -1,4 +1,4 @@
-// Detailliertere Camp-Objekte: Firstzelt mit Stoffbahnen und Retro-Wohnwagen-Aufbau
+// Detailliertere Camp-Objekte: Firstzelt mit Stoffbahnen, Pickup, Ausrüstungskiste (Bauwagen: cabin.js)
 import * as THREE from "three";
 import { hash3, smoothstep } from "./util.js";
 
@@ -124,85 +124,6 @@ export function buildTent() {
     peg.position.set(x, 0.05, z);
     peg.rotation.z = Math.sign(x || 0.0001) * 0.3;
     g.add(peg);
-  }
-  return g;
-}
-
-// ---------------------------------------------------------------- Wohnwagen-Aufbau
-
-/** Abgerundeter Wohnwagen-Körper (Seitenprofil extrudiert), mit Zierstreifen und Schürze */
-export function trailerBody() {
-  const len = 6.6, y0 = 1.05, y1 = 3.02, half = len / 2;
-  const rf = 0.95, rb = 0.55, rbot = 0.14; // Radien vorne oben, hinten oben, unten
-  const s = new THREE.Shape();
-  s.moveTo(-half + rbot, y0);
-  s.lineTo(half - rbot, y0);
-  s.quadraticCurveTo(half, y0, half, y0 + rbot);
-  s.lineTo(half, y1 - rb);
-  s.quadraticCurveTo(half, y1, half - rb, y1);
-  s.lineTo(-half + rf, y1);
-  s.quadraticCurveTo(-half, y1, -half - 0.05, y1 - rf);
-  s.lineTo(-half, y0 + rbot);
-  s.quadraticCurveTo(-half, y0, -half + rbot, y0);
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 2.22, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3, curveSegments: 10 });
-  geo.translate(0, 0, -1.11);
-  const cream = C(0xdcd3bb), red = C(0x7b3a22), skirt = C(0x5a564e), roof = C(0xb9b39f);
-  paintFn(geo, (p, n) => {
-    if (p.y < y0 + 0.1) return skirt;
-    if (p.y > 1.24 && p.y < 1.56) return red;
-    if (p.y > 1.64 && p.y < 1.7) return red;
-    if (n.y > 0.7) return roof;
-    // leichte Schmutzfahnen unter den Fenstern
-    return cream.clone().lerp(C(0x9d9580), smoothstep(1.9, 1.3, p.y) * 0.25 * (0.5 + 0.5 * Math.sin(p.x * 3.1)));
-  });
-  return shadowed(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true })));
-}
-
-/** Kleinteile am Wohnwagen: Fensterrahmen, Dachluke, Deichsel, Stützen, Gasflasche */
-export function trailerDetails(windowBoxes) {
-  const g = new THREE.Group();
-  const frame = new THREE.MeshLambertMaterial({ color: 0x8e8a80 });
-  for (const [w, h, d, x, y, z] of windowBoxes) {
-    const f = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, h + 0.12, d + 0.02), frame));
-    f.position.set(x, y, z - Math.sign(z) * 0.01);
-    if (Math.abs(x) > 3) f.position.x = x - Math.sign(x) * 0.01;
-    g.add(f);
-  }
-  const vent = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.6), new THREE.MeshLambertMaterial({ color: 0xa8a497 })));
-  vent.position.set(0.8, 3.12, 0);
-  g.add(vent);
-  // Deichsel (A-Rahmen) + Stützrad
-  const steel = new THREE.MeshLambertMaterial({ color: 0x2f2f2e });
-  for (const s of [-1, 1]) {
-    const bar = shadowed(new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.09, 0.09), steel));
-    bar.position.set(-4.0, 0.72, s * 0.45);
-    bar.rotation.y = s * 0.5;
-    g.add(bar);
-  }
-  const jack = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6), steel));
-  jack.position.set(-4.6, 0.38, 0);
-  g.add(jack);
-  const jw = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 10), steel));
-  jw.rotation.x = Math.PI / 2;
-  jw.position.set(-4.6, 0.1, 0);
-  g.add(jw);
-  // Gasflasche am Bug
-  const gas = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.55, 10), new THREE.MeshLambertMaterial({ color: 0x9a3a22 })));
-  gas.position.set(-3.85, 1.0, 0);
-  g.add(gas);
-  // Ecken-Stützen
-  for (const x of [-3.0, 3.0]) for (const z of [-0.95, 0.95]) {
-    const leg = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 0.06), steel));
-    leg.position.set(x, 0.55, z);
-    leg.rotation.z = Math.sign(x) * 0.35;
-    g.add(leg);
-  }
-  // Radkasten
-  for (const z of [-1.12, 1.12]) {
-    const arch = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 16, 1, false, 0, Math.PI), new THREE.MeshLambertMaterial({ color: 0x1c1b19 })));
-    arch.rotation.set(Math.PI / 2, 0, Math.PI / 2);
-    arch.position.set(0, 0.95, z * 1.0);
-    g.add(arch);
   }
   return g;
 }

@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { G } from "./state.js";
 import { heightAt } from "./terrain.js";
 import { goodsToSave, goodsFromSave } from "./progress.js";
+import { groundAt } from "./world.js";
 
 const KEY = "schattentann.save";
 const VERSION = 1;
@@ -111,7 +112,7 @@ export function loadGame() {
   it.sel = I.sel ?? 0;
   it.updateModelVisibility();
 
-  for (const o of d.placed) it.spawnPlaced(o.type, new THREE.Vector3(o.x, heightAt(o.x, o.z), o.z), o.yaw, o);
+  for (const o of d.placed) it.spawnPlaced(o.type, new THREE.Vector3(o.x, groundAt(o.x, o.z), o.z), o.yaw, o);
 
   const cr = G.creature;
   if (d.creature) {

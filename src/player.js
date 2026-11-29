@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CFG, G } from "./state.js";
 import { Input } from "./input.js";
 import { heightAt, waterDepth, roadDist } from "./terrain.js";
-import { resolveCircle, lineBlocked } from "./world.js";
+import { resolveCircle, lineBlocked, groundAt } from "./world.js";
 import { clamp, lerp } from "./util.js";
 import { ATMO } from "./render/atmo.js";
 
@@ -174,8 +174,11 @@ export class Player {
     // fallen fühlt sich mit etwas stärkerer Schwerkraft knackiger an
     this.vel.y -= (this.vel.y > 0 ? 17 : 24) * dt;
     this.pos.y += this.vel.y * dt;
-    const ground = heightAt(this.pos.x, this.pos.z);
+    const ground = groundAt(this.pos.x, this.pos.z);
     const wasGround = this.onGround;
+    // Stufe hoch (Treppe, Wagenboden): Kamera federt weich nach statt zu springen
+    const rise = ground - this.pos.y;
+    if (wasGround && rise > 0.1 && rise < 0.45) this.landDip = (this.landDip || 0) - rise;
     if (this.pos.y <= ground) {
       const impact = -this.vel.y;
       // nur echte Sprünge/Stürze federn (nicht jedes kurze Abheben beim Bergabgehen)
@@ -185,6 +188,7 @@ export class Player {
       this.vel.y = 0;
       this.onGround = true;
     } else if (wasGround && this.vel.y <= 0 && this.pos.y < ground + 0.35) {
+      if (this.pos.y - ground > 0.1) this.landDip = (this.landDip || 0) + (this.pos.y - ground); // Stufe runter: weich
       this.pos.y = ground; // beim Gehen am Hang "kleben" (nur abwärts, nie nach einem Absprung)
       this.vel.y = 0;
     } else {
@@ -251,6 +255,7 @@ export class Player {
     this.aura.intensity = 0.55 * nf;
 
     this.inCamp = Math.hypot(this.pos.x - CFG.CAMP.x, this.pos.z - CFG.CAMP.z) < CFG.CAMP_SAFE_R;
+    this.inCabin = G.world.inCabin?.(this.pos.x, this.pos.z) ?? false;
   }
 
   /**

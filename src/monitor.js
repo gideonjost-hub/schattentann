@@ -1,4 +1,4 @@
-// Kontrollraum im Wohnwagen: Live-Bilder aller Wildkameras (IR-Nachtsicht), Bewegungsalarm.
+// Kontrollraum im Bauwagen: Live-Bilder aller Wildkameras (IR-Nachtsicht), Bewegungsalarm.
 // Pro Frame wird höchstens EINE Kamera neu gerendert (reihum), ohne Schatten-Neuberechnung.
 import { G } from "./state.js";
 import { fmtTime } from "./util.js";
@@ -76,7 +76,47 @@ export class Monitor {
     ctx.fillText(text, 74, 76);
   }
 
+  /** Die vier Röhrenmonitore im Bauwagen: live, sobald man in der Nähe ist (eine Kamera pro 0,25 s) */
+  updateCabinScreens(dt) {
+    const cab = G.world.cabin;
+    if (!cab) return;
+    const g = cab.group.position, pp = G.player.pos;
+    if (Math.hypot(g.x - pp.x, g.z - pp.z) > 18 || G.overlay === "monitor") return;
+    this.st = (this.st || 0) - dt;
+    if (this.st > 0) return;
+    this.st = 0.25;
+    const ctx = cab.actx, cams = this.cams().slice(0, 4);
+    const power = !G.camp || G.camp.power();
+    if (!this.tileCv) { this.tileCv = document.createElement("canvas"); this.tileCv.width = 256; this.tileCv.height = 144; }
+    this.sNext = ((this.sNext ?? -1) + 1) % 4;
+    for (let k = 0; k < 4; k++) {
+      // pro Schritt eine Kamera neu rendern, leere Kacheln/Rauschen nur selten
+      if (k !== this.sNext) continue;
+      const x = (k % 2) * 256, y = Math.floor(k / 2) * 144;
+      const c = cams[k];
+      if (!power) { ctx.fillStyle = "#020302"; ctx.fillRect(x, y, 256, 144); continue; }
+      if (!c || c.broken) {
+        this.noise(this.tileCv, c ? "KEIN SIGNAL" : "KEINE KAMERA");
+        ctx.drawImage(this.tileCv, x, y);
+      } else {
+        G.items.renderCamCanvas(c, this.tileCv, true);
+        ctx.drawImage(this.tileCv, x, y);
+        if (G.clock - (c.lastTrig ?? -99) < 6 && Math.sin(G.clock * 8) > 0) {
+          ctx.strokeStyle = "#ff3020"; ctx.lineWidth = 6; ctx.strokeRect(x + 3, y + 3, 250, 138);
+        }
+      }
+      // Röhrenlook: Zeilen
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      for (let l = 0; l < 144; l += 3) ctx.fillRect(x, y + l, 256, 1);
+      ctx.fillStyle = "#e8f0e0"; ctx.font = "bold 14px monospace";
+      ctx.fillText(`CAM ${c ? c.num : k + 1}`, x + 8, y + 18);
+      if (c && !c.broken && Math.sin(G.clock * 3) > 0) { ctx.fillStyle = "#ff3020"; ctx.beginPath(); ctx.arc(x + 244, y + 13, 5, 0, 7); ctx.fill(); }
+    }
+    cab.screenTex.needsUpdate = true;
+  }
+
   update(dt) {
+    this.updateCabinScreens(dt);
     if (G.overlay !== "monitor") return;
     this.sync();
     this.timeEl.textContent = `TAG ${G.day} · ${fmtTime(G.time)}`;

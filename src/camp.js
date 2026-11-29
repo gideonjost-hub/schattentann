@@ -32,7 +32,7 @@ export class Camp {
     this.warned = {};
     this.logDay = new Map();
 
-    // Generator hinter dem Wohnwagen
+    // Generator neben dem Bauwagen
     const C = CFG.CAMP;
     const g = new THREE.Group();
     g.add(box(0.9, 0.55, 0.6, 0xb03a22, 0, 0.42, 0));

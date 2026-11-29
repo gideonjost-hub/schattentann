@@ -323,7 +323,7 @@ export class Hud {
     if (G.readHut) tips.push("Der Förster schrieb: Verletzt flieht es zur Höhle im Nordosten.");
     tips.push(
       "Das Lagerfeuer schützt das Camp nur, solange es brennt: Holz vom Stapel oder von umgestürzten Stämmen nachlegen.",
-      "Der Generator hinter dem Wohnwagen versorgt Licht und Monitor – Benzin aus der Kiste nachfüllen.",
+      "Der Generator neben dem Bauwagen versorgt Licht und Monitore – Benzin aus der Kiste nachfüllen.",
       "Klopfe [8] an zwei verschiedenen Orten: Die Antworten erscheinen als Linien auf der Karte. Wo sie sich kreuzen, ist es.",
       "Kratzbäume liefern Haarproben, Fußabdrücke mit Gips (aus der Kiste) einen Abdruck – beides zählt als Beweis.",
     );

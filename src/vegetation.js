@@ -5,6 +5,7 @@ import { heightAt, forestDensity, roadDist, inLake, slopeAt, normalAt } from "./
 import { patchFoliage, smoothAlpha } from "./render/atmo.js";
 import { pineBranchTexture, leafClusterTexture, barkTexture, fernTexture, leafLitterTexture } from "./render/textures.js";
 import { mulberry32, lerp, smoothstep } from "./util.js";
+import { floorAt } from "./world.js"; // zirkulär, aber erst zur Laufzeit benutzt
 
 const HALF = CFG.HALF;
 const CH = 50; // Chunk-Größe für LOD
@@ -417,6 +418,7 @@ export class Grass {
       if (rd < 1.3 && r1 < 0.9) continue;
       const dc = Math.hypot(x - CFG.CAMP.x, z - CFG.CAMP.z);
       if (dc < 9 && r1 < 0.85) continue;
+      if (dc < 20 && floorAt(x, z) > -1e9) continue; // nicht durch den Bauwagenboden wachsen
       if (y > 58 || slopeAt(x, z) > 0.9) continue;
       const fd = forestDensity(x, z);
       const open = 1 - fd;
@@ -442,6 +444,7 @@ export class Grass {
       const fd = forestDensity(x, z);
       if (rnd() > fd * 1.1 - 0.2) continue;
       if (inLake(x, z, 0.3) || roadDist(x, z) < 2.5) continue;
+      if (Math.hypot(x - CFG.CAMP.x, z - CFG.CAMP.z) < 20 && floorAt(x, z) > -1e9) continue;
       const y = heightAt(x, z);
       if (y > 55) continue;
       _p.set(x, y, z);

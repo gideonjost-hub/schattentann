@@ -11,7 +11,8 @@ import { patchTerrain, patchTriplanar, plankDetail } from "./render/ground.js";
 import { rockTex } from "./render/groundTex.js";
 import { buildWater } from "./render/water.js";
 import { barkTexture } from "./render/textures.js";
-import { buildTent, trailerBody, trailerDetails, buildPickup, buildCrate } from "./campProps.js";
+import { buildTent, buildPickup, buildCrate } from "./campProps.js";
+import { buildCabin, CABIN } from "./cabin.js";
 
 const HALF = CFG.HALF;
 
@@ -47,7 +48,66 @@ export function queryColliders(x, z, rad, fn) {
   }
 }
 
+// ---------- Wände (Segmente) und begehbare Böden (Bauwagen) ----------
+export const WALLS = [];
+export const FLOORS = [];
+/** Wand von a nach b (Weltkoordinaten), Höhe y0..y1, halbe Dicke t */
+export function addWall(ax, az, bx, bz, y0, y1, t = 0.05) {
+  WALLS.push({ ax, az, bx, bz, y0, y1, t, minx: Math.min(ax, bx) - t, maxx: Math.max(ax, bx) + t, minz: Math.min(az, bz) - t, maxz: Math.max(az, bz) + t });
+}
+/** begehbare Fläche: Rechteck in lokalen Koordinaten einer Gruppe (Position + Drehung um y) */
+export function addFloor(group, x0, x1, z0, z1, y) {
+  const ry = group.rotation.y;
+  FLOORS.push({ cx: group.position.x, cz: group.position.z, c: Math.cos(ry), s: Math.sin(ry), x0, x1, z0, z1, y: group.position.y + y });
+}
+/** Höhe der höchsten begehbaren Fläche an dieser Stelle (sonst -Infinity) */
+export function floorAt(x, z) {
+  let best = -Infinity;
+  for (const f of FLOORS) {
+    const dx = x - f.cx, dz = z - f.cz;
+    const lx = dx * f.c - dz * f.s, lz = dx * f.s + dz * f.c;
+    if (lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1 && f.y > best) best = f.y;
+  }
+  return best;
+}
+/** Boden unter den Füßen: Gelände oder begehbare Fläche */
+export function groundAt(x, z) {
+  return Math.max(heightAt(x, z), floorAt(x, z));
+}
+function pushFromWalls(p, radius) {
+  for (const w of WALLS) {
+    if (p.x < w.minx - radius || p.x > w.maxx + radius || p.z < w.minz - radius || p.z > w.maxz + radius) continue;
+    const ex = w.bx - w.ax, ez = w.bz - w.az;
+    const len2 = ex * ex + ez * ez;
+    const t = Math.max(0, Math.min(1, ((p.x - w.ax) * ex + (p.z - w.az) * ez) / len2));
+    const qx = w.ax + ex * t, qz = w.az + ez * t;
+    const dx = p.x - qx, dz = p.z - qz;
+    const d = Math.hypot(dx, dz);
+    const min = radius + w.t;
+    if (d >= min) continue;
+    if (d < 1e-5) { p.x += (-ez / Math.sqrt(len2)) * min; p.z += (ex / Math.sqrt(len2)) * min; continue; }
+    p.x += (dx / d) * (min - d);
+    p.z += (dz / d) * (min - d);
+  }
+}
+function wallsBlock(ax, ay, az, bx, by, bz) {
+  for (const w of WALLS) {
+    if (Math.max(ax, bx) < w.minx || Math.min(ax, bx) > w.maxx || Math.max(az, bz) < w.minz || Math.min(az, bz) > w.maxz) continue;
+    // 2D-Schnitt Strecke AB mit Wand
+    const rx = bx - ax, rz = bz - az, sx = w.bx - w.ax, sz = w.bz - w.az;
+    const den = rx * sz - rz * sx;
+    if (Math.abs(den) < 1e-9) continue;
+    const qx = w.ax - ax, qz = w.az - az;
+    const t = (qx * sz - qz * sx) / den, u = (qx * rz - qz * rx) / den;
+    if (t <= 0 || t >= 1 || u < 0 || u > 1) continue;
+    const y = ay + (by - ay) * t;
+    if (y >= w.y0 && y <= w.y1) return true;
+  }
+  return false;
+}
+
 export function resolveCircle(p, radius) {
+  if (WALLS.length) pushFromWalls(p, radius);
   queryColliders(p.x, p.z, radius + 3.5, (c) => {
     if (!c.solid) return;
     const dx = p.x - c.x, dz = p.z - c.z;
@@ -63,6 +123,7 @@ export function resolveCircle(p, radius) {
 
 /** Sichtlinie / Schusslinie blockiert? foliage = wie stark Blätter blockieren (0..1) */
 export function lineBlocked(ax, ay, az, bx, by, bz, foliage = 0.7) {
+  if (WALLS.length && wallsBlock(ax, ay, az, bx, by, bz)) return true;
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const len = Math.hypot(dx, dy, dz);
   const steps = Math.ceil(len / 0.9);
@@ -495,36 +556,52 @@ function buildCamp(scene, world) {
   embers.frustumCulled = false;
   scene.add(embers);
 
-  // Wohnwagen
-  const trailer = new THREE.Group();
-  trailer.add(trailerBody());
-  const windowMat = new THREE.MeshLambertMaterial({ color: 0x111111, emissive: 0xffb860, emissiveIntensity: 0 });
-  const windows = [[1.2, 0.6, 0.05, -1.8, 2.1, 1.2], [1.2, 0.6, 0.05, 1.6, 2.1, 1.2], [0.05, 0.6, 1.0, 3.37, 2.1, 0]];
-  trailer.add(trailerDetails(windows));
-  for (const [w, h, d, x, y, z] of windows) trailer.add(box(w, h, d, windowMat, x, y, z + (z ? 0.02 : 0)));
-  trailer.add(box(0.8, 1.7, 0.06, lam(0xa79f88), -0.2, 1.55, 1.21));
-  trailer.add(box(0.05, 0.12, 0.05, lam(0x2a2a2a), 0.1, 1.6, 1.25)); // Türgriff
-  const wheelMat = lam(0x1a1a1a);
-  for (const x of [-0.9, 0.9]) {
-    for (const z of [-1.1, 1.1]) {
-      const w = cyl(0.42, 0.42, 0.25, wheelMat, 12);
-      w.rotation.x = Math.PI / 2;
-      w.position.set(x, 0.42, z);
-      trailer.add(w);
-    }
-  }
-  trailer.add(box(1.4, 0.1, 0.1, lam(0x333333), -4, 0.6, 0));
-  const lanternMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd38a).multiplyScalar(4) });
-  const lantern = box(0.18, 0.28, 0.18, lanternMat, -0.9, 2.65, 1.25);
-  lantern.castShadow = false;
-  trailer.add(lantern);
-  const lanternHalo = makeHalo(0xffb860, 2.6, 1.3);
-  lanternHalo.position.set(-0.9, 2.65, 1.35);
+  // Forst-Bauwagen (begehbar): Funkstation, Kamera-Monitore, Pritsche
+  const cab = buildCabin();
+  const trailer = cab.group;
+  const lanternHalo = makeHalo(0xffb860, 2.2, 1.3);
+  lanternHalo.position.copy(cab.spots.outLamp).add(new THREE.Vector3(0, -0.35, -0.45));
   trailer.add(lanternHalo);
   const lanternLight = new THREE.PointLight(0xffb060, 8, 12, 1.8);
-  lanternLight.position.set(-0.9, 2.5, 1.6);
+  lanternLight.position.copy(cab.spots.outLamp);
   trailer.add(lanternLight);
+  const beaconHalo = makeHalo(0xff3020, 1.6, 1.2);
+  beaconHalo.position.copy(cab.beacon.position).add(cab.spots.mast);
+  trailer.add(beaconHalo);
   placeGroup(scene, trailer, C.x + 10, C.z - 3, -0.35);
+  world.cabin = cab;
+  cab.floorY = trailer.position.y + CABIN.FY;
+  /** Steht man im Bauwagen? */
+  world.inCabin = (x, z) => floorAt(x, z) >= cab.floorY - 0.01;
+  /** Weltposition knapp vor der Treppe (für die Kreatur) */
+  cab.doorOutside = new THREE.Vector3((CABIN.door.x0 + CABIN.door.x1) / 2, 0, CABIN.W / 2 + 1.4).applyMatrix4(trailer.matrixWorld);
+  {
+    // Wände als Segmente (Tür bleibt offen), Böden für Wagen und Treppe
+    const K = CABIN, hl = K.L / 2, hw = K.W / 2, wt = K.T / 2;
+    const P = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(trailer.matrixWorld);
+    const y0 = trailer.position.y, y1 = y0 + K.EAVE + K.RISE;
+    const seg = (ax, az, bx, bz, t = wt) => { const a = P(ax, az), b = P(bx, bz); addWall(a.x, a.z, b.x, b.z, y0, y1, t); };
+    seg(-hl, hw - wt, K.door.x0, hw - wt);
+    seg(K.door.x1, hw - wt, hl, hw - wt);
+    seg(-hl, -hw + wt, hl, -hw + wt);
+    seg(hl - wt, -hw, hl - wt, hw);
+    seg(-hl + wt, -hw, -hl + wt, hw);
+    // Einrichtung: Pritsche, Schreibtisch, Ofen, Holzkiste
+    const b = cab.bed, d = cab.desk;
+    seg(b.x0, b.z1, b.x1, b.z1, 0.04); seg(b.x1, b.z0, b.x1, b.z1, 0.04);
+    seg(d.x0, d.z1, d.x1, d.z1, 0.04); seg(d.x0, d.z0, d.x0, d.z1, 0.04); seg(d.x1, d.z0, d.x1, d.z1, 0.04);
+    seg(hl - 0.8, -0.5, hl, -0.5, 0.05); seg(hl - 0.8, -1.0, hl - 0.8, -0.5, 0.05);
+    seg(hl - 0.8, 0.35, hl, 0.35, 0.05); seg(hl - 0.8, 0.35, hl - 0.8, 0.75, 0.05); seg(hl - 0.8, 0.75, hl, 0.75, 0.05);
+    // Tür (aufgeklappt) und Unterboden außen: nicht unter den Wagen kriechen
+    const dp = P(K.door.x0 - 0.35, hw + 0.25);
+    addCollider({ x: dp.x, z: dp.z, r: 0.3, h: 2, kind: "building" });
+    addFloor(trailer, -hl, hl, -hw, hw, K.FY);
+    addFloor(trailer, K.door.x0 - 0.05, K.door.x1 + 0.05, hw, hw + 0.32, 0.34);
+    addFloor(trailer, K.door.x0 - 0.05, K.door.x1 + 0.05, hw + 0.32, hw + 0.64, 0.17);
+    // Mast
+    const mp = P(cab.spots.mast.x, cab.spots.mast.z);
+    addCollider({ x: mp.x, z: mp.z, r: 0.25, h: 9, kind: "pole" });
+  }
 
   // Laternenmast mit Lampe (warmer Lichtkegel im Nebel)
   const post = new THREE.Group();
@@ -548,8 +625,6 @@ function buildCamp(scene, world) {
   post.add(postLight, postLight.target);
   placeGroup(scene, post, C.x - 1, C.z - 6, 0.6);
   addCollider({ x: post.position.x, z: post.position.z, r: 0.2, h: 5, kind: "pole" });
-  rectColliders(trailer, 7.2, 2.4, 0.6, 3);
-  const doorPos = new THREE.Vector3(-0.2, 0, 1.6).applyMatrix4(trailer.matrixWorld);
 
   // Ausrüstungskiste
   const crate = buildCrate();
@@ -591,24 +666,19 @@ function buildCamp(scene, world) {
     label: () => G.progress?.crateLabel() ?? (G.crateReadyDay <= G.day ? "Ausrüstung auffüllen" : "Kiste leer (morgen wieder)"),
     use: () => G.items.restock(),
   });
+  // Im Bauwagen: Pritsche (ausruhen), Funkstation (Beweise melden), Monitore (Wildkameras)
+  const W = (v) => v.clone().applyMatrix4(trailer.matrixWorld);
   world.interactables.push({
     id: "trailer",
-    pos: doorPos.setY(doorPos.y + 1.4),
+    pos: W(cab.spots.bed),
     label: () => {
       const t = G.time % 24;
-      return t >= 6 && t < 18.5 ? "Im Wohnwagen ausruhen (bis 19:00)" : "Wohnwagen (nachts kein Schlaf)";
+      return t >= 6 && t < 18.5 ? "Auf der Pritsche ausruhen (bis 19:00)" : "Pritsche (nachts kein Schlaf)";
     },
     use: () => G.items.rest(),
   });
-  // Funkgerät (Beweise melden) und Überwachungsmonitor (Wildkameras) an den Wohnwagenfenstern
-  const radioPos = new THREE.Vector3(-1.8, 1.6, 1.7).applyMatrix4(trailer.matrixWorld);
-  const monitorPos = new THREE.Vector3(1.6, 1.6, 1.7).applyMatrix4(trailer.matrixWorld);
-  world.interactables.push({ id: "radio", pos: radioPos, label: () => G.progress?.radioLabel() ?? "Funkgerät", use: () => G.progress?.openRadio() });
-  world.interactables.push({ id: "monitor", pos: monitorPos, label: () => "Überwachungsmonitor (Wildkameras)", use: () => G.monitor?.open() });
-  // Funkantenne auf dem Dach
-  const antenna = cyl(0.012, 0.018, 2.2, lam(0x3a3a3a), 5);
-  antenna.position.set(-2.4, 4.0, 0.6);
-  trailer.add(antenna);
+  world.interactables.push({ id: "radio", pos: W(cab.spots.radio), label: () => G.progress?.radioLabel() ?? "Funkgerät", use: () => G.progress?.openRadio() });
+  world.interactables.push({ id: "monitor", pos: W(cab.spots.monitor), label: () => "Kamera-Monitore (Wildkameras groß ansehen)", use: () => G.monitor?.open() });
 
   return {
     update(dt, t) {
@@ -638,7 +708,20 @@ function buildCamp(scene, world) {
       // Lampen und Fenster brauchen Strom vom Generator
       const pw = G.camp ? (G.camp.power() ? 1 : 0) : 1;
       const nf = nightFactor() * pw;
-      windowMat.emissiveIntensity = 0.15 * pw + nf * 3.2;
+      // Bauwagen: Raumlicht, warm leuchtende Fenster, Monitore, Funk-Leuchten, Mast-Blinklicht
+      const dim = 0.35 + 0.65 * nightFactor(); // tagsüber reicht weniger Lampenlicht
+      cab.roomLight.intensity = pw * 5 * dim;
+      cab.screenLight.intensity = pw * 1.2;
+      cab.glassMat.emissiveIntensity = nf * 0.5;
+      cab.bulbMat.color.setRGB(3, 2.55, 1.9).multiplyScalar(pw);
+      cab.lampBulbMat.color.setRGB(4, 3.3, 2.2).multiplyScalar(0.2 + 0.8 * nf);
+      cab.screenMat.color.setScalar(pw ? 1.5 : 0.05);
+      cab.dispMat.color.setRGB(2.2, 1.3, 0.25).multiplyScalar(pw);
+      cab.ledGreen.visible = pw > 0;
+      cab.ledRed.visible = pw > 0 && (G.progress?.unreported() > 0 || G.progress?.crate?.length > 0) && Math.sin(t * 6) > 0;
+      const blink = Math.sin(t * 2.4) > 0.75;
+      cab.beacon.visible = blink;
+      beaconHalo.visible = blink && nightFactor() > 0.2;
       postLight.intensity = nf * 35;
       lanternLight.intensity = nf * 8;
       postHalo.visible = lanternHalo.visible = nf > 0.15;

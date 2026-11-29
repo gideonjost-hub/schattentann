@@ -890,6 +890,28 @@ export class Creature {
     if (p.inCamp && this.campSafe()) return this.setState("leave");
     const sp = Math.min(this.phase >= 3 ? 10.5 : 9.5, 4 + this.stateTime * 6);
     this.hunch = 0.55;
+    // Spieler im Bauwagen: zu groß für die Tür – es greift hinein oder hämmert gegen den Wagen
+    const cab = G.world.cabin;
+    if (p.inCabin && cab?.doorOutside) {
+      const door = cab.doorOutside;
+      const dd = this.moveTo(door.x, door.z, sp, dt);
+      if (dd < 1.6 && !this.data.hit) {
+        this.data.hit = true;
+        this.lastStrike = G.clock;
+        this.armRaise = 1;
+        G.audio.swipe(this.pos);
+        if (pd < 3.6) {
+          p.damage([24, 30, 36, 44][this.phase], this.pos); // packt durch die Tür
+        } else {
+          G.audio.crash(this.pos);
+          p.shake = Math.max(p.shake, 0.9);
+          G.hud.note("Es hämmert gegen den Wagen! Bleib weg von der Tür.", 5, true);
+        }
+        this.setState(chance(0.6) ? "leave" : "stalk", { timer: rand(14, 24), offset: rand(-1, 1), dist: 30 });
+      }
+      if (this.stateTime > 14) this.setState("leave");
+      return;
+    }
     this.moveTo(p.pos.x, p.pos.z, sp, dt);
     if (pd < 2.4 && !this.data.hit) {
       this.data.hit = true;
@@ -945,7 +967,15 @@ export class Creature {
     for (const r of [...this.rocks]) {
       r.life -= dt;
       r.vel.y -= r.g * dt;
+      const prev = r.mesh.position.clone();
       r.mesh.position.addScaledVector(r.vel, dt);
+      // Wände (Bauwagen) halten Steine auf
+      const q = r.mesh.position;
+      if (r.life > 0 && lineBlocked(prev.x, prev.y, prev.z, q.x, q.y, q.z, 0)) {
+        G.audio.impact(q);
+        G.player.shake = Math.max(G.player.shake, G.player.inCabin ? 0.35 : 0);
+        r.life = 0;
+      }
       r.mesh.rotation.x += dt * 6;
       const p = r.mesh.position;
       const pp = G.player.pos;

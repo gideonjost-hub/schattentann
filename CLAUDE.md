@@ -31,7 +31,8 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
 | `sim.js` | Balancing-Bots: `await G.sim({ strategy, days })` – sammler (kennt alle Spuren), jaeger (+ Fallen/Fleisch), entdecker (kennt nichts, erkundet), zoegerlich (langsam, 220 m ums Camp). Spielt ohne Rendern/Ton gegen die echten Systeme (~2 s pro Spieltag), misst Meilensteine 5/12/20/30/35, Feuer, Schaden, Abholung. Danach Seite neu laden. Serien am besten in iframes |
 | `world.js` | Terrain, Felsen, Stämme, Büsche, Camp (Feuer, Wohnwagen, Laterne, Kiste), Försterhütte, Höhle, Kollisionsgitter, `lineBlocked`, Karte |
 | `vegetation.js` | Bäume aus Zweig-Karten mit LOD-Chunks (nah/fern), Büsche, Gras/gebogene Farne/Schilf/Falllaub in Zellen um den Spieler, `FallingLeaves` (fallende Blätter am Tag) |
-| `campProps.js` | Firstzelt (Stoffbahnen, Tür, Leinen, Heringe), Retro-Wohnwagen-Aufbau (extrudiertes Profil) + Anbauteile, Pickup (Kabine extrudiert, Ladefläche, Felgen, Grill), Ausrüstungskiste (Bretter, Metallecken, Seilgriffe) |
+| `campProps.js` | Firstzelt (Stoffbahnen, Tür, Leinen, Heringe), Pickup (Kabine extrudiert, Ladefläche, Felgen, Grill), Ausrüstungskiste (Bretter, Metallecken, Seilgriffe) |
+| `cabin.js` | Begehbarer Forst-Bauwagen (ersetzt den alten Wohnwagen): Wände als `ShapeGeometry` mit Tür-/Fensterausschnitten (Außen- + Innenschale, Bretter-Canvas-Texturen, UV in Metern), Bogendach, Treppe, offene Tür, Schild „Forstamt Talbach“. Innen: Funkstation (Bernstein-Anzeige, grüne Strom-LED, rote LED blinkt bei Ungemeldetem/Lieferung), 2×2 Röhrenmonitore mit Canvas-Atlas (`monitor.updateCabinScreens` rendert live, wenn man < 18 m entfernt ist), Pritsche (ausruhen), Ofen, Pinnwand, Deckenlampe. Außen Antennenmast mit Yagi + rotem Blinklicht. Lokale Maße in `CABIN` |
 | `routes.js` | Routen-Modus zum Testen: `?routen` in der URL oder F9. Kreatur (rot), Rehe (orange), Wölfe (blau) dauerhaft markiert (durch Wände), Spuren als Linien, Ziel der Kreatur gestrichelt, Infokasten, Routen auf der Karte [M] |
 | `debug.js` | `await G.debugAnimals()` = Kontrollbild aller Tiere/Haltungen (eigene Liste + Raster möglich, Ansichten side/front/front3/close, Debug-Optionen noFur/furNoShadow/furA2C); `await G.debugSheet()` rendert 6 feste Kontrollansichten (Camp, Wiese, Wald, See, Dämmerung, Nacht) als ein Rasterbild; `await G.debugHands()` zeigt Ego-Zustände (Ruhe, Abzug, Repetieren, Nachladen, Kamera) + Pickup/Kiste – EIN Screenshot statt vieler |
 | `sky.js` | Tag/Nacht, Sonne, Nebelfarben, setzt Atmosphären-Uniforms. Himmels-Shader zeichnet Wolken (fbm auf Wolkenebene, Selbstschatten, Dämmerungsfarben), Sterne und Mond selbst, damit Wolken sie verdecken |
@@ -58,6 +59,13 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
 
 ## Wichtige Details
 - `atmo.js` muss als erstes importiert werden (passiert in `main.js`).
+- Wände/Böden (world.js): `addWall` = Segment-Kollision (in `resolveCircle` für alle Figuren und in `lineBlocked`
+  für Sicht/Schüsse/Steine), `addFloor` = begehbare Fläche; Spieler-Boden ist `groundAt()` (Gelände oder Fläche),
+  Stufen federn über `landDip`. `world.inCabin(x, z)` / `player.inCabin`. Vegetation spart Flächen aus (`floorAt`).
+  Kreatur passt nicht durch die Tür: Angriff auf Spieler im Wagen → läuft zur Tür (`cabin.doorOutside`),
+  packt zu, wenn er < 3,6 m entfernt steht, sonst hämmert sie gegen den Wagen (kein Schaden).
+- PowerShell-Ersetzungen mit verschachtelten Arrays (`@(@("a","b"))`) werden flachgeklopft → ersetzt dann einzelne
+  Zeichen! Dateien lieber mit dem Edit-Tool ändern.
 - Eigene `onBeforeCompile` müssen `addAtmoUniforms(shader)` aufrufen, sonst fehlen Nebel-Uniforms.
 - Helle Lichtquellen (Flammen, Augen, Lampen) nutzen Farben > 1 für Bloom; Sprites mit `fog: false`.
 - Konstante Anzahl Lichter (vorab angelegt), um Shader-Neukompilierung zu vermeiden.

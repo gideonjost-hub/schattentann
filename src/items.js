@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CFG, G, nightFactor } from "./state.js";
 import { Input } from "./input.js";
 import { heightAt } from "./terrain.js";
-import { lineBlocked } from "./world.js";
+import { lineBlocked, groundAt } from "./world.js";
 import { clamp, lerp, fmtTime, angleDiff, smoothstep } from "./util.js";
 import { buildArm, GRIPS } from "./hands.js";
 
@@ -498,13 +498,13 @@ export class Items {
     const p = G.player;
     const x = p.pos.x - Math.sin(p.yaw) * dist;
     const z = p.pos.z - Math.cos(p.yaw) * dist;
-    return new THREE.Vector3(x, heightAt(x, z), z);
+    return new THREE.Vector3(x, groundAt(x, z), z);
   }
 
   place(type) {
     const useMeat = type === "bait" && this.counts.meat > 0; // Fleisch zuerst: viel stärkerer Köder
     if ((useMeat ? this.counts.meat : this.counts[type]) <= 0) {
-      G.hud.note(type === "lure" ? "Noch kein Lockruf. Die Försterei schickt einen ab 12 gemeldeten Beweispunkten (Funkgerät im Wohnwagen)."
+      G.hud.note(type === "lure" ? "Noch kein Lockruf. Die Försterei schickt einen ab 12 gemeldeten Beweispunkten (Funkgerät im Bauwagen)."
         : `Keine ${this.slot.name} mehr. Hol Nachschub im Camp.`);
       this.cool = 0.5;
       return;
