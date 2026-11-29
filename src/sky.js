@@ -2,11 +2,12 @@
 import * as THREE from "three";
 import { smoothstep, clamp, lerp } from "./util.js";
 import { ATMO } from "./render/atmo.js";
+import { CFG, nightFactor } from "./state.js";
 
 const C = (h) => new THREE.Color(h);
 const NIGHT_TOP = C(0x04070e), NIGHT_HOR = C(0x2a3340);
 const DAY_TOP = C(0x4f6680), DAY_HOR = C(0x9ea7a6);
-const DUSK_HOR = C(0xc0683a), DUSK_TOP = C(0x3a3a58);
+const DUSK_HOR = C(0xa8785e), DUSK_TOP = C(0x3a3c5a);
 const MIST = C(0x8a9096);
 
 export class Sky {
@@ -163,29 +164,36 @@ export class Sky {
 
   update(time, camPos, groundY = camPos.y - 1.7) {
     const t = ((time % 24) + 24) % 24;
-    const a = ((t - 6) / 24) * Math.PI * 2;
+    // Sonnenbogen: Aufgang 6:00, Untergang 19:30 (Tag länger als Nacht)
+    const SR = CFG.SUNRISE, SS = CFG.SUNSET;
+    let a;
+    if (t >= SR && t <= SS) a = ((t - SR) / (SS - SR)) * Math.PI;
+    else a = Math.PI + ((t > SS ? t - SS : t + 24 - SS) / (24 - (SS - SR))) * Math.PI;
     this.sunDir.set(Math.cos(a) * 0.85, Math.sin(a), 0.4).normalize();
     const elev = this.sunDir.y;
-    const day = smoothstep(-0.12, 0.3, elev);
+    // Helligkeit folgt der weichen Spielnacht-Kurve (19–22 Uhr), nicht nur dem Sonnenstand
+    const nfT = nightFactor();
+    const day = Math.min(smoothstep(-0.12, 0.3, elev) * 0.5 + 0.5, 1) * (1 - nfT);
     const dusk = (1 - smoothstep(0.02, 0.3, Math.abs(elev + 0.03))) * (elev > -0.2 ? 1 : 0);
     this.day = day;
 
     const top = this.uniforms.top.value, hor = this.uniforms.horizon.value;
     top.copy(NIGHT_TOP).lerp(DAY_TOP, day).lerp(DUSK_TOP, dusk * 0.5);
-    hor.copy(NIGHT_HOR).lerp(DAY_HOR, day).lerp(DUSK_HOR, dusk * 0.55);
+    hor.copy(NIGHT_HOR).lerp(DAY_HOR, day).lerp(DUSK_HOR, dusk * 0.4);
 
     // Morgennebel 5–9 Uhr
     const mist = smoothstep(4.5, 6.5, t) * (1 - smoothstep(7.5, 9.5, t));
     this.fogColor.copy(hor).multiplyScalar(0.92).lerp(MIST, mist * 0.5 * day);
     this.scene.fog.color.copy(this.fogColor);
-    this.scene.fog.density = 0.019 + (0.0033 - 0.019) * day + mist * 0.0025;
+    // Nebel nachts lichter als früher (Sichtweite statt Wand), dichter erst spät
+    this.scene.fog.density = 0.0033 + Math.pow(nfT, 1.4) * 0.0095 + mist * 0.0025;
     this.mist = mist;
     this.uniforms.sunAmt.value = smoothstep(-0.08, 0.05, elev);
 
     // Licht: Sonne am Tag, Mond in der Nacht
     const L = this.light;
     if (elev > -0.04) {
-      const k = smoothstep(-0.04, 0.25, elev);
+      const k = smoothstep(-0.04, 0.35, elev);
       L.intensity = 2.5 * k;
       L.color.setRGB(1, 0.78 + 0.2 * k, 0.6 + 0.35 * k);
       L.position.copy(this.sunDir).multiplyScalar(200).add(camPos);
@@ -224,10 +232,10 @@ export class Sky {
     const night = (1 - day) * (1 - dusk * 0.85); // in der Dämmerung bleiben die Wolken farbig
     u.cloudLit.value.setRGB(1.02, 0.99, 0.95).multiplyScalar(0.25 + 0.95 * day)
       .lerp(new THREE.Color(0.045, 0.052, 0.07), night * 0.95)
-      .lerp(new THREE.Color(1.35, 0.58, 0.36), dusk * 0.8);
+      .lerp(new THREE.Color(1.2, 0.74, 0.56), dusk * 0.65);
     u.cloudDark.value.copy(hor).multiplyScalar(0.7).lerp(new THREE.Color(0.46, 0.48, 0.52), 0.4 * day)
       .lerp(new THREE.Color(0.02, 0.025, 0.04), night * 0.9)
-      .lerp(new THREE.Color(0.32, 0.17, 0.22), dusk * 0.6);
+      .lerp(new THREE.Color(0.28, 0.2, 0.26), dusk * 0.45);
 
     // Atmosphären-Uniforms: Streulicht der Sonne (tags) bzw. des Mondes (nachts)
     if (elev > -0.04) {
@@ -239,7 +247,7 @@ export class Sky {
     }
     // Bodennebel: liegt in Senken rund um die Höhe des Spielers, nachts & morgens dichter
     const h = ATMO.fogHeight.value;
-    const dens = lerp(0.04, 0.004, day) + mist * 0.022;
+    const dens = lerp(0.004, 0.02, nfT) + mist * 0.018;
     h.x = dens;
     h.y = lerp(h.y, groundY - 0.6, 0.05);
     h.z = 0.21;

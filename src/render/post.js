@@ -53,14 +53,15 @@ const GradeShader = {
     shadowTint: { value: new THREE.Vector3(-0.01, 0.005, 0.025) },
     highTint: { value: new THREE.Vector3(0.03, 0.015, -0.02) },
     lift: { value: 0 },
-    vignette: { value: 0.45 },
-    grain: { value: 0.045 },
+    vignette: { value: 0.3 },
+    grain: { value: 0.025 },
+    nv: { value: 0 },
     aberration: { value: 0.0012 },
   },
   vertexShader: GodRaysShader.vertexShader,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform float time; uniform float saturation; uniform float contrast;
-    uniform vec3 shadowTint; uniform vec3 highTint; uniform float lift; uniform float vignette; uniform float grain; uniform float aberration;
+    uniform vec3 shadowTint; uniform vec3 highTint; uniform float lift; uniform float vignette; uniform float grain; uniform float aberration; uniform float nv;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + time * 17.0) * 43758.5453); }
     void main() {
@@ -78,21 +79,36 @@ const GradeShader = {
       col = col * (1.0 - lift) + lift;
       col *= 1.0 - vignette * smoothstep(0.08, 0.55, r2 * 1.4);
       col += (hash(vUv * 1000.0) - 0.5) * grain;
+      // Nachtsichtgerät: Restlichtverstärker (grün, verrauscht, Zeilen, Tunnelblick)
+      if (nv > 0.5) {
+        float nl = dot(col, vec3(0.3, 0.59, 0.11));
+        nl = pow(clamp(nl, 0.0, 1.0), 0.6) * 1.35;
+        col = vec3(0.32, 1.0, 0.42) * nl;
+        col += (hash(vUv * 900.0 + 3.0) - 0.5) * 0.16;
+        col *= 0.88 + 0.12 * sin(vUv.y * 900.0);
+        col *= 1.0 - smoothstep(0.18, 0.32, r2);
+      }
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }`,
 };
 
 export const QUALITY = {
-  niedrig: { pixelRatio: 0.85, bloom: false, rays: false, shadow: 1024, grassRadius: 2, treeNear: 70, flashShadow: false, reflection: false },
-  mittel: { pixelRatio: 1.0, bloom: true, rays: true, shadow: 2048, grassRadius: 3, treeNear: 110, flashShadow: true, reflection: false },
-  hoch: { pixelRatio: 1.5, bloom: true, rays: true, shadow: 4096, grassRadius: 4, treeNear: 150, flashShadow: true, reflection: true },
+  // msaa = Kantenglättung (Mehrfachabtastung); zusammen mit Alpha-to-Coverage glättet sie auch Blätter & Gras
+  niedrig: { pixelRatio: 0.85, msaa: 2, bloom: false, rays: false, shadow: 1024, grassRadius: 2, treeNear: 70, flashShadow: false, reflection: false },
+  mittel: { pixelRatio: 1.0, msaa: 4, bloom: true, rays: true, shadow: 2048, grassRadius: 3, treeNear: 110, flashShadow: true, reflection: false },
+  hoch: { pixelRatio: 1.5, msaa: 8, bloom: true, rays: true, shadow: 4096, grassRadius: 4, treeNear: 150, flashShadow: true, reflection: true },
 };
 
 export class Post {
   constructor(renderer, scene, camera) {
     this.renderer = renderer;
     this.camera = camera;
-    this.composer = new EffectComposer(renderer);
+    // eigener HDR-Puffer mit Mehrfachabtastung (sonst hat das Bild hinter dem Composer KEINE Kantenglättung)
+    const rt = new THREE.WebGLRenderTarget(Math.max(2, innerWidth), Math.max(2, innerHeight), {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    });
+    this.composer = new EffectComposer(renderer, rt);
     this.composer.addPass(new RenderPass(scene, camera));
     this.rays = new ShaderPass(GodRaysShader);
     this.composer.addPass(this.rays);
@@ -116,6 +132,11 @@ export class Post {
   apply(q) {
     this.bloom.enabled = q.bloom;
     this.rays.enabled = q.rays;
+    const max = this.composer.renderer.capabilities.maxSamples || 4;
+    const s = Math.min(q.msaa ?? 4, max);
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples !== s) { t.samples = s; t.dispose(); }
+    }
   }
 
   /** pro Frame: Sonnenposition & Stimmung */
@@ -142,6 +163,15 @@ export class Post {
     g.shadowTint.value.set(-0.012 + night * 0.01, 0.004 - night * 0.004, 0.022 - night * 0.012);
     g.highTint.value.set(0.035 + night * 0.02, 0.018, -0.02 - night * 0.01);
     this.bloom.strength = 0.45 + night * 0.35;
+  }
+
+  /** Nachtsicht an/aus: Shader-Effekt + stärkere Belichtung */
+  setNightVision(on) {
+    if (this.nvOn === on) return;
+    this.nvOn = on;
+    this.baseExposure ??= this.renderer.toneMappingExposure;
+    this.renderer.toneMappingExposure = on ? this.baseExposure * 4.5 : this.baseExposure;
+    this.grade.uniforms.nv.value = on ? 1 : 0;
   }
 
   render() {

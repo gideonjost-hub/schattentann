@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CFG } from "./state.js";
 import { heightAt, forestDensity, roadDist, inLake, slopeAt, normalAt } from "./terrain.js";
-import { patchFoliage } from "./render/atmo.js";
+import { patchFoliage, smoothAlpha } from "./render/atmo.js";
 import { pineBranchTexture, leafClusterTexture, barkTexture, fernTexture, leafLitterTexture } from "./render/textures.js";
 import { mulberry32, lerp, smoothstep } from "./util.js";
 
@@ -380,7 +380,7 @@ export class Grass {
       { wind: 0.16, windStart: 0.0, flutter: 0.04, translucency: 0.7, fade: [fadeNear, fadeFar] });
     this.fernMat = patchFoliage(new THREE.MeshLambertMaterial({ map: fernTexture(), alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true }),
       { wind: 0.08, windStart: 0.0, flutter: 0.05, translucency: 0.6, fade: [fadeNear, fadeFar] });
-    this.leafMat ??= new THREE.MeshLambertMaterial({ map: leafLitterTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
+    this.leafMat ??= smoothAlpha(new THREE.MeshLambertMaterial({ map: leafLitterTexture(), alphaTest: 0.5, side: THREE.DoubleSide }));
     const n = (2 * R + 1) ** 2;
     for (let i = 0; i < n; i++) {
       const grass = new THREE.InstancedMesh(this.tuft, this.mat, this.perCell);
@@ -520,7 +520,7 @@ export class Grass {
 export class FallingLeaves {
   constructor(scene, count = 70) {
     this.n = count;
-    const mat = new THREE.MeshLambertMaterial({ map: leafLitterTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
+    const mat = smoothAlpha(new THREE.MeshLambertMaterial({ map: leafLitterTexture(), alphaTest: 0.5, side: THREE.DoubleSide }));
     this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.15, 0.15), mat, count);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = false;

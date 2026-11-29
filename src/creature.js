@@ -392,7 +392,7 @@ export class Creature {
     this.pos.z -= Math.cos(this.heading) * step;
     resolveCircle(this.pos, 0.5);
     if (waterDepth(this.pos.x, this.pos.z) > 0.9) { this.pos.x = ox; this.pos.z = oz; this.heading += (this.detour || 1) * 0.3; }
-    if (avoidCamp && this.phase < 3) {
+    if (avoidCamp && this.campSafe()) {
       const cx = this.pos.x - CFG.CAMP.x, cz = this.pos.z - CFG.CAMP.z;
       const cd = Math.hypot(cx, cz);
       const R = CFG.CAMP_SAFE_R + 6;
@@ -481,11 +481,21 @@ export class Creature {
     this.phase = p;
   }
 
+  /** Schützt das Camp? Nur solange das Lagerfeuer brennt und es noch nicht in Phase 3 ist. */
+  campSafe() {
+    return this.phase < 3 && (G.camp?.fuel ?? 1) > 0;
+  }
+
   // ---------------- Reaktionen ----------------
   hearNoise(pos, radius, kind) {
     if (!this.alive) return;
     const d = Math.hypot(pos.x - this.pos.x, pos.z - this.pos.z);
     if (d > radius) return;
+    // Lockruf: lockt es (nachts) zuverlässig zur Quelle
+    if (kind === "lure" && ["roam", "rest", "investigate"].includes(this.state) && nightFactor() > 0.35 && chance(0.8)) {
+      this.setState("investigate", { x: pos.x + rand(-6, 6), z: pos.z + rand(-6, 6) });
+      return;
+    }
     if (kind === "shot" && ["roam", "investigate", "rest"].includes(this.state)) {
       if (nightFactor() < 0.4 && this.state === "rest") return;
       if (this.phase === 0) {
@@ -502,7 +512,7 @@ export class Creature {
     if (d > 480) return;
     const active = nightFactor() > 0.3;
     if (!active && !chance(0.3)) return;
-    this.pendingKnock = { t: rand(2.5, 5), n: 2 + Math.floor(Math.random() * 3) };
+    this.pendingKnock = { t: rand(2.5, 5), n: 2 + Math.floor(Math.random() * 3), from: { x: pos.x, z: pos.z } };
     if (active && ["roam", "rest"].includes(this.state) && chance(0.4 + this.phase * 0.15)) {
       this.setState("investigate", { x: pos.x + rand(-25, 25), z: pos.z + rand(-25, 25) });
     }
@@ -522,7 +532,7 @@ export class Creature {
     else if (ph === 1) next = chance(0.6) ? "leave" : "throw";
     else if (ph === 2) next = chance(0.55) ? "charge" : chance(0.5) ? "throw" : "leave";
     else next = chance(0.8) ? "charge" : "throw";
-    if (G.player.inCamp && ph < 3 && next === "charge") next = "throw";
+    if (G.player.inCamp && this.campSafe() && next === "charge") next = "throw";
     if (next === "charge" && !this.canCharge()) next = chance(0.5) ? "throw" : "leave";
     this.setState("freeze", { t: ph >= 2 ? 0.7 : 1.3, next });
   }
@@ -604,6 +614,19 @@ export class Creature {
       this.pendingKnock.t -= dt;
       if (this.pendingKnock.t <= 0) {
         G.audio.knock(this.pos.clone().setY(this.pos.y + 2), this.pendingKnock.n, 1.0, 0.0, true);
+        // Peilung: Richtung vom Klopf-Ort zur Antwort (mit etwas Ungenauigkeit) auf der Karte eintragen
+        const f = this.pendingKnock.from;
+        if (f) {
+          const d = Math.hypot(this.pos.x - f.x, this.pos.z - f.z);
+          const ang = Math.atan2(this.pos.x - f.x, this.pos.z - f.z) + rand(-0.12, 0.12) * Math.min(1, d / 150);
+          G.bearings = (G.bearings || []).filter((b) => G.time - b.time < 3).slice(-3);
+          G.bearings.push({ x: f.x, z: f.z, ang, time: G.time });
+          const deg = ((Math.atan2(this.pos.x - f.x, -(this.pos.z - f.z)) * 180) / Math.PI + 360) % 360;
+          const dirs = ["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"];
+          const dir = dirs[Math.round(deg / 45) % 8];
+          const hint = G.bearings.length >= 2 ? " Wo sich die Linien kreuzen, ist es." : " Klopf an einem zweiten Ort – wo sich die Linien kreuzen, ist es.";
+          G.hud.note(`Antwort aus ${dir}. Peilung auf der Karte [M] eingetragen.${hint}`, 8);
+        }
         this.pendingKnock = null;
       }
     }
@@ -684,11 +707,13 @@ export class Creature {
       const b = this.data.bait;
       if (!b || b.eaten || !G.placed.includes(b)) return this.setState("roam");
       const d = this.moveTo(b.pos.x, b.pos.z, 3.6, dt);
+      // unerreichbar (z. B. zu nah am Lagerfeuer)? Nach einer Weile aufgeben
+      if (d > 3 && this.stateTime > 70) { this.lastAte = G.clock; return this.setState("roam"); }
       if (d < 1.6) {
         this.curSpeed = 0;
         this.eat += dt;
         if (Math.random() < dt * 0.6) G.audio.eat(this.pos);
-        if (this.eat > 14) {
+        if (this.eat > (b.strong ? 24 : 14)) {
           b.eaten = true;
           b.group.children[0].visible = false;
           this.eat = 0;
@@ -738,7 +763,7 @@ export class Creature {
       this.curSpeed = 0;
       this.facePlayer(dt * 0.5);
       if (Math.random() < dt * 0.5) G.audio.growl(this.pos);
-      const hold = this.phase >= 3 ? 6 : 10;
+      const hold = (this.phase >= 3 ? 6 : 10) * (G.progress?.heavyTrap ? 2.5 : 1);
       if (this.stateTime > hold) {
         const t = this.data.trap;
         if (t && G.placed.includes(t)) { G.scene.remove(t.group); G.placed.splice(G.placed.indexOf(t), 1); }
@@ -773,6 +798,12 @@ export class Creature {
     }
     const d = this.moveTo(this.data.target.x, this.data.target.z, night > 0.4 ? 2.8 : 2.3, dt);
     if (d < 3) this.data.target = null;
+
+    // Frisches Fleisch: schon in der Dämmerung, aus großer Entfernung, kurze Pause reicht
+    if (night > 0.2 && G.clock - this.lastAte > 45) {
+      const meat = G.placed.find((o) => o.type === "bait" && o.strong && !o.eaten && Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z) < 520);
+      if (meat) return this.setState("bait", { bait: meat });
+    }
 
     if (night <= 0.4) {
       // tagsüber: Abstand halten, irgendwann schlafen gehen
@@ -819,7 +850,7 @@ export class Creature {
     if (Math.random() < dt * 0.3) this.data.offset += rand(-0.4, 0.4);
     const a = p.yaw + this.data.offset;
     let tx = p.pos.x + Math.sin(a) * want, tz = p.pos.z + Math.cos(a) * want;
-    if (this.phase < 3) {
+    if (this.campSafe()) {
       const cx = tx - CFG.CAMP.x, cz = tz - CFG.CAMP.z, cd = Math.hypot(cx, cz);
       const R = CFG.CAMP_SAFE_R + 10;
       if (cd < R) { tx = CFG.CAMP.x + (cx / (cd || 1)) * R; tz = CFG.CAMP.z + (cz / (cd || 1)) * R; }
@@ -837,7 +868,7 @@ export class Creature {
     if (this.stateTime > this.data.timer && pd > 70) return this.setState("roam");
     if (this.stateTime > this.data.timer) {
       const ph = this.phase;
-      const inCamp = p.inCamp && ph < 3;
+      const inCamp = p.inCamp && this.campSafe();
       let next;
       if (ph === 0) next = "leave";
       else if (ph === 1) next = chance(0.5) ? "throw" : "leave";
@@ -856,7 +887,7 @@ export class Creature {
 
   sCharge(dt, pd) {
     const p = G.player;
-    if (p.inCamp && this.phase < 3) return this.setState("leave");
+    if (p.inCamp && this.campSafe()) return this.setState("leave");
     const sp = Math.min(this.phase >= 3 ? 10.5 : 9.5, 4 + this.stateTime * 6);
     this.hunch = 0.55;
     this.moveTo(p.pos.x, p.pos.z, sp, dt);

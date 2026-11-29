@@ -49,11 +49,25 @@ function flatten(h, x, z, c, ch, r0, r1) {
   return lerp(h, ch, 1 - smoothstep(r0, r1, d));
 }
 
+/** weiches Maximum (k = Übergangsbreite in m) */
+function smax(a, b, k) {
+  const t = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + t * t * k * 0.25;
+}
+
 export function heightRaw(x, z) {
   let h = baseHeight(x, z);
   const L = CFG.LAKE;
   const dl = Math.hypot(x - L.x, z - L.z);
-  if (dl < L.r * 1.8) h = lerp(h, CFG.WATER - 4.5, smoothstep(L.r * 1.8, L.r * 0.55, dl));
+  // Rund um den See liegt das Grundrelief teils tief unter dem Wasserspiegel – dort würde die
+  // Wasserfläche in der Luft hängen. Senke zu einer flachen Uferwiese knapp über dem Wasser anheben.
+  if (dl < L.r * 3.4) {
+    const floor = CFG.WATER + 0.6 + Math.max(0, dl - L.r * 1.25) * 0.06;
+    h = lerp(h, smax(h, floor, 2.5), 1 - smoothstep(L.r * 2.3, L.r * 3.4, dl));
+  }
+  // Seebecken mit leicht unregelmäßiger Uferlinie
+  const dn = dl + fbm(n3, x * 0.008, z * 0.008, 3) * 20 + fbm(n2, x * 0.03, z * 0.03, 2) * 5;
+  if (dn < L.r * 1.5) h = lerp(h, CFG.WATER - 4.5, smoothstep(L.r * 1.5, L.r * 0.75, dn));
   h = flatten(h, x, z, CFG.CAMP, CAMP_H, 16, 46);
   h = flatten(h, x, z, CFG.HUT, HUT_H, 8, 26);
   h = flatten(h, x, z, CFG.LAIR, LAIR_H, 9, 22);

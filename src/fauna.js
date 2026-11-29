@@ -150,7 +150,8 @@ class Builder {
       const base = t.pos.length / 3;
       // Licht-Normale leicht nach oben: herabhängendes Fell wird sonst schwarz
       const ln = this._ln || (this._ln = V(0, 0, 0));
-      ln.copy(n).multiplyScalar(0.65).add(d.clone().multiplyScalar(0.1)).add(V(0, 0.45, 0)).normalize();
+      // nur leicht anheben, damit Karten und Körper darunter gleich hell wirken (sonst fleckig)
+      ln.copy(n).multiplyScalar(0.85).add(d.clone().multiplyScalar(0.05)).add(V(0, 0.22, 0)).normalize();
       q.copy(p).addScaledVector(n, -0.006);
       const corners = [
         [q.clone().addScaledVector(s, -w / 2), col, 0, 0],
@@ -212,25 +213,47 @@ const DEER_J = {
 const DHY = -0.09, DHZ = -0.15;
 const dh = (geo) => geo.translate(0, DHY, DHZ);
 
-function deerGeometry(buck) {
+// Reh-Proportionen: Läufe ~10 % länger, alles darüber 6 cm höher (schlanker, hochbeiniger)
+const DEER_LEG = 0.62, DEER_LIFT = 0.06;
+const deerY = (y) => (y <= DEER_LEG ? y * ((DEER_LEG + DEER_LIFT) / DEER_LEG) : y + DEER_LIFT);
+const DEER_J2 = Object.fromEntries(Object.entries(DEER_J).map(([k, v]) => [k, V(v.x, deerY(v.y), v.z)]));
+
+function liftDeer(geo) {
+  const P = geo.attributes.position;
+  for (let i = 0; i < P.count; i++) P.setY(i, deerY(P.getY(i)));
+  P.needsUpdate = true;
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function deerGeometry(buck, fawn = false) {
   const B = BI, J = DEER_J;
-  const bl = new Builder(buck ? 11 : 7);
-  const coat = C(0x9a5630), coatDark = C(0x6e3d22), belly = C(0xc7976a), cream = C(0xe6dcc8);
+  const bl = new Builder(buck ? 11 : fawn ? 5 : 7);
+  const coat = C(fawn ? 0x9c5a32 : 0x9a5630), coatDark = C(0x6e3d22), belly = C(0xc7976a), cream = C(0xe6dcc8);
   const muzzle = C(0x5d4b42), black = C(0x0d0a08), hoof = C(0x241d18), legLow = C(0x7d5236);
+  // Kitz-Tupfen: Reihen heller Flecken auf Rücken und Flanken
+  const spot = (p, n) => {
+    if (!fawn || n.y < 0.05 || p.z < -0.45 || p.z > 0.46) return 0;
+    const row = Math.round((Math.atan2(n.y, Math.abs(n.x)) - 0.25) / 0.32);
+    const zz = p.z * 14 + row * 0.5;
+    const d = Math.hypot(zz - Math.round(zz), (Math.atan2(n.y, Math.abs(n.x)) - 0.25) / 0.32 - row);
+    return row >= 0 && row <= 3 ? smoothstep(0.32, 0.18, d) : 0;
+  };
   const coatCol = (p, n) => {
     let c = coat.clone().lerp(coatDark, smoothstep(0.3, 0.9, n.y) * 0.35);
     c.lerp(belly, smoothstep(-0.2, -0.75, n.y));
     if (p.z > 0.42 && p.y < 0.74) c.lerp(cream, smoothstep(0.42, 0.5, p.z) * 0.85); // Spiegel
+    c.lerp(cream, spot(p, n) * 0.85);
     return c;
   };
   const fur = (n, len, extra = {}) => ({ n, len, w: len * 0.9, lift: 0.12, tip: 0.95, jitter: 0.5, ...extra });
 
   // Rumpf (vorne -> hinten)
   bl.add(tube([
-    [0, 0.66, -0.53, 0.06, 0.07], [0, 0.63, -0.44, 0.13, 0.17], [0, 0.61, -0.27, 0.155, 0.2],
-    [0, 0.62, -0.05, 0.15, 0.18], [0, 0.64, 0.15, 0.14, 0.16], [0, 0.67, 0.33, 0.14, 0.15],
-    [0, 0.68, 0.46, 0.11, 0.12], [0, 0.69, 0.54, 0.035, 0.045],
-  ], 14, 4), coatCol, torsoSkin(B), fur(520, 0.055));
+    [0, 0.66, -0.53, 0.055, 0.065], [0, 0.635, -0.44, 0.118, 0.155], [0, 0.62, -0.27, 0.138, 0.18],
+    [0, 0.63, -0.05, 0.132, 0.16], [0, 0.645, 0.15, 0.125, 0.145], [0, 0.67, 0.33, 0.13, 0.14],
+    [0, 0.68, 0.46, 0.1, 0.11], [0, 0.69, 0.54, 0.032, 0.042],
+  ], 14, 4), coatCol, torsoSkin(B), fur(fawn ? 420 : 520, 0.05));
   // Hals
   bl.add(tube([
     [0, 0.66, -0.38, 0.092, 0.125], [0, 0.81, -0.52, 0.068, 0.088], [0, 0.95, -0.64, 0.056, 0.07], [0, 1.08, -0.73, 0.05, 0.062],
@@ -290,20 +313,23 @@ function deerGeometry(buck) {
     const x = sx * 0.09;
     // Vorderlauf: Schulter -> Ellbogen -> Vorderfußwurzel -> Fessel -> Schale
     bl.add(tube([
-      [x, 0.72, -0.34, 0.055, 0.085], [x, 0.58, -0.32, 0.05, 0.07], [x, 0.47, -0.31, 0.034, 0.045],
+      [x * 0.9, 0.68, -0.34, 0.052, 0.08], [x, 0.58, -0.32, 0.048, 0.068], [x, 0.47, -0.31, 0.034, 0.045],
       [x, 0.28, -0.32, 0.022, 0.026], [x, 0.17, -0.32, 0.016, 0.019], [x, 0.07, -0.31, 0.017, 0.02],
       [x, 0.03, -0.325, 0.02, 0.026], [x, 0.004, -0.34, 0.018, 0.022],
     ], 8, 3), legCol, ySkin([[B["f" + s + "u"], 1], [B["f" + s + "l"], J.fLl.y], [B["f" + s + "c"], J.fLc.y]]),
     fur(60, 0.04, { flow: V(0, -1, 0.1), where: (p) => p.y > 0.3 }));
     // Hinterlauf: Keule -> Knie -> Sprunggelenk -> Fessel -> Schale
     bl.add(tube([
-      [x, 0.74, 0.34, 0.075, 0.12], [x, 0.6, 0.29, 0.07, 0.11], [x, 0.47, 0.23, 0.045, 0.06],
+      [x * 0.9, 0.69, 0.33, 0.07, 0.11], [x, 0.6, 0.29, 0.066, 0.105], [x, 0.47, 0.23, 0.045, 0.06],
       [x, 0.38, 0.32, 0.028, 0.035], [x, 0.3, 0.42, 0.022, 0.03], [x, 0.18, 0.405, 0.016, 0.019],
       [x, 0.07, 0.39, 0.017, 0.02], [x, 0.03, 0.375, 0.02, 0.026], [x, 0.004, 0.36, 0.018, 0.022],
     ], 8, 3), legCol, ySkin([[B["h" + s + "u"], 1], [B["h" + s + "l"], J.hLl.y], [B["h" + s + "c"], J.hLc.y]]),
     fur(90, 0.045, { flow: V(0, -1, 0.2), where: (p) => p.y > 0.32 }));
   }
-  return bl.finish();
+  const out = bl.finish();
+  liftDeer(out.body);
+  liftDeer(out.fur);
+  return out;
 }
 
 // ---------------------------------------------------------------- Wolf
@@ -324,25 +350,26 @@ function wolfGeometry(seed) {
   const dark = C(0x2a2622), black = C(0x0c0b0a), brownish = C(0x9a8366);
   const bodyCol = (p, n) => {
     const c = base.clone().lerp(brownish, smoothstep(0.1, -0.4, n.y) * 0.3);
-    c.lerp(saddle, smoothstep(0.3, 0.85, n.y) * 0.8);
+    c.lerp(saddle, smoothstep(0.2, 0.95, n.y) * 0.32);
     c.lerp(cream, smoothstep(-0.3, -0.8, n.y));
     return c;
   };
-  const fur = (n, len, extra = {}) => ({ n, len, w: len * 0.55, lift: 0.3, tip: 0.85, ...extra });
+  // feinere, flacher anliegende Fellkarten mit wenig Farbstreuung (wirkt sonst schuppig)
+  const fur = (n, len, extra = {}) => ({ n, len, w: len * 0.8, lift: 0.18, tip: 0.94, jitter: 0.3, ...extra });
 
   // Rumpf: tiefe, schmale Brust, schlanke Taille
   bl.add(tube([
     [0, 0.62, -0.51, 0.08, 0.1], [0, 0.58, -0.42, 0.135, 0.19], [0, 0.58, -0.22, 0.145, 0.19],
     [0, 0.62, 0.0, 0.125, 0.14], [0, 0.64, 0.18, 0.115, 0.12], [0, 0.65, 0.32, 0.11, 0.11],
     [0, 0.65, 0.41, 0.04, 0.045],
-  ], 14, 4), bodyCol, torsoSkin(B), fur(950, 0.085, { flow: V(0, -0.25, 1), where: (p, n) => n.y > -0.6 }));
+  ], 14, 4), bodyCol, torsoSkin(B), fur(1700, 0.068, { flow: V(0, -0.25, 1), where: (p, n) => n.y > -0.85 }));
   // Hals mit Halskrause
   const neckCol = (p, n) => bodyCol(p, n).lerp(cream, smoothstep(0.1, -0.7, n.z * 0.6 + n.y * 0.6) * 0.7);
   bl.add(tube([
     [0, 0.6, -0.38, 0.12, 0.15], [0, 0.7, -0.52, 0.105, 0.12], [0, 0.79, -0.6, 0.085, 0.095], [0, 0.84, -0.64, 0.075, 0.08],
   ], 12, 4), neckCol,
   (p) => { const w = smoothstep(0.62, 0.74, p.y); return [[B.neck, w], [B.chest, 1 - w]]; },
-  fur(480, 0.12, { flow: V(0, -0.6, 1), lift: 0.45, tip: 0.75 }));
+  fur(650, 0.1, { flow: V(0, -0.6, 1), lift: 0.32, tip: 0.85 }));
   // Kopf (Hinterkopf -> Nase)
   const headCol = (p, n) => {
     let c = base.clone().lerp(saddle, smoothstep(0.3, 0.9, n.y) * 0.6);
@@ -399,6 +426,94 @@ function wolfGeometry(seed) {
   return bl.finish();
 }
 
+// ---------------------------------------------------------------- Wildschwein
+
+const BOAR_J = {
+  body: V(0, 0.55, 0), chest: V(0, 0.58, -0.3), pelvis: V(0, 0.55, 0.3),
+  neck: V(0, 0.62, -0.5), head: V(0, 0.64, -0.66), earL: V(0.075, 0.8, -0.64), earR: V(-0.075, 0.8, -0.64),
+  tail1: V(0, 0.62, 0.6), tail2: V(0, 0.5, 0.64),
+  fLu: V(0.11, 0.5, -0.38), fLl: V(0.11, 0.3, -0.37), fLc: V(0.11, 0.12, -0.37),
+  hLu: V(0.11, 0.52, 0.36), hLl: V(0.11, 0.3, 0.3), hLc: V(0.11, 0.13, 0.37),
+};
+
+function boarGeometry(v) {
+  const B = BI, J = BOAR_J;
+  const keiler = v === 1, piglet = v === 2;
+  const bl = new Builder(21 + v);
+  const base = C(piglet ? 0x8a6744 : 0x655648), dark = C(piglet ? 0x5a4028 : 0x3a3129), grizzle = C(0x8a7d6c);
+  const cream = C(0xcdb48a), snout = C(0x3d302c), tuskC = C(0xe8e0cc);
+  // Frischling: helle Längsstreifen
+  const stripe = (p, n) => {
+    if (!piglet || n.y < -0.3) return 0;
+    const a = Math.atan2(n.y, Math.abs(n.x));
+    return smoothstep(0.35, 0.15, Math.abs(((a + 0.5) / 0.42) % 1 - 0.5) * 2) * smoothstep(-0.55, -0.35, p.z) * smoothstep(0.5, 0.3, p.z);
+  };
+  const bodyCol = (p, n) => {
+    const c = base.clone().lerp(dark, smoothstep(-0.1, -0.7, n.y) * 0.6);
+    c.lerp(dark, smoothstep(0.75, 0.95, n.y) * 0.4); // dunkler Rückenkamm
+    c.lerp(cream, stripe(p, n) * 0.8);
+    return c;
+  };
+  const fur = (n, len, extra = {}) => ({ n, len, w: len * 0.4, lift: 0.4, tip: piglet ? 1.05 : 1.3, jitter: 0.6, ...extra });
+
+  // Rumpf: vorne hoch und massig, hinten abfallend
+  bl.add(tube([
+    [0, 0.62, -0.62, 0.11, 0.13], [0, 0.6, -0.5, 0.2, 0.26], [0, 0.58, -0.3, 0.23, 0.3],
+    [0, 0.56, -0.05, 0.21, 0.27], [0, 0.55, 0.2, 0.2, 0.25], [0, 0.56, 0.42, 0.18, 0.22],
+    [0, 0.57, 0.56, 0.1, 0.12], [0, 0.58, 0.62, 0.03, 0.04],
+  ], 14, 4), bodyCol, torsoSkin(B), fur(piglet ? 600 : 1200, 0.07, { flow: V(0, -0.4, 1), where: (p, n) => n.y > -0.7 }));
+  // Borstenkamm auf dem Rücken
+  if (!piglet) {
+    bl.add(tube([[0, 0.86, -0.45, 0.03, 0.03], [0, 0.88, -0.25, 0.035, 0.035], [0, 0.82, 0.05, 0.03, 0.03], [0, 0.78, 0.3, 0.02, 0.02]], 6, 3),
+      dark, torsoSkin(B), fur(260, 0.13, { flow: V(0, 0.4, 1), lift: 0.75, tip: 1.2 }));
+  }
+  // Hals
+  bl.add(tube([[0, 0.6, -0.48, 0.18, 0.22], [0, 0.65, -0.6, 0.14, 0.17]], 12, 3), bodyCol,
+    (p) => { const w = smoothstep(-0.5, -0.6, p.z); return [[B.neck, w], [B.chest, 1 - w]]; },
+    fur(piglet ? 120 : 260, 0.08, { flow: V(0, -0.3, 1) }));
+  // Kopf: keilförmig mit langer Schnauze
+  const headCol = (p, n) => {
+    let c = base.clone().lerp(dark, 0.35);
+    if (p.z < -0.88) c.lerp(snout, smoothstep(-0.88, -0.95, p.z));
+    return c;
+  };
+  bl.add(tube([
+    [0, 0.74, -0.56, 0.11, 0.13], [0, 0.68, -0.69, 0.105, 0.115], [0, 0.6, -0.81, 0.075, 0.08],
+    [0, 0.52, -0.92, 0.05, 0.052], [0, 0.475, -0.985, 0.044, 0.04], [0, 0.465, -1.0, 0.04, 0.035],
+  ], 12, 4), headCol, B.head, fur(piglet ? 60 : 120, 0.05, { flow: V(0, 0.3, 1), lift: 0.3 }));
+  bl.add(ellipsoid(0, 0.465, -1.008, 0.045, 0.04, 0.012, 10), 0x2a201e, B.head); // Rüsselscheibe
+  for (const sx of [-1, 1]) {
+    bl.add(ellipsoid(sx * 0.07, 0.69, -0.72, 0.011, 0.011, 0.011, 7), 0x0a0806, B.head);
+    if (keiler) {
+      bl.add(tube([[sx * 0.04, 0.47, -0.93, 0.008, 0.008], [sx * 0.065, 0.5, -0.925, 0.007, 0.007], [sx * 0.07, 0.535, -0.9, 0.003, 0.003]], 6, 3), tuskC, B.head);
+    }
+  }
+  // Ohren: klein, spitz, aufrecht
+  for (const [sx, bone] of [[1, B.earL], [-1, B.earR]]) {
+    bl.add(tube([[sx * 0.07, 0.78, -0.645, 0.03, 0.014], [sx * 0.09, 0.84, -0.635, 0.022, 0.01], [sx * 0.1, 0.9, -0.625, 0.003, 0.003]], 8, 3), dark, bone,
+      fur(20, 0.03, { flow: V(0, 1, 0) }));
+  }
+  // Pürzel (dünner Schwanz mit Quaste)
+  bl.add(tube([[0, 0.62, 0.6, 0.015, 0.015], [0, 0.52, 0.63, 0.012, 0.012], [0, 0.43, 0.645, 0.02, 0.02]], 6, 3), dark,
+    (p) => (p.y < 0.55 ? [[B.tail2, 1]] : [[B.tail1, 1]]), fur(18, 0.05, { flow: V(0, -1, 0), where: (p) => p.y < 0.48 }));
+  // Läufe: kurz und kräftig, dunkel
+  const legCol = (p) => base.clone().lerp(dark, smoothstep(0.42, 0.2, p.y));
+  for (const [sx, s] of [[1, "L"], [-1, "R"]]) {
+    const x = sx * 0.11;
+    bl.add(tube([
+      [x, 0.56, -0.38, 0.08, 0.11], [x, 0.4, -0.37, 0.06, 0.075], [x, 0.3, -0.37, 0.04, 0.045],
+      [x, 0.12, -0.37, 0.028, 0.03], [x, 0.05, -0.375, 0.03, 0.033], [x, 0.012, -0.395, 0.028, 0.03],
+    ], 8, 3), legCol, ySkin([[B["f" + s + "u"], 1], [B["f" + s + "l"], J.fLl.y], [B["f" + s + "c"], J.fLc.y]]),
+    fur(70, 0.05, { flow: V(0, -1, 0.1), where: (p) => p.y > 0.2 }));
+    bl.add(tube([
+      [x, 0.58, 0.36, 0.1, 0.14], [x, 0.42, 0.31, 0.075, 0.1], [x, 0.3, 0.3, 0.045, 0.05],
+      [x, 0.2, 0.36, 0.032, 0.035], [x, 0.12, 0.37, 0.028, 0.03], [x, 0.05, 0.37, 0.03, 0.033], [x, 0.012, 0.35, 0.028, 0.03],
+    ], 8, 3), legCol, ySkin([[B["h" + s + "u"], 1], [B["h" + s + "l"], J.hLl.y], [B["h" + s + "c"], J.hLc.y]]),
+    fur(90, 0.055, { flow: V(0, -1, 0.2), where: (p) => p.y > 0.22 }));
+  }
+  return bl.finish();
+}
+
 // ---------------------------------------------------------------- Varianten-Cache + Materialien
 
 let MATS = null;
@@ -417,8 +532,11 @@ const VARIANTS = {};
 function variant(kind, v) {
   const key = kind + v;
   if (!VARIANTS[key]) {
-    VARIANTS[key] = kind === "deer" ? deerGeometry(v === 1) : wolfGeometry(v + 3);
-    VARIANTS[key].joints = kind === "deer" ? DEER_J : WOLF_J;
+    // Reh: 0 = Ricke, 1 = Bock, 2 = Kitz (gefleckt, wird klein skaliert) · Wolf: 0/1 · Wildschwein: 0 = Bache, 1 = Keiler, 2 = Frischling
+    if (kind === "deer") VARIANTS[key] = deerGeometry(v === 1, v === 2);
+    else if (kind === "boar") VARIANTS[key] = boarGeometry(v);
+    else VARIANTS[key] = wolfGeometry(v + 3);
+    VARIANTS[key].joints = kind === "deer" ? DEER_J2 : kind === "boar" ? BOAR_J : WOLF_J;
   }
   return VARIANTS[key];
 }
@@ -446,6 +564,9 @@ const GAITS = {
   gallop: { off: [0.55, 0.65, 0, 0.1], duty: 0.36, amp: 0.78 },
   bound: { off: [0.48, 0.52, 0, 0.04], duty: 0.32, amp: 0.95 },
 };
+
+// Liegepose (siehe AnimalRig.update): Schulter, Ellbogen, Vorderfußwurzel, Hüfte, Knie, Sprunggelenk, Rumpfhöhe
+export const LIE_ANGLES = [0.2, 1.4, -2.9, 1.3, -2.5, 1.6, 0.2];
 
 function wrapLerp(a, b, t) {
   let d = b - a;
@@ -482,9 +603,11 @@ export class AnimalRig {
     // Augenleuchten (Tapetum) – nur nachts im Lampenlicht bzw. beim Wolf
     this.eyes = [];
     const head = this.B.head, hj = vr.joints.head;
-    const eyeP = kind === "deer" ? [[0.057, 1.146, -0.805], [-0.057, 1.146, -0.805]] : [[0.043, 0.856, -0.758], [-0.043, 0.856, -0.758]];
+    const eyeP = kind === "deer" ? [[0.057, 1.146 + DEER_LIFT, -0.805], [-0.057, 1.146 + DEER_LIFT, -0.805]]
+      : kind === "boar" ? [[0.07, 0.69, -0.73], [-0.07, 0.69, -0.73]]
+      : [[0.043, 0.856, -0.758], [-0.043, 0.856, -0.758]];
     for (const e of eyeP) {
-      const h = makeHalo(kind === "deer" ? 0xb8ffd0 : 0xffc060, kind === "deer" ? 0.055 : 0.065, 2.0);
+      const h = makeHalo(kind === "deer" ? 0xb8ffd0 : kind === "boar" ? 0xd0ffd8 : 0xffc060, kind === "wolf" ? 0.065 : 0.05, 2.0);
       h.position.set(e[0], e[1] - hj.y, e[2] - hj.z);
       h.visible = false;
       head.add(h);
@@ -493,7 +616,7 @@ export class AnimalRig {
     // Zustand der Animation
     this.phase = Math.random();
     this.sp = 0;
-    this.s = { neckX: 0, headX: 0, neckY: 0, tailX: 0, earL: 0, earR: 0, run: 0, gaitW: 0 };
+    this.s = { neckX: 0, headX: 0, neckY: 0, tailX: 0, earL: 0, earR: 0, run: 0, gaitW: 0, lie: 0 };
     this.earT = Math.random() * 3;
     this.tailT = Math.random() * 4;
     this.flick = { earL: 0, earR: 0, tail: 0 };
@@ -579,6 +702,26 @@ export class AnimalRig {
     B.body.rotation.z = (1 - s.run) * move * Math.sin(ph) * 0.025;
     B.chest.rotation.x = -s.run * Math.sin(ph + 2.2) * 0.04;
 
+    // Liegen: Rumpf absenken, Läufe unterschlagen
+    s.lie = lerp(s.lie, o.lie && sp < 0.3 ? 1 : 0, k(2.5));
+    const L = s.lie;
+    if (L > 0.005) {
+      // Winkel: [Schulter, Ellbogen, Vorderfußwurzel, Hüfte, Knie, Sprunggelenk, Bauchhöhe]
+      const A = o.lieA || LIE_ANGLES;
+      B.body.position.y -= L * (this.rest[0].y - A[6]);
+      B.body.rotation.x += L * 0.04;
+      for (const sd of ["L", "R"]) {
+        B["f" + sd + "u"].rotation.x = lerp(B["f" + sd + "u"].rotation.x, A[0], L);
+        B["f" + sd + "l"].rotation.x = lerp(B["f" + sd + "l"].rotation.x, A[1], L);
+        B["f" + sd + "c"].rotation.x = lerp(B["f" + sd + "c"].rotation.x, A[2], L);
+        B["h" + sd + "u"].rotation.x = lerp(B["h" + sd + "u"].rotation.x, A[3], L);
+        B["h" + sd + "l"].rotation.x = lerp(B["h" + sd + "l"].rotation.x, A[4], L);
+        B["h" + sd + "c"].rotation.x = lerp(B["h" + sd + "c"].rotation.x, A[5], L);
+        B["h" + sd + "u"].rotation.z = L * (sd === "L" ? 0.3 : -0.3);
+        B["f" + sd + "u"].rotation.z = L * (sd === "L" ? 0.12 : -0.12);
+      }
+    }
+
     // Hals/Kopf
     let neckX = 0, headX = 0, neckY = 0;
     if (deer) {
@@ -587,11 +730,18 @@ export class AnimalRig {
       else if (o.look != null) { neckX = 0.08; neckY = clamp(o.look, -1.2, 1.2); headX = -0.1; }
       else { neckX = -0.25 * move; headX = 0.1 * move; neckY = Math.sin(this.time * 0.27) * 0.35 * (1 - move); }
     } else {
-      if (o.aggressive) { neckX = -0.35; headX = 0.2; }
+      if (o.howl) { neckX = 0.8; headX = -0.6; } // Schnauze zum Himmel
+      else if ((o.eat || o.graze) && sp < 0.2) {
+        neckX = -0.8; headX = 0.45; neckY = Math.sin(this.time * 0.6) * 0.2;
+        if (this.kind === "boar") headX += Math.sin(this.time * 7) * 0.12; // wühlen
+        else headX += Math.max(0, Math.sin(this.time * 4)) * 0.15; // zerren
+      }
+      else if (o.aggressive) { neckX = -0.35; headX = 0.2; }
       else if (s.run > 0.3) { neckX = -0.3; headX = 0.25; }
       else { neckX = -0.12 * move; neckY = Math.sin(this.time * 0.3) * 0.25 * (1 - move); }
-      if (o.look != null) neckY = clamp(o.look, -1, 1);
+      if (o.look != null && !o.howl) neckY = clamp(o.look, -1, 1);
     }
+    if (deer && o.lie) { neckX = 0.15; headX = -0.05; if (o.look == null) neckY = Math.sin(this.time * 0.2) * 0.5; }
     s.neckX = lerp(s.neckX, neckX, k(3));
     s.headX = lerp(s.headX, headX, k(3));
     s.neckY = lerp(s.neckY, neckY, k(3));

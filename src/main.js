@@ -12,9 +12,15 @@ import { Items } from "./items.js";
 import { Clues } from "./clues.js";
 import { Creature } from "./creature.js";
 import { Wildlife } from "./wildlife.js";
+import { Birds } from "./birds.js";
+import { Progress } from "./progress.js";
+import { Monitor } from "./monitor.js";
+import { Camp } from "./camp.js";
 import { AudioSys } from "./audio.js";
 import { Hud } from "./hud.js";
 import { RouteDebug } from "./routes.js";
+import { saveInfo, loadGame, deleteSave, saveGame, AutoSave } from "./save.js";
+import { fmtTime } from "./util.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,10 +51,16 @@ G.items = new Items(camera, scene);
 G.clues = new Clues(scene);
 G.creature = new Creature(scene);
 G.wildlife = new Wildlife(scene);
+G.birds = new Birds(scene);
+G.progress = new Progress();
+G.monitor = new Monitor();
+G.camp = new Camp(scene);
 Input.init(renderer.domElement);
 const post = new Post(renderer, scene, camera);
 G.routes = new RouteDebug(scene); // Routen-Modus: ?routen oder F9
 G.post = post;
+G.autosave = new AutoSave();
+G.save = saveGame;
 
 // ---------- Grafikstufe ----------
 let qualityName = localStorage.getItem("schattentann.quality") || "mittel";
@@ -87,27 +99,46 @@ G.addEvidence = (text, points) => {
 const captures = [];
 G.requestCapture = (cb) => captures.push(cb);
 
-G.end = (win) => {
+G.end = (win, kind = win ? "kill" : "death") => {
   if (G.over) return;
   G.over = true;
   G.win = win;
+  deleteSave(); // Spiel vorbei: kein Fortsetzen
   setTimeout(() => {
     document.exitPointerLock?.();
-    G.hud.showEnd(win);
-  }, win ? 0 : 1800);
+    G.hud.showEnd(win, kind);
+  }, win ? (kind === "escape" ? 2500 : 0) : 1800);
 };
 
 // ---------- Start / Pause ----------
-$("startBtn").addEventListener("click", () => {
+function beginPlay() {
   G.audio.start();
   Input.lock();
   $("start").classList.add("hidden");
   $("hud").classList.remove("hidden");
   G.running = true;
-  setTimeout(() => G.hud.note("Tag 1, kurz nach fünf. Die Sonne steht schon tief über dem Schattentann.", 7), 600);
+}
+$("startBtn").addEventListener("click", () => {
+  deleteSave();
+  beginPlay();
+  setTimeout(() => G.hud.note("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", 8), 600);
   setTimeout(() => G.hud.note("An der Kiste im Camp [E] gibt es Nachschub. Die Straße führt zur Försterhütte.", 8), 3500);
   setTimeout(() => G.hud.note("Untersuche Spuren [E] und fotografiere sie [2] – das sind deine Beweise.", 8), 7000);
 });
+// Fortsetzen: nur wenn ein Spielstand existiert
+const info = saveInfo();
+if (info) {
+  const b = $("continueBtn");
+  b.innerHTML = `Fortsetzen<small>Tag ${info.day}, ${fmtTime(info.time)} · ${info.evidence} Beweispunkte</small>`;
+  b.classList.remove("hidden");
+  $("startBtn").textContent = "Neues Spiel";
+  b.addEventListener("click", () => {
+    if (!loadGame()) { b.classList.add("hidden"); return; }
+    G.autosave.day = G.day;
+    beginPlay();
+    setTimeout(() => G.hud.note(`Tag ${G.day}, ${fmtTime(G.time)}. Weiter geht's.`, 6), 600);
+  });
+}
 $("pause").addEventListener("click", (e) => {
   if (e.target.closest(".volume")) return; // Regler bedienen, ohne fortzusetzen
   Input.lock();
@@ -153,6 +184,10 @@ $("restart").addEventListener("click", () => location.reload());
 Input.onLockChange = (locked) => {
   if (!G.running || G.over) return;
   G.paused = !locked;
+  if (!locked) saveGame(); // Pause = Spielstand sichern
+  // Esc hebt die Maussperre auf: offene Fenster (Monitor, Funk, Notizbuch, Tagebuch) schließen,
+  // sonst liegen sie über dem Pause-Bildschirm und schlucken den Klick zum Fortsetzen
+  if (!locked && G.overlay && G.overlay !== "map") G.hud.closeOverlay();
   $("pause").classList.toggle("hidden", locked);
   if (locked) G.audio.ctx?.resume();
 };
@@ -170,7 +205,7 @@ function advanceTime(dt) {
   const prev = G.time;
   G.time += dt / CFG.SECONDS_PER_HOUR;
   const pt = prev % 24, nt = G.time % 24;
-  if (pt < 20 && nt >= 20) {
+  if (pt < 21 && nt >= 21) {
     G.nights++;
     G.hud.note(G.nights === 1 ? "Die erste Nacht bricht herein. Bleib in der Nähe des Feuers – oder geh auf die Jagd." : `Nacht ${G.nights}. Der Wald wird still.`, 7, true);
   }
@@ -180,10 +215,12 @@ function advanceTime(dt) {
   }
 }
 
-function overlayKeys() {
+function overlayKeys(before) {
   if (Input.hit("KeyM")) G.hud.openOverlay(G.overlay === "map" ? null : "map");
   if (Input.hit("Tab") || Input.hit("KeyJ")) G.hud.openOverlay(G.overlay === "journal" ? null : "journal");
-  if (G.overlay === "read" && Input.hit("KeyE")) G.hud.closeOverlay();
+  // nur schließen, wenn das Notizbuch schon VOR diesem Tastendruck offen war
+  // (sonst öffnet und schließt dasselbe [E] es im selben Bild)
+  if (["read", "radio", "monitor"].includes(G.overlay) && before === G.overlay && Input.hit("KeyE")) G.hud.closeOverlay();
   if (G.overlay === "journal" && Input.wheel) $("journal").scrollTop += Input.wheel * 80;
 }
 
@@ -195,21 +232,28 @@ capCanvas.height = 216;
 
 function frame(now) {
   requestAnimationFrame(frame);
+  if (G.simulating) return; // Balancing-Simulation läuft ohne Rendern
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
   if (G.running && !G.paused && !G.over) {
     G.clock += dt;
     advanceTime(dt);
+    const overlayBefore = G.overlay;
     G.player.update(dt);
     G.items.update(dt);
-    overlayKeys();
+    overlayKeys(overlayBefore);
     G.creature.update(dt);
     G.wildlife.update(dt);
+    G.birds.update(dt);
+    G.progress.update(dt);
+    G.monitor.update(dt);
+    G.camp.update(dt);
     G.clues.update(dt);
     G.audio.update(dt, camera);
     G.hud.update(dt);
     G.routes.update(dt);
+    G.autosave.update(dt);
   } else if (G.over && G.running) {
     G.creature.update(dt);
     G.player.update(dt);
@@ -241,4 +285,6 @@ requestAnimationFrame(frame);
 window.G = G; // zum Debuggen in der Konsole
 G.debugSheet = (...a) => import("./debug.js").then((m) => m.debugSheet(...a)); // Kontrollansichten als Raster
 G.debugHands = () => import("./debug.js").then((m) => m.debugHands()); // Ego-Ansicht: Hand-/Waffenzustände
+G.debugAnimals = (...a) => import("./debug.js").then((m) => m.debugAnimals(...a)); // Wildtiere: Haltungen & Gangarten
 G.heightAt = heightAt;
+G.sim = (o) => import("./sim.js").then((m) => m.runSim(o)); // Balancing-Bots im Zeitraffer (danach neu laden)

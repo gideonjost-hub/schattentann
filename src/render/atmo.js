@@ -113,8 +113,21 @@ const NO_FLIP_NORMAL = SC.normal_fragment_begin.replace("normal *= faceDirection
  * keine Normalen-Umkehr auf Rückseiten.
  * opts: { wind: Stärke, windStart: ab welcher lokalen Höhe, flutter, translucency, fade: [near, far] }
  */
+/**
+ * Weiche, geglättete Ränder für ausgestanzte Texturen (Blätter, Gras, Fell):
+ * Alpha-to-Coverage nutzt die Mehrfachabtastung statt harter Pixelkanten.
+ */
+export function smoothAlpha(mat) {
+  if (mat.alphaTest > 0 && !mat.alphaToCoverage) {
+    mat.alphaToCoverage = true;
+    mat.needsUpdate = true;
+  }
+  return mat;
+}
+
 export function patchFoliage(mat, opts = {}) {
   const o = { wind: 0.02, windStart: 1.5, flutter: 0.05, translucency: 0.6, fade: null, ...opts };
+  smoothAlpha(mat);
   mat.onBeforeCompile = (shader) => {
     addAtmoUniforms(shader);
     shader.uniforms.uTranslucency = { value: o.translucency };

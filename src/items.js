@@ -4,7 +4,7 @@ import { CFG, G, nightFactor } from "./state.js";
 import { Input } from "./input.js";
 import { heightAt } from "./terrain.js";
 import { lineBlocked } from "./world.js";
-import { clamp, lerp, fmtTime, angleDiff } from "./util.js";
+import { clamp, lerp, fmtTime, angleDiff, smoothstep } from "./util.js";
 import { buildArm, GRIPS } from "./hands.js";
 
 export const SLOTS = [
@@ -16,6 +16,7 @@ export const SLOTS = [
   { id: "flare", name: "Leuchtfackel" },
   { id: "binoculars", name: "Fernglas" },
   { id: "knocker", name: "Klopfholz" },
+  { id: "lure", name: "Lockruf" },
 ];
 
 const MAX = { trailcam: 3, trap: 2, bait: 3, flare: 3, reserve: 20 };
@@ -125,6 +126,22 @@ export function baitModel() {
   g.add(bone);
   return g;
 }
+/** Lockruf-Lautsprecher auf einem Pflock (Belohnung der Försterei) */
+export function lureModel() {
+  const g = new THREE.Group();
+  const post = cy(0.03, 0.04, 0.7, lam(0x4a3825), 6);
+  post.position.y = 0.35;
+  const box = bx(0.2, 0.24, 0.14, lam(0x3a4430), 0, 0.82, 0);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.07, 14, 1, true), lam(0x15171a, { side: THREE.DoubleSide }));
+  cone.rotation.x = -Math.PI / 2;
+  cone.position.set(0, 0.84, -0.09);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 4), new THREE.MeshBasicMaterial({ color: 0x40ff60 }));
+  led.position.set(0.07, 0.92, -0.072);
+  g.add(post, box, cone, led);
+  g.userData.led = led;
+  return g;
+}
+
 function flareModel() {
   const g = new THREE.Group();
   const s = cy(0.022, 0.022, 0.24, lam(0xb0281c), 8);
@@ -197,7 +214,8 @@ export class Items {
     this.camera = camera;
     this.scene = scene;
     this.sel = 0;
-    this.counts = { trailcam: 3, trap: 2, bait: 3, flare: 3 };
+    this.counts = { trailcam: 3, trap: 2, bait: 3, flare: 3, meat: 0, lure: 0, plaster: 2 };
+    this.pelts = 0;
     this.mag = 5;
     this.reserve = 20;
     this.cool = 0;
@@ -214,6 +232,7 @@ export class Items {
     this.models = {
       rifle: rifleModel(), camera: cameraModel(), trailcam: trailcamModel(), trap: trapModel(),
       bait: baitModel(), flare: flareModel(), binoculars: binocularModel(), knocker: knockerModel(),
+      lure: lureModel(),
     };
     for (const [id, m] of Object.entries(this.models)) {
       m.visible = false;
@@ -225,6 +244,7 @@ export class Items {
     this.models.trap.rotation.x = 0.9;
     this.models.trailcam.scale.setScalar(0.8);
     this.models.bait.scale.setScalar(0.7);
+    this.models.lure.scale.setScalar(0.45);
     attachHands(this.models);
 
     // vorab angelegte Lichter (konstante Anzahl -> keine Shader-Neukompilierung)
@@ -258,6 +278,7 @@ export class Items {
 
   countLabel(id) {
     if (id === "rifle") return `${this.mag}/${this.reserve}`;
+    if (id === "bait") return this.counts.meat > 0 ? `${this.counts.meat}F+${this.counts.bait}` : `${this.counts.bait}`;
     if (id in this.counts) return `${this.counts[id]}`;
     return "";
   }
@@ -283,6 +304,8 @@ export class Items {
   }
 
   restock() {
+    // Lieferung der Försterei (per Funk bestellt) hat Vorrang
+    if (G.progress?.collectDelivery()) return;
     if (G.crateReadyDay > G.day) {
       G.hud.note("Die Kiste ist leer. Morgen früh kommt Nachschub.");
       return;
@@ -296,13 +319,15 @@ export class Items {
     }
     this.counts.bait = Math.max(this.counts.bait, MAX.bait);
     this.counts.flare = Math.max(this.counts.flare, MAX.flare);
-    G.hud.note("Ausrüstung aufgefüllt: Munition, Batterien, Köder, Fackeln.");
+    this.counts.plaster = Math.max(this.counts.plaster || 0, 2);
+    if (G.camp) G.camp.cans = Math.max(G.camp.cans, 1);
+    G.hud.note("Ausrüstung aufgefüllt: Munition, Batterien, Köder, Fackeln, Gips, 1 Benzinkanister.");
     G.audio.click();
   }
 
   rest() {
     const t = G.time % 24;
-    if (!(t >= 6 && t < 17.5)) {
+    if (!(t >= 6 && t < 18.5)) {
       G.hud.note("Nachts schläft hier draußen niemand.");
       return;
     }
@@ -311,7 +336,7 @@ export class Items {
       return;
     }
     G.hud.fadeOut(() => {
-      G.time = Math.floor(G.time / 24) * 24 + 18;
+      G.time = Math.floor(G.time / 24) * 24 + 19;
       G.player.health = 100;
       G.player.stamina = 100;
       G.hud.note("Du wachst auf. Die Sonne geht bald unter.");
@@ -369,7 +394,7 @@ export class Items {
       }
     } else if (id === "flare") {
       if (lmbHit && this.cool <= 0 && this.counts.flare > 0) this.throwFlare();
-    } else if (["trailcam", "trap", "bait"].includes(id)) {
+    } else if (["trailcam", "trap", "bait", "lure"].includes(id)) {
       if (lmbHit && this.cool <= 0) this.place(id);
     }
 
@@ -397,6 +422,7 @@ export class Items {
     G.audio.gunshot();
     G.creature.hearNoise(G.player.pos, 500, "shot");
     G.wildlife.scare(G.player.pos, 120);
+    G.birds?.scare(G.player.pos, 160);
 
     const origin = this.camera.getWorldPosition(new THREE.Vector3());
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
@@ -422,7 +448,7 @@ export class Items {
       const hit = origin.clone().addScaledVector(dir, bestT);
       if (!lineBlocked(origin.x, origin.y, origin.z, hit.x, hit.y, hit.z, 0)) {
         G.stats.hits++;
-        best.onHit(best.dmg, best.part, hit);
+        best.onHit(best.dmg * (G.progress?.bigCaliber ? 1.7 : 1), best.part, hit);
         return;
       }
     }
@@ -476,13 +502,34 @@ export class Items {
   }
 
   place(type) {
-    if (this.counts[type] <= 0) {
-      G.hud.note(`Keine ${this.slot.name} mehr. Hol Nachschub im Camp.`);
+    const useMeat = type === "bait" && this.counts.meat > 0; // Fleisch zuerst: viel stärkerer Köder
+    if ((useMeat ? this.counts.meat : this.counts[type]) <= 0) {
+      G.hud.note(type === "lure" ? "Noch kein Lockruf. Die Försterei schickt einen ab 12 gemeldeten Beweispunkten (Funkgerät im Wohnwagen)."
+        : `Keine ${this.slot.name} mehr. Hol Nachschub im Camp.`);
       this.cool = 0.5;
       return;
     }
     const pos = this.placePoint(type === "trailcam" ? 1.4 : 2.0);
-    const yaw = G.player.yaw;
+    this.camNum += type === "trailcam" ? 1 : 0;
+    const obj = this.spawnPlaced(type, pos, G.player.yaw, { strong: useMeat, num: this.camNum });
+    if (useMeat) this.counts.meat--;
+    else this.counts[type]--;
+    this.cool = 0.6;
+    this.useAnim = 1;
+    G.audio.place(type);
+    const names = {
+      trailcam: `Wildkamera ${obj.num} aufgestellt.`,
+      trap: G.progress?.heavyTrap ? "Schweres Fangeisen gespannt." : "Bärenfalle gespannt.",
+      bait: (useMeat ? "Frisches Fleisch ausgelegt. Der Geruch lockt es schon in der Dämmerung – und von weit her." : "Dosenköder ausgelegt. Nachts lockt der Geruch.")
+        + (G.player.inCamp ? " Aber so nah am Feuer traut es sich nicht heran." : ""),
+      lure: "Lockruf aufgestellt. Nachts ruft er alle paar Minuten in den Wald.",
+    };
+    G.hud.note(names[type]);
+    G.progress?.onPlace(type, obj);
+  }
+
+  /** Platziertes Objekt erzeugen (auch beim Laden eines Spielstands) */
+  spawnPlaced(type, pos, yaw, o = {}) {
     let mesh, obj;
     if (type === "trailcam") {
       mesh = new THREE.Group();
@@ -491,32 +538,44 @@ export class Items {
       const cam = trailcamModel();
       cam.position.y = 1.05;
       mesh.add(post, cam);
-      this.camNum++;
-      obj = { type, num: this.camNum, cool: 0, led: cam.userData.led, lens: new THREE.Vector3(), nightHit: -1, broken: false, scan: 0 };
+      obj = { type, num: o.num, cool: 0, led: cam.userData.led, lens: new THREE.Vector3(), nightHit: -1, broken: false, scan: 0 };
     } else if (type === "trap") {
       mesh = trapModel();
       mesh.position.y = 0.02;
       obj = { type, armed: true, jaws: mesh.userData.jaws };
+    } else if (type === "lure") {
+      mesh = lureModel();
+      obj = { type, callT: 4, led: mesh.userData.led };
     } else {
       mesh = baitModel();
-      obj = { type, eaten: false, placedAt: G.clock };
+      if (o.strong) mesh.scale.set(1.6, 1.3, 1.6);
+      obj = { type, eaten: false, placedAt: o.placedAt ?? G.clock, strong: !!o.strong };
     }
     const g = new THREE.Group();
     g.add(mesh);
     g.position.copy(pos);
     g.rotation.y = yaw;
-    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
     this.scene.add(g);
     obj.group = g;
     obj.pos = pos;
     obj.yaw = yaw;
     G.placed.push(obj);
-    this.counts[type]--;
-    this.cool = 0.6;
-    this.useAnim = 1;
-    G.audio.place(type);
-    const names = { trailcam: `Wildkamera ${obj.num} aufgestellt.`, trap: "Bärenfalle gespannt.", bait: "Köder ausgelegt. Nachts lockt der Geruch." };
-    G.hud.note(names[type]);
+    // gespeicherter Zustand
+    if (o.broken && type === "trailcam") {
+      obj.broken = true;
+      g.children[0].rotation.z = 1.3;
+      g.children[0].position.y = 0.1;
+    }
+    if (o.armed === false && type === "trap") {
+      obj.armed = false;
+      obj.jaws[0].rotation.set(0, 0, 0);
+      obj.jaws[1].rotation.set(0, 0, 0);
+      obj.jaws[0].position.z = -0.012;
+      obj.jaws[1].position.z = 0.012;
+    }
+    if (o.eaten && type === "bait") { obj.eaten = true; mesh.visible = false; }
+    return obj;
   }
 
   pickUp(obj) {
@@ -524,7 +583,8 @@ export class Items {
     G.placed.splice(G.placed.indexOf(obj), 1);
     if (obj.type === "trailcam" && obj.broken) { G.hud.note("Die Wildkamera ist zerstört."); return; }
     if (obj.type === "bait" && obj.eaten) return;
-    this.counts[obj.type]++;
+    if (obj.type === "bait" && obj.strong) this.counts.meat++;
+    else this.counts[obj.type]++;
     G.audio.click();
     G.hud.note(`${SLOTS.find((s) => s.id === obj.type).name} eingesammelt.`);
   }
@@ -553,6 +613,19 @@ export class Items {
           this.trailCapture(o, t);
           break;
         }
+      } else if (o.type === "lure") {
+        // nachts ruft der Lautsprecher in Abständen – der Hohle kommt nachsehen
+        const active = nightFactor() > 0.35;
+        o.led.visible = active && Math.sin(G.clock * 4) > 0;
+        if (!active) continue;
+        o.callT -= dt;
+        if (o.callT <= 0) {
+          o.callT = 45 + Math.random() * 35;
+          const p = o.pos.clone().setY(o.pos.y + 0.9);
+          G.audio.knock(p, 3, 0.9, 0, true);
+          setTimeout(() => G.audio.howl(p, 0.72), 2200);
+          G.creature.hearNoise(o.pos, 650, "lure");
+        }
       } else if (o.type === "trap" && o.armed) {
         const p = G.player.pos;
         if (Math.hypot(p.x - o.pos.x, p.z - o.pos.z) < 0.45) {
@@ -573,26 +646,29 @@ export class Items {
     G.audio.trapSnap(o.pos);
   }
 
-  trailCapture(o, target) {
-    o.cool = 18;
+  /** Bild aus Sicht einer Wildkamera (IR-Nachtsicht) in eine Canvas rendern. Wird auch vom Monitor genutzt. */
+  renderCamCanvas(o, cv, live = false) {
+    const W = 256, H = 144;
     const r = G.renderer;
     const pc = this.pcam;
+    o.lens.set(o.pos.x, o.pos.y + 1.05, o.pos.z);
     pc.position.copy(o.lens);
     pc.lookAt(o.lens.x - Math.sin(o.yaw) * 10, o.lens.y - 0.3, o.lens.z - Math.cos(o.yaw) * 10);
     pc.updateMatrixWorld();
     this.irLight.position.copy(o.lens);
-    this.irLight.intensity = 260 * Math.max(0.15, nightFactor());
+    this.irLight.intensity = 260 * smoothstep(0.3, 0.8, nightFactor()); // IR-Strahler nur bei Dunkelheit
     this.vm.visible = false;
+    const auto = r.shadowMap.autoUpdate;
+    if (live) r.shadowMap.autoUpdate = false; // Live-Bild: Schatten nicht neu berechnen (spart viel Zeit)
     const old = r.getRenderTarget();
     r.setRenderTarget(this.rt);
     r.render(this.scene, pc);
     r.setRenderTarget(old);
+    r.shadowMap.autoUpdate = auto;
     this.vm.visible = true;
     this.irLight.intensity = 0;
-    const W = 256, H = 144;
-    const buf = new Uint8Array(W * H * 4);
+    const buf = this._camBuf || (this._camBuf = new Uint8Array(W * H * 4));
     r.readRenderTargetPixels(this.rt, 0, 0, W, H, buf);
-    const cv = document.createElement("canvas");
     cv.width = W; cv.height = H;
     const ctx = cv.getContext("2d");
     const img = ctx.createImageData(W, H);
@@ -605,18 +681,37 @@ export class Items {
         l += (Math.random() - 0.5) * 0.08;
         const v = clamp(l, 0, 1) * 255;
         if (night) { img.data[di] = v * 0.85; img.data[di + 1] = v; img.data[di + 2] = v * 0.82; }
-        else { img.data[di] = buf[si]; img.data[di + 1] = buf[si + 1]; img.data[di + 2] = buf[si + 2]; }
+        else {
+          // Renderziel ist linear -> Gamma für die Anzeige, leicht entsättigt wie eine billige Wildkamera
+          const g = (c) => Math.pow(c / 255, 1 / 2.2) * 255 * 1.15;
+          const rr = g(buf[si]), gg = g(buf[si + 1]), bb = g(buf[si + 2]);
+          const m = (rr + gg + bb) / 3;
+          img.data[di] = clamp(m + (rr - m) * 0.7, 0, 255);
+          img.data[di + 1] = clamp(m + (gg - m) * 0.7, 0, 255);
+          img.data[di + 2] = clamp(m + (bb - m) * 0.7, 0, 255);
+        }
         img.data[di + 3] = 255;
       }
     }
     ctx.putImageData(img, 0, 0);
     ctx.font = "10px monospace";
     ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.fillText(`CAM${o.num}  TAG ${G.day}  ${fmtTime(G.time)}  ${night ? "IR" : ""}`, 6, H - 6);
-    G.camShots.unshift({ url: cv.toDataURL("image/jpeg", 0.85), label: `Wildkamera ${o.num} – Tag ${G.day}, ${fmtTime(G.time)}` });
+    ctx.fillText(`CAM${o.num}  TAG ${G.day}  ${fmtTime(G.time)}  ${night ? "IR" : ""}${live ? "  LIVE" : ""}`, 6, H - 6);
+    return cv;
+  }
+
+  trailCapture(o, target) {
+    o.cool = 18;
+    const cv = this.renderCamCanvas(o, document.createElement("canvas"));
+    const shotUrl = cv.toDataURL("image/jpeg", 0.85);
+    G.camShots.unshift({ url: shotUrl, label: `Wildkamera ${o.num} – Tag ${G.day}, ${fmtTime(G.time)}` });
     if (G.camShots.length > 20) G.camShots.pop();
-    G.hud.note(`Wildkamera ${o.num}: Bewegung erfasst (${fmtTime(G.time)}). [Tab] Tagebuch`);
+    // Bild direkt als kleines Funkbild einblenden (alle Aufnahmen später im Tagebuch [Tab])
+    G.hud.showCamShot?.(shotUrl, `WILDKAMERA ${o.num} · ${fmtTime(G.time)}`);
+    G.hud.note(`Wildkamera ${o.num} hat etwas fotografiert. Alle Aufnahmen: Tagebuch [Tab].`);
     G.audio.beep();
+    o.lastTrig = G.clock;
+    if (target.who === "creature") G.progress?.onCamCreature(o);
     if (target.who === "creature" && o.nightHit !== G.nights) {
       o.nightHit = G.nights;
       G.addEvidence(`Wildkamera ${o.num}: große, aufrechte Gestalt`, 4);
@@ -704,12 +799,14 @@ export class Items {
     };
     for (const it of G.world.interactables) consider(it.pos, it.label(), it.use, 3);
     for (const o of G.placed) {
-      const names = { trailcam: `Wildkamera ${o.num} abbauen`, trap: o.armed ? "Falle aufheben" : "Zugeschnappte Falle aufheben", bait: o.eaten ? "Reste" : "Köder aufheben" };
+      const names = { trailcam: `Wildkamera ${o.num} abbauen`, trap: o.armed ? "Falle aufheben" : "Zugeschnappte Falle aufheben", bait: o.eaten ? "Reste" : o.strong ? "Fleisch aufheben" : "Köder aufheben", lure: "Lockruf abbauen" };
       const p = o.pos.clone();
       p.y += o.type === "trailcam" ? 1.0 : 0.1;
       consider(p, o.broken ? "Zerstörte Wildkamera entfernen" : names[o.type], () => this.pickUp(o));
     }
     for (const c of G.clues.interactables()) consider(c.pos, c.label, c.use, 3.2);
+    for (const c of G.wildlife.interactables?.() || []) consider(c.pos, c.label, c.use, 3);
+    for (const c of G.camp?.interactables() || []) consider(c.pos, c.label, c.use, 3.2);
     G.hud.setPrompt(best && canAct ? best.label : null);
     if (best && canAct && Input.hit("KeyE")) best.use();
   }
@@ -727,8 +824,8 @@ export class Items {
     const base = {
       rifle: [0.2, -0.22, -0.42], camera: [0.13, -0.2, -0.42], trailcam: [0.17, -0.2, -0.42],
       trap: [0.2, -0.26, -0.45], bait: [0.2, -0.22, -0.4], flare: [0.17, -0.19, -0.38],
-      binoculars: [0.0, -0.17, -0.3], knocker: [0.2, -0.2, -0.5],
-    }[id];
+      binoculars: [0.0, -0.17, -0.3], knocker: [0.2, -0.2, -0.5], lure: [0.18, -0.5, -0.45],
+    }[id] || [0.2, -0.22, -0.42];
     let [x, y, z] = base;
     if (id === "rifle" && this.aiming) { x = 0; y = -0.103; z = -0.3; }
     if (id === "binoculars" && p.fovTarget < 20) { y = -0.05; z = -0.12; }

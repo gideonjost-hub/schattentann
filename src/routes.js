@@ -4,8 +4,8 @@ import * as THREE from "three";
 import { G } from "./state.js";
 import { worldToMap } from "./world.js";
 
-const COLORS = { creature: "#ff3030", deer: "#ffa030", wolf: "#40a0ff" };
-const NAMES = { creature: "Der Hohle", deer: "Reh", wolf: "Wolf" };
+const COLORS = { creature: "#ff3030", deer: "#ffa030", wolf: "#40a0ff", boar: "#b070ff" };
+const NAMES = { creature: "Der Hohle", deer: "Reh", wolf: "Wolf", boar: "Wildschwein" };
 const STATE_DE = {
   rest: "ruht", roam: "streift", stalk: "schleicht an", freeze: "erstarrt", charge: "ANGRIFF", throw: "wirft",
   leave: "zieht ab", flee: "flieht", investigate: "untersucht", bait: "zum Köder", hunt: "jagt Reh", feed: "frisst",
@@ -169,13 +169,14 @@ export class RouteDebug {
     this.box.style.display = G.overlay ? "none" : "block";
     const deer = G.wildlife.animals.filter((a) => a.kind === "deer" && a.alive).length;
     const wolves = G.wildlife.animals.filter((a) => a.kind === "wolf" && a.alive).length;
+    const boars = G.wildlife.animals.filter((a) => a.kind === "boar" && a.alive).length;
     const fmt = (v) => Math.round(v);
     this.box.textContent =
       `ROUTEN-MODUS (F9)\n` +
       `Der Hohle: ${STATE_DE[cr.state] || cr.state} (${fmt(cr.stateTime)} s)\n` +
       `  Phase ${cr.phase} · HP ${fmt(cr.hp)}/${cr.maxHp} · ${fmt(cr.distanceToPlayer())} m\n` +
       `  Pos ${fmt(cr.pos.x)} / ${fmt(cr.pos.z)}${tg ? ` → Ziel ${fmt(tg.x)} / ${fmt(tg.z)}` : ""}\n` +
-      `Rehe: ${deer} · Wölfe: ${wolves}`;
+      `Rehe: ${deer} · Wölfe: ${wolves} · Wildschweine: ${boars}`;
   }
 
   drawMap() {

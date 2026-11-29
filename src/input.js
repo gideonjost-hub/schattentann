@@ -21,6 +21,9 @@ export const Input = {
     addEventListener("blur", () => { this.keys.clear(); this.mouse.clear(); });
     addEventListener("mousemove", (e) => {
       if (!this.locked) return;
+      // Chrome/Windows liefern bei Pointer-Lock gelegentlich riesige Ausreißer
+      // (die Kamera "springt"). Solche Einzelwerte verwerfen.
+      if (Math.abs(e.movementX) > 220 || Math.abs(e.movementY) > 220) return;
       this.mdx += e.movementX;
       this.mdy += e.movementY;
     });
@@ -41,10 +44,13 @@ export const Input = {
   },
 
   lock() {
+    // "unadjustedMovement" = Rohdaten ohne Mausbeschleunigung des Systems (ruhiger, keine Sprünge).
+    // Nicht jeder Browser kann das -> dann normal sperren.
+    const plain = () => { try { const p = this.canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} };
     try {
-      const p = this.canvas.requestPointerLock();
-      if (p && p.catch) p.catch(() => {});
-    } catch {}
+      const p = this.canvas.requestPointerLock({ unadjustedMovement: true });
+      if (p && p.catch) p.catch(plain);
+    } catch { plain(); }
   },
 
   down(code) { return this.keys.has(code); },

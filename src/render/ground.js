@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mulberry32 } from "../util.js";
 import { addAtmoUniforms } from "./atmo.js";
+import { forestFloorTex, grassGroundTex, dirtTex, rockTex } from "./groundTex.js";
 
 const S = 256;
 
@@ -177,7 +178,7 @@ const WORLD_VARYINGS_VERT = /* glsl */ `
 
 /** Boden: Mischung aus Gras / Waldboden / Fels / Erde / Schnee per Vertex-Attribut "splat" */
 export function patchTerrain(mat) {
-  const tex = { tGrass: grassDetail(), tForest: forestDetail(), tRock: rockDetail(), tDirt: dirtDetail() };
+  const tex = { tGrass: grassGroundTex(), tForest: forestFloorTex(), tRock: rockTex(), tDirt: dirtTex() };
   mat.onBeforeCompile = (shader) => {
     addAtmoUniforms(shader);
     for (const [k, v] of Object.entries(tex)) shader.uniforms[k] = { value: v };
@@ -191,24 +192,35 @@ export function patchTerrain(mat) {
       .replace("#include <common>", `#include <common>
         uniform sampler2D tGrass; uniform sampler2D tForest; uniform sampler2D tRock; uniform sampler2D tDirt;
         varying vec4 vSplat; varying vec3 vGW; varying vec3 vGN;
-        vec3 gSamp( sampler2D t, vec2 p ) {
-          return mix( texture2D( t, p * 0.3 ).rgb, texture2D( t, p * 0.067 + 0.37 ).rgb, 0.35 );
+        float gDist;
+        // nah: feine Kachel (2,5 m), fern: grobe Kachel gegen sichtbare Wiederholung
+        vec4 gSamp( sampler2D t, vec2 p ) {
+          // leicht unscharfere Mipmap-Stufe (+0.7) -> kein Flimmern bei feiner Auflösung
+          vec4 nearT = texture2D( t, p * 0.4, 0.7 );
+          vec4 farT = texture2D( t, p * 0.083 + 0.37, 0.4 );
+          return mix( nearT, farT, 0.25 + 0.55 * smoothstep( 12.0, 60.0, gDist ) );
         }
         ${PERTURB}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+        gDist = length( vViewPosition );
         vec2 gp = vGW.xz;
         vec3 an = pow( abs( normalize( vGN ) ), vec3( 4.0 ) );
         an /= ( an.x + an.y + an.z );
-        vec3 dR = texture2D( tRock, vGW.zy * 0.18 ).rgb * an.x + texture2D( tRock, vGW.xz * 0.18 ).rgb * an.y + texture2D( tRock, vGW.xy * 0.18 ).rgb * an.z;
+        vec4 dR = texture2D( tRock, vGW.zy * 0.22 ) * an.x + texture2D( tRock, vGW.xz * 0.22 ) * an.y + texture2D( tRock, vGW.xy * 0.22 ) * an.z;
         float wF = vSplat.x, wR = vSplat.y, wD = vSplat.z, wS = vSplat.w;
         float wG = max( 0.0, 1.0 - wF - wR - wD - wS );
-        vec3 gDet = gSamp( tGrass, gp ) * wG + gSamp( tForest, gp ) * wF + dR * wR + gSamp( tDirt, gp ) * wD + vec3( 0.5 ) * wS;
+        vec4 gDet = gSamp( tGrass, gp ) * wG + gSamp( tForest, gp ) * wF + dR * wR + gSamp( tDirt, gp ) * wD + vec4( 0.5 ) * wS;
         gDet /= max( wG + wF + wR + wD + wS, 0.001 );
-        diffuseColor.rgb *= gDet * 2.0;
-        float gHeight = dot( gDet, vec3( 0.333 ) );`)
+        // großflächige Helligkeits-Variation gegen Eintönigkeit
+        float gMacro = texture2D( tDirt, gp * 0.011 ).r;
+        vec3 gCol = mix( vec3( 0.5 ), gDet.rgb, 1.3 ) * ( 0.8 + gMacro * 0.4 );
+        diffuseColor.rgb *= max( gCol * 2.0, vec3( 0.0 ) );
+        float gHeight = gDet.a;`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        float gFade = 1.0 - smoothstep( 18.0, 55.0, length( vViewPosition ) );
-        normal = gPerturb( - vViewPosition, normal, vec2( dFdx( gHeight ), dFdy( gHeight ) ) * 2.2 * gFade, faceDirection );`);
+        // Relief nur in der Nähe; Ableitungen begrenzen (sonst funkeln einzelne Pixel)
+        float gFade = 1.0 - smoothstep( 8.0, 35.0, gDist );
+        vec2 gD = clamp( vec2( dFdx( gHeight ), dFdy( gHeight ) ), -0.08, 0.08 );
+        normal = gPerturb( - vViewPosition, normal, gD * 2.2 * gFade, faceDirection );`);
   };
   mat.customProgramCacheKey = () => "terrain";
   return mat;

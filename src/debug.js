@@ -65,6 +65,93 @@ export async function debugSheet(views = VIEWS, cols = 3, w = 400, h = 300) {
   return img;
 }
 
+/**
+ * Kontrollbild der Wildtiere: Reh/Bock/Wolf in Haltungen und Gangarten, seitlich bzw. frontal.
+ * Aufruf: await G.debugAnimals()   (optional eigene Liste übergeben)
+ */
+// [Name, Art, Variante, Optionen, Ansicht, Skalierung]
+export const ANIMAL_VIEWS = [
+  ["Ricke steht", "deer", 0, { speed: 0 }, "side"],
+  ["Bock Flucht", "deer", 1, { speed: 8.5 }, "side"],
+  ["Ricke liegt", "deer", 0, { speed: 0, lie: true }, "front3"],
+  ["Kitz", "deer", 2, { speed: 0 }, "side", 0.62],
+  ["Wolf steht", "wolf", 0, { speed: 0 }, "side"],
+  ["Wolf heult", "wolf", 1, { speed: 0, howl: true }, "front3"],
+  ["Keiler", "boar", 1, { speed: 0 }, "side"],
+  ["Bache wühlt", "boar", 0, { speed: 0, graze: true }, "front3"],
+  ["Frischling", "boar", 2, { speed: 1.2 }, "side", 0.45],
+  ["Wolf frisst", "wolf", 0, { speed: 0, eat: true }, "front3"],
+  ["Ricke äst", "deer", 0, { speed: 0, graze: true }, "front3"],
+  ["Keiler Galopp", "boar", 1, { speed: 7 }, "side"],
+];
+
+export async function debugAnimals(list = ANIMAL_VIEWS, phase = 0.3, cols = 4, W = 400, H = 300) {
+  const { AnimalRig } = await import("./fauna.js");
+  const { camera: cam, renderer, post, sky, world, scene } = G;
+  const sheet = document.createElement("canvas");
+  sheet.width = W * cols; sheet.height = H * Math.ceil(list.length / cols);
+  const ctx = sheet.getContext("2d");
+  const saved = { running: G.running, paused: G.paused, time: G.time, vm: G.items.vm.visible, pos: cam.position.clone(), quat: cam.quaternion.clone() };
+  G.running = true; G.paused = true; G.time = 13; G.items.vm.visible = false;
+  const X = -132, Z = 18; // auf dem Weg (kaum Gras)
+  const hidden = [];
+  for (const s of world.grass?.slots || []) for (const m of Object.values(s)) if (m?.isObject3D && m.visible) { m.visible = false; hidden.push(m); }
+  for (let i = 0; i < list.length; i++) {
+    const [label, kind, v, o, view, scale = 1] = list[i];
+    const rig = new AnimalRig(kind, v);
+    const y = G.heightAt(X, Z);
+    rig.root.position.set(X, y, Z);
+    rig.root.scale.setScalar(scale);
+    if (o.furNoShadow) rig.fur.receiveShadow = false;
+    if (o.furA2C !== undefined && rig.fur.material.alphaToCoverage !== o.furA2C) {
+      rig.fur.material.alphaToCoverage = o.furA2C;
+      rig.fur.material.needsUpdate = true;
+    }
+    rig.root.rotation.y = 0; // Blick nach -z
+    scene.add(rig.root);
+    rig.phase = phase;
+    const opts = { speed: 0, state: "idle", graze: false, look: null, alert: false, aggressive: false, ...o };
+    for (let k = 0; k < 90; k++) { rig.sp = opts.speed; rig.update(1 / 60, opts, 3); }
+    const sc = Math.max(0.55, scale);
+    const cy = y + (kind === "deer" ? 0.8 : 0.6) * scale;
+    const camAt = {
+      side: [X + 2.9 * sc, cy + 0.15 * sc, Z - 0.05],
+      front: [X - 0.6 * sc, cy + 0.05, Z - 2.4 * sc],
+      front3: [X + 1.9 * sc, cy + 0.35 * sc, Z - 1.9 * sc],
+      close: [X + 1.0 * sc, cy + 0.45 * sc, Z + 0.1],
+    }[view];
+    for (let k = 0; k < 3; k++) {
+      cam.position.set(...camAt);
+      cam.lookAt(X, cy - 0.05, Z - (kind === "deer" ? 0.1 : 0.15));
+      cam.updateMatrixWorld(true);
+      rig.update(0, opts, 3);
+      if (o.noFur) rig.fur.visible = false;
+      world.update(0.016, 1, cam.position);
+      for (const m of hidden) m.visible = false;
+      sky.update(G.time, cam.position, y);
+      post.update(1, sky, 0);
+      post.render();
+      if (k < 2) await new Promise((r) => requestAnimationFrame(r));
+    }
+    ctx.drawImage(renderer.domElement, (i % cols) * W, Math.floor(i / cols) * H, W, H);
+    ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect((i % cols) * W, Math.floor(i / cols) * H, 150, 20);
+    ctx.fillStyle = "#fff"; ctx.font = "13px monospace";
+    ctx.fillText(label, (i % cols) * W + 5, Math.floor(i / cols) * H + 14);
+    scene.remove(rig.root);
+    rig.dispose();
+  }
+  for (const m of hidden) m.visible = true;
+  cam.position.copy(saved.pos); cam.quaternion.copy(saved.quat);
+  Object.assign(G, { running: saved.running, paused: saved.paused, time: saved.time });
+  G.items.vm.visible = saved.vm;
+  const img = document.createElement("img");
+  img.src = sheet.toDataURL("image/jpeg", 0.88);
+  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9999";
+  img.onclick = () => img.remove();
+  document.body.appendChild(img);
+  return img;
+}
+
 /** Kontrollbild der Ego-Ansicht: Hand-/Waffenzustände + Camp-Details (Pickup, Kiste). Aufruf: await G.debugHands() */
 export async function debugHands() {
   const { camera: cam, items: IT, renderer, post, sky, world } = G;

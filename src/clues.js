@@ -54,6 +54,58 @@ function bloodTexture() {
 
 const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
 
+// ---------- Tierfährten ----------
+const ANIMAL_MAX = 400;
+// w/l = Größe des Abdrucks (m), gap = seitlicher Versatz links/rechts
+const ANIMAL_PRINTS = {
+  deer: {
+    w: 0.06, l: 0.085, gap: 0.07, name: "Tierspur",
+    desc: (y) => y ? "Eine winzige Rehfährte, zwei zierliche Schalen: ein Kitz, dicht bei der Mutter." : "Rehfährte: zwei schmale, spitze Schalen, kaum 6 cm lang. Harmlos.",
+  },
+  wolf: {
+    w: 0.1, l: 0.12, gap: 0.06, name: "Tierspur",
+    desc: () => "Wolfsfährte: vier Zehenballen mit Krallen, ein dreieckiger Hauptballen. Mehrere Spuren nebeneinander – ein Rudel.",
+  },
+  boar: {
+    w: 0.085, l: 0.1, gap: 0.09, name: "Tierspur",
+    desc: (y) => y ? "Kleine, runde Schalenabdrücke – Frischlinge. Die Bache kann nicht weit sein." : "Wildschweinfährte: breite, runde Schalen mit zwei Afterklauen dahinter. Hier zieht eine Rotte durch.",
+  },
+};
+
+function animalPrintTexture(kind) {
+  const S = 64;
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d");
+  const blob = (x, y, rx, ry, rot = 0, a = 0.9) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    const grd = g.createRadialGradient(0, 0, 0, 0, 0, Math.max(rx, ry));
+    grd.addColorStop(0, `rgba(24,16,10,${a})`);
+    grd.addColorStop(0.7, `rgba(32,22,14,${a * 0.75})`);
+    grd.addColorStop(1, "rgba(32,22,14,0)");
+    g.fillStyle = grd;
+    g.beginPath();
+    g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+  if (kind === "deer") {
+    // zwei spitz zulaufende Schalen (Spitze vorne = oben)
+    for (const s of [-1, 1]) { blob(32 + s * 7, 34, 6.5, 22, s * 0.12); blob(32 + s * 6, 16, 3.5, 8, s * 0.2); }
+  } else if (kind === "boar") {
+    for (const s of [-1, 1]) { blob(32 + s * 9, 30, 9, 17, s * 0.15); blob(32 + s * 13, 56, 4, 5, 0, 0.75); }
+  } else {
+    blob(32, 44, 12, 11);
+    for (const [x, y, r] of [[20, 25, 5.5], [44, 25, 5.5], [27, 13, 5.5], [37, 13, 5.5]]) blob(x, y, r, r * 1.2);
+    for (const [x, y] of [[18, 16], [46, 16], [26, 4], [38, 4]]) blob(x, y, 1.8, 2.6, 0, 0.8);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export class Clues {
   constructor(scene) {
     this.scene = scene;
@@ -74,8 +126,10 @@ export class Clues {
     this.prints = [];
     this.printHead = 0;
     this.bloodTex = bloodTexture();
+    this.initAnimalPrints();
 
     this.seed();
+    this.seedCount = this.list.length; // feste (gesetzte) Spuren; danach kommen frische Risse
   }
 
   // ---------- Erzeugung ----------
@@ -98,8 +152,86 @@ export class Clues {
     this.printMesh.setMatrixAt(i, m);
     this.printMesh.instanceMatrix.needsUpdate = true;
     this.printMesh.count = Math.max(this.printMesh.count, i + 1);
-    this.prints[i] = { x, y, z, heading, trackId, time: G.time - (G.running ? 0 : 30) };
+    this.prints[i] = { x, y, z, heading, side, trackId, time: G.time - (G.running ? 0 : 30) };
     this.printHead = (i + 1) % MAX_PRINTS;
+  }
+
+  /** Spielstand: Fußabdrücke (bereits versetzt) direkt wieder einsetzen */
+  restorePrints(list) {
+    this.prints = [];
+    this.printHead = 0;
+    this.printMesh.count = 0;
+    const m = new THREE.Matrix4(), n = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const qn = new THREE.Quaternion(), qy = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+    for (const p of list.slice(-MAX_PRINTS)) {
+      const y = heightAt(p.x, p.z) + 0.025;
+      normalAt(p.x, p.z, n);
+      qn.setFromUnitVectors(up, n).multiply(qy.setFromAxisAngle(up, p.heading));
+      m.compose(pos.set(p.x, y, p.z), qn, sc.set(p.side || 1, 1, 1));
+      const i = this.printHead;
+      this.printMesh.setMatrixAt(i, m);
+      this.printMesh.count = Math.max(this.printMesh.count, i + 1);
+      this.prints[i] = { x: p.x, y, z: p.z, heading: p.heading, side: p.side || 1, trackId: p.trackId, time: p.time };
+      this.printHead = (i + 1) % MAX_PRINTS;
+    }
+    this.printMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- Tierfährten (Reh, Wolf, Wildschwein) ----------
+  initAnimalPrints() {
+    this.animalPrints = {};
+    for (const [kind, def] of Object.entries(ANIMAL_PRINTS)) {
+      const mat = new THREE.MeshLambertMaterial({
+        map: animalPrintTexture(kind), transparent: true, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(def.w, def.l).rotateX(-Math.PI / 2), mat, ANIMAL_MAX);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      this.animalPrints[kind] = { mesh, data: [], head: 0 };
+    }
+  }
+
+  addAnimalPrint(kind, x, z, heading, side, scale = 1) {
+    const ap = this.animalPrints?.[kind];
+    if (!ap || inLake(x, z, 0.1)) return;
+    const def = ANIMAL_PRINTS[kind];
+    x += Math.cos(heading) * def.gap * side * scale;
+    z += -Math.sin(heading) * def.gap * side * scale;
+    const y = heightAt(x, z) + 0.02;
+    const n = normalAt(x, z, new THREE.Vector3());
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading + (Math.random() - 0.5) * 0.25));
+    const s = scale * (0.9 + Math.random() * 0.2);
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s * side, 1, s));
+    const i = ap.head;
+    ap.mesh.setMatrixAt(i, m);
+    ap.mesh.instanceMatrix.needsUpdate = true;
+    ap.mesh.count = Math.max(ap.mesh.count, i + 1);
+    ap.data[i] = { kind, x, y, z, heading, time: G.time, young: scale < 0.7 };
+    ap.head = (i + 1) % ANIMAL_MAX;
+  }
+
+  nearestAnimalPrint(pp, maxD) {
+    let best = null, bd = maxD;
+    for (const ap of Object.values(this.animalPrints || {})) {
+      for (const p of ap.data) {
+        if (!p) continue;
+        const d = Math.hypot(p.x - pp.x, p.z - pp.z);
+        if (d < bd) { bd = d; best = p; }
+      }
+    }
+    return best;
+  }
+
+  inspectAnimalPrint(p) {
+    const age = G.time - p.time;
+    const fresh = age < 1 ? "Ganz frisch." : age < 6 ? "Ein paar Stunden alt." : "Schon älter.";
+    const dir = compassName((-p.heading * 180) / Math.PI);
+    const txt = ANIMAL_PRINTS[p.kind].desc(p.young);
+    G.hud.note(`${txt} ${fresh} Die Fährte führt nach ${dir}.`, 8);
   }
 
   addStatic(type, pos, mesh, extra = {}) {
@@ -287,6 +419,19 @@ export class Clues {
         res.push({ text: "Foto: riesige Fußspuren", points: 1 });
       }
     }
+    // Tierfährten: kein Beweis, aber Rückmeldung, was auf dem Foto ist
+    const NAMES = { deer: "Rehfährte", wolf: "Wolfsfährte", boar: "Wildschweinfährte" };
+    const kinds = new Set();
+    for (const ap of Object.values(this.animalPrints || {})) {
+      for (const p of ap.data) {
+        if (!p || kinds.has(p.kind)) continue;
+        if (seen({ x: p.x, y: p.y + 0.05, z: p.z }, 9, 0.85)) kinds.add(p.kind);
+      }
+    }
+    for (const k of kinds) res.push({ text: `${NAMES[k]} (nur ein Tier, kein Beweis)`, points: 0 });
+    // Notizbuch des Försters
+    const note = G.world.interactables?.find((i) => i.id === "note");
+    if (note && seen(note.pos, 5, 0.8)) res.push({ text: "Notizbuch des Försters – mit [E] lesen", points: 0 });
     return res;
   }
 
@@ -295,7 +440,8 @@ export class Clues {
     const pp = G.player.pos;
     for (const c of this.list) {
       if (Math.abs(c.pos.x - pp.x) > 5 || Math.abs(c.pos.z - pp.z) > 5) continue;
-      out.push({ pos: c.pos, label: `${c.name} untersuchen`, use: () => this.inspect(c) });
+      const label = c.type === "scratch" && !c.hair ? "Kratzspuren untersuchen – Haarprobe nehmen" : `${c.name} untersuchen`;
+      out.push({ pos: c.pos, label, use: () => this.inspect(c) });
     }
     let best = null, bd = 2.2;
     for (const p of this.prints) {
@@ -303,7 +449,20 @@ export class Clues {
       const d = Math.hypot(p.x - pp.x, p.z - pp.z);
       if (d < bd) { bd = d; best = p; }
     }
-    if (best) out.push({ pos: new THREE.Vector3(best.x, best.y, best.z), label: "Fußabdruck untersuchen", use: () => this.inspectPrint(best) });
+    if (best) {
+      const tr = this.tracks.get(best.trackId);
+      const gips = G.items.counts.plaster || 0;
+      const canCast = tr && !tr.cast && gips > 0;
+      out.push({
+        pos: new THREE.Vector3(best.x, best.y, best.z),
+        label: canCast ? `Gipsabdruck nehmen (Gips: ${gips})` : "Fußabdruck untersuchen",
+        use: () => this.inspectPrint(best, canCast),
+      });
+    }
+    else {
+      const ap = this.nearestAnimalPrint(pp, 1.8);
+      if (ap) out.push({ pos: new THREE.Vector3(ap.x, ap.y, ap.z), label: `${ANIMAL_PRINTS[ap.kind].name} untersuchen`, use: () => this.inspectAnimalPrint(ap) });
+    }
     return out;
   }
 
@@ -311,9 +470,26 @@ export class Clues {
     c.discovered = true;
     const extra = c.documented ? "" : " (Mit der Kamera [2] fotografieren, um es als Beweis zu sichern.)";
     G.hud.note(c.desc + extra, 9);
+    // Haarprobe: an jedem Kratzbaum einmal
+    if (c.type === "scratch" && !c.hair) {
+      c.hair = true;
+      G.audio.click();
+      G.addEvidence("Haarprobe von einem Kratzbaum – dunkel, grob, fast 20 cm lang", 2);
+    }
   }
 
-  inspectPrint(p) {
+  inspectPrint(p, cast = false) {
+    if (cast) {
+      const tr = this.tracks.get(p.trackId);
+      if (tr && !tr.cast && (G.items.counts.plaster || 0) > 0) {
+        tr.cast = true;
+        tr.discovered = true; tr.x = p.x; tr.z = p.z;
+        G.items.counts.plaster--;
+        G.audio.place?.("bait");
+        G.addEvidence("Gipsabdruck eines Fußabdrucks (48 cm, fünf Zehen)", 3);
+        return;
+      }
+    }
     const now = G.time;
     const age = now - p.time;
     const fresh = age < 1 ? "Ganz frisch." : age < 6 ? "Ein paar Stunden alt." : "Schon älter, die Ränder sind verwischt.";

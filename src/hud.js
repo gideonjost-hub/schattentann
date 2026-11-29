@@ -11,10 +11,11 @@ const HINTS = {
   camera: "LMB Foto – sichert Beweise",
   trailcam: "LMB aufstellen – blickt in deine Richtung",
   trap: "LMB Falle auslegen",
-  bait: "LMB Köder auslegen – lockt nachts",
   flare: "LMB werfen – Licht hält es fern",
   binoculars: "LMB/RMB halten – zoomen",
   knocker: "LMB klopfen – vielleicht antwortet etwas",
+  lure: "LMB aufstellen – ruft nachts den Hohlen herbei",
+  bait: "LMB auslegen – Fleisch (F) lockt viel stärker als Dosenköder",
 };
 
 const NOTEBOOK = `<h2>Notizbuch – K. Albrecht, Revierförster</h2>
@@ -65,6 +66,22 @@ export class Hud {
   }
 
   hurt(a) { this.dmg = Math.min(1, this.dmg + a / 40); }
+
+  /** Wildkamera-Aufnahme für ein paar Sekunden unten links einblenden (wie ein Funkbild) */
+  showCamShot(url, caption) {
+    let box = this.camBox;
+    if (!box) {
+      box = this.camBox = document.createElement("div");
+      box.style.cssText = "position:absolute;left:20px;bottom:110px;width:288px;background:rgba(0,0,0,.65);border:1px solid rgba(232,224,204,.35);padding:6px;opacity:0;transition:opacity .4s;pointer-events:none";
+      box.innerHTML = '<div style="display:flex;justify-content:space-between;font-size:11px;letter-spacing:1px;margin-bottom:4px"><span class="cap"></span><span style="color:#e04030">● REC</span></div><img style="width:100%;display:block">';
+      document.getElementById("hud").appendChild(box);
+    }
+    box.querySelector(".cap").textContent = caption;
+    box.querySelector("img").src = url;
+    box.style.opacity = 1;
+    clearTimeout(this.camT);
+    this.camT = setTimeout(() => (box.style.opacity = 0), 7000);
+  }
   flash() { this.flashV = 0.85; }
   hitmarker(head) { this.hit = head ? 2 : 1; this.hitT = 0.25; }
   setBinocular(on) { $("binoMask").style.opacity = on ? 1 : 0; }
@@ -94,6 +111,8 @@ export class Hud {
     $("mapOverlay").classList.toggle("hidden", name !== "map");
     $("journal").classList.toggle("hidden", name !== "journal");
     $("readOverlay").classList.toggle("hidden", name !== "read");
+    $("radioOverlay")?.classList.toggle("hidden", name !== "radio");
+    $("monitorOverlay")?.classList.toggle("hidden", name !== "monitor");
     if (name === "map") this.drawMap();
     if (name === "journal") this.buildJournal();
   }
@@ -246,6 +265,33 @@ export class Hud {
         c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill();
       }
     }
+    // Landeplatz für die Abholung
+    const H = G.progress?.heli;
+    if (H) {
+      const [lx, ly] = P(H.lz.x, H.lz.z);
+      c.strokeStyle = "#d02818"; c.lineWidth = 2;
+      c.beginPath(); c.arc(lx, ly, 8, 0, 7); c.stroke();
+      c.lineWidth = 1;
+      label("H", lx, ly + 4, "#d02818");
+      label("Landeplatz", lx, ly - 12, "#d02818");
+    }
+    // Klopf-Peilungen: Linie vom Klopf-Ort in Richtung der Antwort (verblasst nach 3 Spielstunden)
+    for (const b of G.bearings || []) {
+      const age = G.time - b.time;
+      if (age > 3) continue;
+      const [x0, y0] = P(b.x, b.z);
+      const [x1, y1] = P(b.x + Math.sin(b.ang) * 450, b.z + Math.cos(b.ang) * 450);
+      c.save();
+      c.globalAlpha = 1 - age / 3.2;
+      c.strokeStyle = "#a01c10";
+      c.lineWidth = 2;
+      c.setLineDash([7, 5]);
+      c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = "#a01c10";
+      c.beginPath(); c.arc(x0, y0, 3.5, 0, 7); c.fill();
+      c.restore();
+    }
     // Spieler
     [x, y] = P(G.player.pos.x, G.player.pos.z);
     c.save();
@@ -275,11 +321,18 @@ export class Hud {
       "Die Ausrüstungskiste im Camp füllt sich jeden Morgen wieder auf.",
     ];
     if (G.readHut) tips.push("Der Förster schrieb: Verletzt flieht es zur Höhle im Nordosten.");
+    tips.push(
+      "Das Lagerfeuer schützt das Camp nur, solange es brennt: Holz vom Stapel oder von umgestürzten Stämmen nachlegen.",
+      "Der Generator hinter dem Wohnwagen versorgt Licht und Monitor – Benzin aus der Kiste nachfüllen.",
+      "Klopfe [8] an zwei verschiedenen Orten: Die Antworten erscheinen als Linien auf der Karte. Wo sie sich kreuzen, ist es.",
+      "Kratzbäume liefern Haarproben, Fußabdrücke mit Gips (aus der Kiste) einen Abdruck – beides zählt als Beweis.",
+    );
     const imgs = (arr) => arr.map((p) => `<figure><img src="${p.url}"><figcaption>${p.label}</figcaption></figure>`).join("") || "<p class='none'>Keine Aufnahmen.</p>";
     j.innerHTML = `
       <div class="jcol">
         <h2>Tagebuch</h2>
-        <div class="goal"><b>Ziel:</b> ${goal}</div>
+        <div class="goal"><b>Ziel:</b> ${G.progress?.current()?.text ?? goal}</div>
+        ${G.progress?.journalHTML() ?? ""}
         <h3>Beweise – ${G.evidence} Punkte</h3>
         <ul class="ev">${ev}</ul>
         <h3>Notizen</h3>
@@ -292,14 +345,17 @@ export class Hud {
       </div>`;
   }
 
-  showEnd(win) {
+  showEnd(win, kind = win ? "kill" : "death") {
     const s = G.stats;
     $("hud").classList.add("hidden");
     $("end").classList.remove("hidden");
-    $("endTitle").textContent = win ? "Der Hohle ist tot." : "Der Wald hat dich geholt.";
-    $("endText").innerHTML = (win
-      ? "Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise."
-      : "Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang.")
+    const T = {
+      kill: ["Der Hohle ist tot.", "Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise."],
+      escape: ["Entkommen – mit den Beweisen.", `Der Hubschrauber hebt ab. Unter dir versinkt der Schattentann im Nebel, und für einen Moment glaubst du, zwischen den Stämmen zwei helle Augen zu sehen. In deinem Rucksack: ${G.evidence} Beweispunkte, Fotos, Abdrücke, Haare. Es lebt noch. Aber jetzt weiß die Welt davon.`],
+      death: ["Der Wald hat dich geholt.", "Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang."],
+    }[kind] || ["", ""];
+    $("endTitle").textContent = T[0];
+    $("endText").innerHTML = T[1]
       + `<br><br><span class="stats">Tage: ${G.day} · Beweise: ${G.evidence} · Fotos: ${s.photos} · Schüsse: ${s.shots} (Treffer ${s.hits}) · Sichtungen: ${s.sightings}</span>`;
   }
 }

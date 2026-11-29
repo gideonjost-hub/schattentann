@@ -7,7 +7,8 @@ import { makeNoise } from "./noise.js";
 import { smoothstep, hash3, mulberry32, clamp } from "./util.js";
 import { makeHalo } from "./render/halo.js";
 import { buildTrees, buildBushes, Grass, FallingLeaves } from "./vegetation.js";
-import { patchTerrain, patchTriplanar, rockDetail, plankDetail } from "./render/ground.js";
+import { patchTerrain, patchTriplanar, plankDetail } from "./render/ground.js";
+import { rockTex } from "./render/groundTex.js";
 import { buildWater } from "./render/water.js";
 import { barkTexture } from "./render/textures.js";
 import { buildTent, trailerBody, trailerDetails, buildPickup, buildCrate } from "./campProps.js";
@@ -243,7 +244,7 @@ function buildTerrain(scene) {
     const fdT = forestDensity(x, z);
     c.lerp(golden, (1 - fdT) * 0.5);
     c.lerp(floor, fdT * 0.7);
-    if (inLake(x, z, 1.4)) c.lerp(mud, 0.85);
+    if (inLake(x, z, 0.7)) c.lerp(mud, 0.85);
     c.lerp(rock, smoothstep(0.5, 1.0, slopeAt(x, z)));
     c.lerp(snow, smoothstep(64, 82, h));
     c.lerp(road, (1 - smoothstep(1.6, 3.4, roadDist(x, z))) * 0.9);
@@ -256,7 +257,7 @@ function buildTerrain(scene) {
     const wR = smoothstep(0.45, 0.95, slopeAt(x, z)) * (1 - wS);
     const roadW = 1 - smoothstep(1.4, 3.6, roadDist(x, z));
     const campW = 1 - smoothstep(5, 15, dc);
-    const mudW = inLake(x, z, 1.4) ? 0.9 : 0;
+    const mudW = inLake(x, z, 0.7) ? 0.9 : 0;
     const wD = Math.max(roadW, campW * 0.8, mudW) * (1 - wR) * (1 - wS);
     const wF = fdT * 0.9 * (1 - wR) * (1 - wD) * (1 - wS);
     splat[i * 4] = wF; splat[i * 4 + 1] = wR; splat[i * 4 + 2] = wD; splat[i * 4 + 3] = wS;
@@ -394,7 +395,7 @@ function buildVegetation(scene) {
   buildBushes(scene, bushes);
 
   // Gras: wird dynamisch um den Spieler erzeugt (vegetation.js -> Grass)
-  return { treeColliders, trees };
+  return { treeColliders, trees, logs };
 }
 
 // ------------------------------------------------------------------
@@ -405,7 +406,7 @@ const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...ext
 // Gemeinsame texturierte Materialien (einmal erzeugt)
 let _rockMat = null, _plank = null;
 const ROCK_MAT = () =>
-  (_rockMat ??= patchTriplanar(new THREE.MeshLambertMaterial({ vertexColors: true }), rockDetail(), 0.32, 2.2, "rock"));
+  (_rockMat ??= patchTriplanar(new THREE.MeshLambertMaterial({ vertexColors: true }), rockTex(), 0.32, 2.6, "rock"));
 const WOOD_MAT = (color) =>
   patchTriplanar(new THREE.MeshLambertMaterial({ color }), (_plank ??= plankDetail()), 0.45, 1.2, "wood");
 
@@ -587,7 +588,7 @@ function buildCamp(scene, world) {
   world.interactables.push({
     id: "crate",
     pos: crate.position.clone().setY(crate.position.y + 0.6),
-    label: () => (G.crateReadyDay <= G.day ? "Ausrüstung auffüllen" : "Kiste leer (morgen wieder)"),
+    label: () => G.progress?.crateLabel() ?? (G.crateReadyDay <= G.day ? "Ausrüstung auffüllen" : "Kiste leer (morgen wieder)"),
     use: () => G.items.restock(),
   });
   world.interactables.push({
@@ -595,20 +596,34 @@ function buildCamp(scene, world) {
     pos: doorPos.setY(doorPos.y + 1.4),
     label: () => {
       const t = G.time % 24;
-      return t >= 6 && t < 17.5 ? "Im Wohnwagen ausruhen (bis 18:00)" : "Wohnwagen (nachts kein Schlaf)";
+      return t >= 6 && t < 18.5 ? "Im Wohnwagen ausruhen (bis 19:00)" : "Wohnwagen (nachts kein Schlaf)";
     },
     use: () => G.items.rest(),
   });
+  // Funkgerät (Beweise melden) und Überwachungsmonitor (Wildkameras) an den Wohnwagenfenstern
+  const radioPos = new THREE.Vector3(-1.8, 1.6, 1.7).applyMatrix4(trailer.matrixWorld);
+  const monitorPos = new THREE.Vector3(1.6, 1.6, 1.7).applyMatrix4(trailer.matrixWorld);
+  world.interactables.push({ id: "radio", pos: radioPos, label: () => G.progress?.radioLabel() ?? "Funkgerät", use: () => G.progress?.openRadio() });
+  world.interactables.push({ id: "monitor", pos: monitorPos, label: () => "Überwachungsmonitor (Wildkameras)", use: () => G.monitor?.open() });
+  // Funkantenne auf dem Dach
+  const antenna = cyl(0.012, 0.018, 2.2, lam(0x3a3a3a), 5);
+  antenna.position.set(-2.4, 4.0, 0.6);
+  trailer.add(antenna);
 
   return {
     update(dt, t) {
-      const fl = 26 + Math.sin(t * 11) * 4 + Math.sin(t * 23.7) * 3 + Math.random() * 3;
+      // Feuer brennt herunter (G.camp.fuel 0..100) -> kleiner, dunkler, aus
+      const fk = G.camp ? (G.camp.fuel > 0 ? 0.35 + 0.65 * Math.min(1, G.camp.fuel / 60) : 0) : 1;
+      const fl = (26 + Math.sin(t * 11) * 4 + Math.sin(t * 23.7) * 3 + Math.random() * 3) * fk;
       fireLight.intensity = fl;
       flames.forEach((f, i) => {
-        const s = 0.8 + Math.sin(t * (9 + i * 2.3) + i) * 0.2 + Math.random() * 0.1;
+        const s = (0.8 + Math.sin(t * (9 + i * 2.3) + i) * 0.2 + Math.random() * 0.1) * (0.4 + 0.6 * fk);
+        f.visible = fk > 0;
         f.scale.set(1, s, 1);
         f.position.y = 0.3 + s * 0.35;
       });
+      embers.visible = fk > 0;
+      fireHalo.visible = fk > 0;
       for (let i = 0; i < emberCount; i++) {
         emberLife[i] += dt * (0.4 + (i % 5) * 0.1);
         if (emberLife[i] > 1) {
@@ -620,13 +635,15 @@ function buildCamp(scene, world) {
         emberPos[i * 3] += Math.sin(t * 2 + i) * dt * 0.3;
       }
       emberGeo.attributes.position.needsUpdate = true;
-      const nf = nightFactor();
-      windowMat.emissiveIntensity = 0.15 + nf * 3.2;
+      // Lampen und Fenster brauchen Strom vom Generator
+      const pw = G.camp ? (G.camp.power() ? 1 : 0) : 1;
+      const nf = nightFactor() * pw;
+      windowMat.emissiveIntensity = 0.15 * pw + nf * 3.2;
       postLight.intensity = nf * 35;
       lanternLight.intensity = nf * 8;
       postHalo.visible = lanternHalo.visible = nf > 0.15;
       postHalo.material.opacity = lanternHalo.material.opacity = nf;
-      fireHalo.scale.setScalar(6 + Math.sin(t * 9) * 0.4 + nf * 2);
+      fireHalo.scale.setScalar((6 + Math.sin(t * 9) * 0.4 + nightFactor() * 2) * (0.5 + 0.5 * fk));
     },
   };
 }
@@ -805,6 +822,7 @@ export function buildWorld(scene) {
   const veg = buildVegetation(scene);
   world.treeColliders = veg.treeColliders;
   world.trees = veg.trees;
+  world.logs = veg.logs; // umgestürzte Stämme: dort gibt es Feuerholz (camp.js)
   world.grass = new Grass(scene);
   world.camp = buildCamp(scene, world);
   buildHut(scene, world);

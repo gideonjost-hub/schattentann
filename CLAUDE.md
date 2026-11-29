@@ -26,25 +26,32 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
 |---|---|
 | `main.js` | Einstieg, Spielschleife, Zeit, Grafikstufen, Lautstärke-UI. `window.G` zum Debuggen, `G.heightAt` |
 | `state.js` | `CFG` (Kartengröße 800 m, Camp, See, Höhle, Hütte, 40 s = 1 Spielstunde) und globaler Zustand `G` |
-| `terrain.js` | Höhenfeld (`heightAt` exakt wie Mesh), Straße, Walddichte, See |
+| `terrain.js` | Höhenfeld (`heightAt` exakt wie Mesh), Straße, Walddichte, See. Um den See (bis 3,4 r) wird die Senke per `smax` zu einer Uferwiese knapp über `WATER` angehoben (sonst hing die Wasserfläche über tieferem Gelände); Seebecken mit verrauschter Uferlinie (Ufer bei ~1,15–1,5 r, Wasserscheibe 1,75 r) |
+| `save.js` | Spielstand in `localStorage` (`schattentann.save`): Autosave alle 2 min, bei Tageswechsel, Pause und `pagehide`; Startbildschirm „Fortsetzen“ (`loadGame()` auf die frisch gebaute Welt). Gespeichert: Zeit, Beweise, Spieler, Inventar, platzierte Objekte (`items.spawnPlaced`), Kreatur, Spuren-Flags (gesetzte Spuren per Index bis `clues.seedCount`, frische Risse extra), Fußabdrücke, Fortschritt (Lieferungen als Kennungen `goodsToSave`), Camp, Peilungen. Nicht: Fotos, Wildtiere. Spielende löscht den Stand |
+| `sim.js` | Balancing-Bots: `await G.sim({ strategy, days })` – sammler (kennt alle Spuren), jaeger (+ Fallen/Fleisch), entdecker (kennt nichts, erkundet), zoegerlich (langsam, 220 m ums Camp). Spielt ohne Rendern/Ton gegen die echten Systeme (~2 s pro Spieltag), misst Meilensteine 5/12/20/30/35, Feuer, Schaden, Abholung. Danach Seite neu laden. Serien am besten in iframes |
 | `world.js` | Terrain, Felsen, Stämme, Büsche, Camp (Feuer, Wohnwagen, Laterne, Kiste), Försterhütte, Höhle, Kollisionsgitter, `lineBlocked`, Karte |
 | `vegetation.js` | Bäume aus Zweig-Karten mit LOD-Chunks (nah/fern), Büsche, Gras/gebogene Farne/Schilf/Falllaub in Zellen um den Spieler, `FallingLeaves` (fallende Blätter am Tag) |
 | `campProps.js` | Firstzelt (Stoffbahnen, Tür, Leinen, Heringe), Retro-Wohnwagen-Aufbau (extrudiertes Profil) + Anbauteile, Pickup (Kabine extrudiert, Ladefläche, Felgen, Grill), Ausrüstungskiste (Bretter, Metallecken, Seilgriffe) |
 | `routes.js` | Routen-Modus zum Testen: `?routen` in der URL oder F9. Kreatur (rot), Rehe (orange), Wölfe (blau) dauerhaft markiert (durch Wände), Spuren als Linien, Ziel der Kreatur gestrichelt, Infokasten, Routen auf der Karte [M] |
-| `debug.js` | `await G.debugSheet()` rendert 6 feste Kontrollansichten (Camp, Wiese, Wald, See, Dämmerung, Nacht) als ein Rasterbild; `await G.debugHands()` zeigt Ego-Zustände (Ruhe, Abzug, Repetieren, Nachladen, Kamera) + Pickup/Kiste – EIN Screenshot statt vieler |
+| `debug.js` | `await G.debugAnimals()` = Kontrollbild aller Tiere/Haltungen (eigene Liste + Raster möglich, Ansichten side/front/front3/close, Debug-Optionen noFur/furNoShadow/furA2C); `await G.debugSheet()` rendert 6 feste Kontrollansichten (Camp, Wiese, Wald, See, Dämmerung, Nacht) als ein Rasterbild; `await G.debugHands()` zeigt Ego-Zustände (Ruhe, Abzug, Repetieren, Nachladen, Kamera) + Pickup/Kiste – EIN Screenshot statt vieler |
 | `sky.js` | Tag/Nacht, Sonne, Nebelfarben, setzt Atmosphären-Uniforms. Himmels-Shader zeichnet Wolken (fbm auf Wolkenebene, Selbstschatten, Dämmerungsfarben), Sterne und Mond selbst, damit Wolken sie verdecken |
 | `player.js` | Bewegung, Ausdauer, Leben, Taschenlampe (+ Streulicht im Nebel) |
 | `items.js` | Gewehr, Kamera, Wildkameras (IR-Bilder per RenderTarget), Fallen, Köder, Fackeln, Fernglas, Klopfholz; `attachHands()` legt pro Ausrüstung Griff fest (`at` Handflächenmitte, `fwd` Fingerrichtung, `up` Handrücken, `elbow`) |
 | `hands.js` | Ego-Hände: Halbfinger-Lederhandschuhe (Finger mit 3 Gliedern, Daumen, Knöchel, Naht, Haut + Nägel an den Kuppen), gerippter Strickbund, Jackenärmel mit Falten. `GRIPS` = Haltungen (fist, trigger, cradle, wrap, shutter, palmUp). 1 Mesh pro Arm |
 | `creature.js` | Modell + Fell + Animation + KI-Zustände (rest, roam, stalk, freeze, charge, throw, leave, flee, investigate, bait, hunt, feed, sabotage, trapped, dead), Eskalationsphasen 0–3 |
-| `wildlife.js` | KI für Rehe (äsen, sichern, fliehen) und Wolfsrudel (anschleichen, kreisen, zuschnappen) |
-| `fauna.js` | Modelle + Animation der Wildtiere: `AnimalRig` = 1 SkinnedMesh Körper + 1 SkinnedMesh Fellkarten, 21 Knochen. Körper aus `tube()` (Catmull-Rom-Röhren mit elliptischem Querschnitt), Vertexfarben, Gangarten Schritt/Trab/Galopp/Sprung, Äsen, Ohren-/Wedelzucken, Augenleuchten. Geometrie pro Variante (Ricke, Bock, 2 Wölfe) einmal gebaut und geteilt |
-| `clues.js` | Fußspuren (InstancedMesh-Ringpuffer), Kadaver, Ast-Konstrukte, Kratzspuren, Höhle; Foto-Beweise |
+| `wildlife.js` | KI: Rehe (Gruppen: Ricke + Kitz(e) / Bock; äsen, ruhen liegend v. a. mittags, trinken am See über `shorePoints()`, fliehen), Wildschweine (Rotte: Bache + Frischlinge / Keiler; wühlen, Angriff wenn < 7 m und Keiler oder Jungtiere dabei), Wolfsrudel (erst heulen, dann ggf. an Kadaver fressen, dann anschleichen, kreisen, zuschnappen). Jungtiere `follow` der Mutter (`a.mother`). Alle hinterlassen Fährten (`G.clues.addAnimalPrint`) |
+| `progress.js` | Spielfortschritt: Beweise per Funkgerät (Wohnwagen) melden → Stufen `TIERS` (5: +2 Wildkameras/15 Patronen, 12: Nachtsicht [N] + 2 Lockrufe, 20: Großkaliber ×1,7 + schwere Fangeisen ×2,5 Haltezeit, 35: Abholung, Hubschrauber erst im Morgengrauen 5:30, mind. 2 h → `extractionTime()`). Lieferung kommt 1,5 Spielstunden später an die Kiste (`collectDelivery` vor normalem Auffüllen). Wolfsfelle → 6 Patronen. Aufgabenliste (`objectives()`) im HUD oben rechts + Tagebuch |
+| `camp.js` | Camp-Versorgung `G.camp`: Lagerfeuer `fuel` (brennt ~4,6 min = 7 Spielstunden/100 %, Holz +30 %, eine Nacht ≈ 5–6 Scheite), Holz tragen (max. 4) vom Stapel (5/Tag) oder von umgestürzten Stämmen (`world.logs`, je 2/Tag); Generator hinter dem Wohnwagen (`gas`, Kanister +60 %, verbraucht nur nachts/bei offenem Monitor) für Lampen + Monitor. Feuer aus → `creature.campSafe()` false, Wölfe kommen ins Camp |
+| `monitor.js` | Kontrollraum: Overlay "monitor" (Monitor am Wohnwagenfenster) zeigt alle Wildkameras live (`items.renderCamCanvas(o, canvas, true)`, reihum ~10 Bilder/s, ohne Schatten-Neuberechnung), Alarmrahmen 6 s nach Auslösung, zerstörte Kameras = "KEIN SIGNAL" |
+| `birds.js` | Krähenschwärme (3 InstancedMesh: Körper + 2 Flügel): picken am Boden, fliegen krächzend auf, wenn der Hohle < 55 m kommt (Warnsignal), bei Schüssen (`scare`) oder wenn der Spieler zu nah ist; kreisen, landen woanders |
+| `fauna.js` | Varianten: Reh 0 Ricke / 1 Bock / 2 Kitz (gefleckt, skaliert ~0,62), Wolf 0/1, Wildschwein 0 Bache / 1 Keiler (Hauer) / 2 Frischling (gestreift, ~0,45). Reh-Proportionen über `deerY()` (Läufe länger) inkl. Skelett `DEER_J2`. Haltungen: `lie` (`LIE_ANGLES`), `howl`, `eat`, `graze` (Wildschwein: wühlen). Fellkarten-Licht-Normale nur leicht angehoben (sonst Flecken zwischen Karten und Körper). Modelle + Animation der Wildtiere: `AnimalRig` = 1 SkinnedMesh Körper + 1 SkinnedMesh Fellkarten, 21 Knochen. Körper aus `tube()` (Catmull-Rom-Röhren mit elliptischem Querschnitt), Vertexfarben, Gangarten Schritt/Trab/Galopp/Sprung, Äsen, Ohren-/Wedelzucken, Augenleuchten. Geometrie pro Variante (Ricke, Bock, 2 Wölfe) einmal gebaut und geteilt |
+| `clues.js` | Fußspuren (InstancedMesh-Ringpuffer), Kadaver, Ast-Konstrukte, Kratzspuren, Höhle; Foto-Beweise. Tierfährten (Reh/Wolf/Wildschwein, je 400er-Ringpuffer, `ANIMAL_PRINTS`) mit [E] untersuchbar, aber kein Beweis |
 | `audio.js` | komplett synthetisch, Busse: master / amb / sfx |
 | `hud.js` | HUD, Kompass, Karte, Tagebuch, Notizbuch, Endbildschirm |
 | `render/atmo.js` | Ersetzt Three.js-Nebel-Chunks: Distanz- + Höhennebel, Sonnen-/Mond-Streuung, Taschenlampen-Streulicht. Globaler `Material.prototype.onBeforeCompile` hängt `ATMO`-Uniforms an. `patchFoliage()` = Wind, Gegenlicht, keine Normalen-Umkehr |
 | `render/post.js` | EffectComposer: Lichtstrahlen, Bloom, OutputPass, Farbkorrektur/Korn/Vignette. `QUALITY` (niedrig/mittel/hoch) |
-| `render/ground.js` | Detail-Texturen (Multiplikator um 0.5) + Boden-Shader mit Splat-Attribut + Triplanar-Patch |
+| `render/ground.js` | Boden-Shader mit Splat-Attribut (nahe Kachel 2,5 m + ferne Kachel, Makro-Variation, Relief aus Höhen-Alpha) + Triplanar-Patch; alte 256er-Detailtexturen nur noch für Holz |
+| `render/groundTex.js` | Boden-Texturen 512² pixelweise (kachelbares fbm + Objekte): Waldboden (Nadeln, Laub, Zweige, Zapfen, Moos), Wiese, Erde (Kiesel, Risse), Fels. RGB = Multiplikator um 0.5, A = Höhe. Schatten werden auf eigener Ebene gezeichnet und EINMAL weichgezeichnet (Blur pro Objekt blockiert die Seite) |
 | `render/water.js` | See-Shader (Wellen-Normalmap, Fresnel, Glitzern, Tiefe über Höhentextur), Seerosen. Grafikstufe "hoch": echte planare Spiegelung (gespiegelte Kamera, schiefe Near-Plane, halbe Auflösung, HalfFloat-RenderTarget), nur wenn der See im Bild und < 360 m entfernt ist; ~2,8 ms |
 | `render/shapes.js` | `tube()` (Catmull-Rom-Röhre mit elliptischem Querschnitt), `ellipsoid()` – Grundformen für Tiere und Hände |
 | `render/textures.js`, `render/halo.js` | Canvas-Texturen (Zweig, Laub, Rinde, Farn), Lichthöfe |
@@ -55,10 +62,30 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
 - Helle Lichtquellen (Flammen, Augen, Lampen) nutzen Farben > 1 für Bloom; Sprites mit `fog: false`.
 - Konstante Anzahl Lichter (vorab angelegt), um Shader-Neukompilierung zu vermeiden.
 - Ausgeblendetes Fenster (innerWidth 0) → kein Rendern (sonst WebGL-Framebuffer-Warnungen).
-- Leistung bei "mittel": ~4–6 ms pro Bild bei 1024×768.
+- Leistung bei "mittel": ~8 ms pro Bild bei 1024×768 (inkl. 4× MSAA).
+- Kantenglättung: Der Composer nutzt einen eigenen HalfFloat-Puffer mit `samples` (MSAA, je Grafikstufe 2/4/8),
+  denn `antialias: true` am Renderer wirkt hinter dem EffectComposer nicht. Ausgestanzte Texturen
+  (alphaTest) bekommen über `smoothAlpha()` (atmo.js, automatisch in `patchFoliage`) Alpha-to-Coverage.
+  Neue Materialien mit alphaTest immer durch `smoothAlpha()` schicken.
 - Fellkarten-Texturen: transparente Pixel hell vorbelegen und Strähnen fast weiß zeichnen
   (Farbe aus Vertexfarben), sonst dunkle Säume durch Mipmapping bzw. sRGB-Abdunklung.
-- Taschenlampe sitzt ~1 m vor der Kamera: helle Oberflächen aus < 2 m brennen aus.
+- Taschenlampe sitzt ~1 m vor der Kamera. Gegen Ausbrennen: `Player.flashNearFactor()` misst die Entfernung
+  der angeleuchteten Fläche (Boden per Höhenfeld, Hindernisse per `lineBlocked`) und dimmt nah auf bis zu 8 %.
+- Köder: `counts.meat` (Fleisch von erlegten Rehen/Wildschweinen via `wildlife.interactables()`) wird vor Dosenködern
+  ausgelegt (`obj.strong`). Fleisch lockt schon ab Dämmerung (nightFactor > 0,2) aus 520 m, Fressdauer 24 s.
+  Unerreichbarer Köder (am Lagerfeuer) wird nach 70 s aufgegeben. Lockruf (Slot 9, `type: "lure"`) ruft nachts alle 45–80 s,
+  `creature.hearNoise(..., "lure")` → investigate.
+- Overlays mit [E] schließen: read, radio, monitor (nur wenn vor dem Tastendruck offen). Im Funkgerät: [R] melden.
+- Tageszeiten: Start 12:00 (`CFG.START_TIME`), Sonne 6:00–19:30 (`CFG.SUNRISE/SUNSET`, Sonnenbogen in sky.js
+  stückweise), `nightFactor()` weich 19–22 Uhr bzw. 4:30–6:30, neue Nacht zählt um 21:00. Helligkeit/Nebel
+  hängen an `nightFactor`, nicht nur am Sonnenstand (sonst schlagartig dunkel). Nachtnebel bewusst licht.
+- Taschenlampen-Streulicht im Nebel (`ATMO.flashI`) nur schwach, sonst entsteht eine weiße Wand.
+- Maus: Pointer-Lock mit `unadjustedMovement`, Ausreißer > 220 px pro Ereignis werden verworfen (Kamerasprünge).
+- Spielerbewegung: erst Wunschposition auf Steilheit/Wasser prüfen, dann Kollision 3× auflösen, Versatz max. 0,25 m/Bild.
+- Overlays: `overlayKeys(before)` in main.js – [E] schließt das Notizbuch nur, wenn es vor dem Tastendruck schon offen war.
+  Bei offener Karte (`G.overlay === "map"`) darf man laufen und sich umsehen.
+- Wildkamera-Aufnahmen werden 7 s unten links eingeblendet (`hud.showCamShot`), alle im Tagebuch [Tab].
+- Boden-Shader: Mipmap-Bias +0,7 (nah) und begrenzte Relief-Ableitungen gegen Flimmern auf "hoch".
 - Spiegel-Durchgang rendert ohne Wasser und Ego-Modell und mit `shadowMap.autoUpdate = false`
   (Schatten nicht doppelt berechnen). Wird in `main.js` direkt vor `post.render()` aufgerufen.
 - Balancing-Werte der Kreatur stehen gesammelt in `BAL` (creature.js): Beweis-Schwellen 8/18/30
@@ -67,6 +94,10 @@ Neue Dateien unter `src/` werden vom Hot Reload erst nach einem Neustart des Ser
   Munition: Kiste füllt Reserve auf 20 auf.
 - Zeitraffer-Test (eigene Bots, ohne Ton): Camper überlebt 6 Tage (ab Phase 3 bedrängt), normaler
   Spieler stirbt ~Nacht 5, Jäger erlegt es ~Tag 6. Phasen kommen etwa in Nacht 2/3/4.
+- Bot-Serie Nov. 2026 (`sim.js`, 16 Läufe à 5 Tage): Entdecker (realistisch) meldet 5 Punkte an Tag 2 früh,
+  12 an Tag 2, 20 an Tag 2–4, 35 an Tag 2 Nacht bis Tag 5 → Abholung am Morgen darauf. Allwissende Bots
+  schaffen 35 schon an Tag 2. Letzte Nacht vor der Abholung: Treffer bis 44 Schaden, kein Bot gestorben.
+  Nachts 1–2 Holzgänge pro Nacht (daher Stapel 5/Tag). Vorher (Abholung nach 1 h, ab 30 Punkten) war sie trivial.
 - Kreatur-Bewegung: `moveTo` erkennt fehlenden Fortschritt (3 s) und nimmt einen Umweg (`detourPoint`,
   um den See herum). Früher blieb sie am Seeufer hängen bzw. wurde durch `stalk` ohne Daten zu NaN.
 - **Optik prüfen sparsam**: erst mehrere Änderungen bündeln, dann einmal `G.debugSheet()` + ein Screenshot.
@@ -84,6 +115,15 @@ Boden/Wasser/Materialien, Fell + Hände), Rehe und Wölfe mit Skelett, Fell und 
 detaillierte Hände mit Griffhaltungen, echte Wasserspiegelung (Stufe "hoch"), Balancing per Zeitraffer,
 Wolkenhimmel, bewaldete Randhügel, Camp-Details (Zelt, Wohnwagen, Pickup, Kiste), Herbstfarne + Falllaub,
 Handanimationen (Abzug, Repetieren, Nachladen, Auslöser). Git-Repository angelegt.
+Gameplay-Paket 1 (Aufgabenliste, Funkgerät + Belohnungen, Kontrollraum, Fleisch-Köder, Lockruf, Nachtsicht) erledigt.
+Gameplay-Paket 2 erledigt: Lagerfeuer/Holz + Generator (camp.js), Klopf-Peilung (`G.bearings`, Linien auf der Karte,
+Antwort von `creature.pendingKnock.from` aus), Haarprobe an Kratzbäumen (+2, [E]), Gipsabdruck an Fußspuren (+3, `counts.plaster`,
+Kiste füllt auf 2), zweites Ende: ab 30 gemeldeten Punkten im Funkgerät [H] → Hubschrauber nach 1 Spielstunde am Landeplatz
+südlich vom Feuer (`progress.heli`), Kreatur wird dabei maximal wütend; Einsteigen → `G.end(true, "escape")`.
+Esc schließt offene Fenster (sonst lag der Monitor über dem Pause-Bildschirm); Pause-/Start-/Ende-Bildschirme z-index 30.
+Danach: See-Westufer korrigiert (Senke angehoben), Spielstand speichern/fortsetzen (save.js), Balancing-Bots (sim.js),
+Abholung erst ab 35 Punkten und im Morgengrauen. Git unter Windows installiert (Git + GitHub CLI `gh`), Autor lokal
+„Schattentann <dev@localhost>“, `core.autocrlf false`. Sync PC ↔ Mac über ein privates GitHub-Repo (Anmeldung macht der Nutzer selbst).
 Offen / Ideen:
 - Feinschliff Balancing mit echten Spielrunden (Bot weicht nicht aus, zielt mittelmäßig)
 - Grafik: Kreatur bei Gegenlicht nur Silhouette; Taschenlampe brennt nahe helle Flächen aus

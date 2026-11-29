@@ -603,4 +603,64 @@ export class AudioSys {
     o.frequency.exponentialRampToValueAtTime(500, t + 0.85);
     o.connect(this.filt("bandpass", 1300, 1.5)).connect(this.env(t, 0.02, 0.45, 0.8)).connect(out);
   }
+
+  /** Wildschwein: tiefes Grunzen (small = Frischling, höher und leiser) */
+  boarGrunt(pos, small = false) {
+    if (!this.ok) return;
+    const t = this.now;
+    const out = this.at(pos, small ? 5 : 9, 1, 0.1);
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const st = t + i * (0.16 + Math.random() * 0.08);
+      const f = (small ? 210 : 85) * (0.9 + Math.random() * 0.2);
+      const o = this.osc("sawtooth", f, st, 0.16);
+      o.frequency.exponentialRampToValueAtTime(f * 0.75, st + 0.14);
+      o.connect(this.filt("lowpass", small ? 1400 : 600, 2)).connect(this.env(st, 0.01, small ? 0.08 : 0.22, 0.13)).connect(out);
+      this.noise(st, 0.12).connect(this.filt("bandpass", small ? 900 : 400, 1.5)).connect(this.env(st, 0.01, small ? 0.04 : 0.12, 0.1)).connect(out);
+    }
+  }
+
+  /** Wildschwein: schrilles Quieken (loud = Angriff/Treffer) */
+  boarSqueal(pos, loud = false) {
+    if (!this.ok) return;
+    const t = this.now;
+    const out = this.at(pos, loud ? 20 : 12, 0.9);
+    const o = this.osc("sawtooth", 700, t, 0.7);
+    o.frequency.linearRampToValueAtTime(1400, t + 0.12);
+    o.frequency.exponentialRampToValueAtTime(820, t + 0.6);
+    o.connect(this.filt("bandpass", 1600, 2)).connect(this.env(t, 0.02, loud ? 0.35 : 0.18, 0.55)).connect(out);
+    if (loud) this.growl(pos, 90, 0.6, 0.3, 10);
+  }
+
+  /** Krähe: heiseres "Kraah" */
+  crowCaw(pos) {
+    if (!this.ok) return;
+    const t = this.now;
+    const out = this.at(pos, 25, 0.8, 0.35);
+    const n = 1 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const st = t + i * (0.32 + Math.random() * 0.12);
+      const f = 520 + Math.random() * 120;
+      const o = this.osc("sawtooth", f, st, 0.3);
+      o.frequency.linearRampToValueAtTime(f * 0.82, st + 0.26);
+      const am = this.osc("square", 38 + Math.random() * 10, st, 0.3);
+      const amg = this.ctx.createGain();
+      amg.gain.value = 0.5;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.5;
+      am.connect(amg).connect(g.gain);
+      o.connect(this.filt("bandpass", 1150, 3)).connect(g).connect(this.env(st, 0.02, 0.3, 0.24)).connect(out);
+    }
+  }
+
+  /** Flügelschlag eines auffliegenden Schwarms */
+  wings(pos, count = 6) {
+    if (!this.ok) return;
+    const t = this.now;
+    const out = this.at(pos, 12, 1, 0.15);
+    for (let i = 0; i < count * 4; i++) {
+      const st = t + Math.random() * 1.2;
+      this.noise(st, 0.06).connect(this.filt("bandpass", 600 + Math.random() * 500, 1.2)).connect(this.env(st, 0.01, 0.08, 0.05)).connect(out);
+    }
+  }
 }

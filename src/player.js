@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CFG, G } from "./state.js";
 import { Input } from "./input.js";
 import { heightAt, waterDepth, roadDist } from "./terrain.js";
-import { resolveCircle } from "./world.js";
+import { resolveCircle, lineBlocked } from "./world.js";
 import { clamp, lerp } from "./util.js";
 import { ATMO } from "./render/atmo.js";
 
@@ -22,6 +22,11 @@ export class Player {
     this.flashOn = false;
     this.crouch = false;
     this.onGround = true;
+    this.jumping = false;
+    this.jumpBuf = 0;
+    this.coyote = 0;
+    this.landDip = 0; // Kamera-Versatz durch Absprung/Landung (Feder)
+    this.landDipV = 0;
     this.lastHurt = -99;
     this.bob = 0;
     this.stepAcc = 0;
@@ -84,7 +89,8 @@ export class Player {
   }
 
   update(dt) {
-    const look = G.overlay == null;
+    // bei offener Karte darf man weiterlaufen und sich umsehen
+    const look = G.overlay == null || G.overlay === "map";
     if (look) {
       this.yaw -= Input.mdx * this.sens * (this.camera.fov / 72);
       this.pitch -= Input.mdy * this.sens * (this.camera.fov / 72);
@@ -120,44 +126,76 @@ export class Player {
     this.vel.x = lerp(this.vel.x, wx * speed, Math.min(1, accel * dt));
     this.vel.z = lerp(this.vel.z, wz * speed, Math.min(1, accel * dt));
 
-    // Springen
-    if (look && Input.hit("Space") && this.onGround && this.stamina > 8 && !this.dead) {
-      this.vel.y = 5.6;
+    // Springen: Eingabe-Puffer (früh gedrückt zählt) + Kanten-Toleranz (kurz nach dem Abgang noch möglich)
+    this.jumpBuf = Math.max(0, (this.jumpBuf || 0) - dt);
+    this.coyote = this.onGround ? 0.12 : Math.max(0, (this.coyote || 0) - dt);
+    if (look && Input.hit("Space")) this.jumpBuf = 0.15;
+    if (this.jumpBuf > 0 && this.coyote > 0 && this.stamina > 6 && !this.dead && depth < 0.8) {
+      this.vel.y = 5.4;
       this.onGround = false;
-      this.stamina -= 8;
+      this.jumping = true;
+      this.coyote = 0;
+      this.jumpBuf = 0;
+      this.stamina -= 6;
       this.crouch = false;
+      this.landDipV -= 0.6; // kurzes Abdrücken
+      // Schwung mitnehmen: beim Absprung etwas Vorwärtsimpuls
+      this.vel.x += wx * 0.6;
+      this.vel.z += wz * 0.6;
+      G.audio.footstep(depth > 0.1 ? "water" : "grass", 0.8);
+      this.noise = 0.5;
     }
+    // Leertaste früh loslassen -> niedrigerer Sprung
+    // (nur einmal pro Sprung abbremsen)
+    if (this.jumping && this.vel.y > 0 && !Input.down("Space")) { this.vel.y *= 0.6; this.jumping = false; }
+    if (this.vel.y <= 0) this.jumping = false;
 
     const oldX = this.pos.x, oldZ = this.pos.z;
-    this.pos.x += this.vel.x * dt;
-    this.pos.z += this.vel.z * dt;
-    resolveCircle(this.pos, 0.38);
     const lim = CFG.HALF - 6;
-    this.pos.x = clamp(this.pos.x, -lim, lim);
-    this.pos.z = clamp(this.pos.z, -lim, lim);
-    if (waterDepth(this.pos.x, this.pos.z) > 1.3) { this.pos.x = oldX; this.pos.z = oldZ; }
+    // 1) Wunschposition prüfen: zu steil oder zu tiefes Wasser -> diesen Schritt nicht machen
+    let nx = clamp(this.pos.x + this.vel.x * dt, -lim, lim);
+    let nz = clamp(this.pos.z + this.vel.z * dt, -lim, lim);
+    const stepLen = Math.hypot(nx - oldX, nz - oldZ);
+    const tooSteep = stepLen > 0.001 && (heightAt(nx, nz) - heightAt(oldX, oldZ)) / stepLen > 1.6;
+    if (tooSteep || waterDepth(nx, nz) > 1.3) { nx = oldX; nz = oldZ; this.vel.x *= 0.3; this.vel.z *= 0.3; }
+    this.pos.x = nx;
+    this.pos.z = nz;
+    // 2) Kollision mit Bäumen/Felsen: mehrfach auflösen (zwei Hindernisse dicht beieinander
+    //    schieben sonst abwechselnd hin und her -> Ruckeln) und den Versatz pro Bild begrenzen
+    const bx0 = this.pos.x, bz0 = this.pos.z;
+    for (let k = 0; k < 3; k++) resolveCircle(this.pos, 0.38);
+    const push = Math.hypot(this.pos.x - bx0, this.pos.z - bz0);
+    const maxPush = 0.25;
+    if (push > maxPush) {
+      this.pos.x = bx0 + ((this.pos.x - bx0) / push) * maxPush;
+      this.pos.z = bz0 + ((this.pos.z - bz0) / push) * maxPush;
+    }
 
-    // zu steile Hänge: zurückschieben
-    const gNew = heightAt(this.pos.x, this.pos.z);
-    const gOld = heightAt(oldX, oldZ);
-    const moved = Math.hypot(this.pos.x - oldX, this.pos.z - oldZ);
-    if (moved > 0.001 && (gNew - gOld) / moved > 1.6) { this.pos.x = oldX; this.pos.z = oldZ; }
-
-    this.vel.y -= 18 * dt;
+    // fallen fühlt sich mit etwas stärkerer Schwerkraft knackiger an
+    this.vel.y -= (this.vel.y > 0 ? 17 : 24) * dt;
     this.pos.y += this.vel.y * dt;
     const ground = heightAt(this.pos.x, this.pos.z);
+    const wasGround = this.onGround;
     if (this.pos.y <= ground) {
-      if (!this.onGround && this.vel.y < -9) this.damage(Math.round((-this.vel.y - 9) * 6));
+      const impact = -this.vel.y;
+      // nur echte Sprünge/Stürze federn (nicht jedes kurze Abheben beim Bergabgehen)
+      if (!wasGround && (this.airT || 0) > 0.15) this.land(impact, depth);
+      if (!wasGround && impact > 10) this.damage(Math.round((impact - 10) * 6));
       this.pos.y = ground;
       this.vel.y = 0;
       this.onGround = true;
-    } else if (this.pos.y > ground + 0.3) {
-      this.onGround = false;
+    } else if (wasGround && this.vel.y <= 0 && this.pos.y < ground + 0.35) {
+      this.pos.y = ground; // beim Gehen am Hang "kleben" (nur abwärts, nie nach einem Absprung)
+      this.vel.y = 0;
     } else {
-      this.pos.y = ground; // Hang runter "kleben"
-      this.vel.y = Math.min(this.vel.y, 0);
-      this.onGround = true;
+      this.onGround = false;
     }
+
+    // Kamera-Federung (Absprung/Landung)
+    this.airT = this.onGround ? 0 : (this.airT || 0) + dt;
+    // (kritisch gedämpft: federt ein, ohne nachzuschwingen)
+    this.landDipV = (this.landDipV || 0) + (-(this.landDip || 0) * 120 - (this.landDipV || 0) * 22) * dt;
+    this.landDip = (this.landDip || 0) + this.landDipV * dt;
 
     // Kopf
     const hspeed = Math.hypot(this.vel.x, this.vel.z);
@@ -183,7 +221,7 @@ export class Player {
     this.shake = Math.max(0, this.shake - dt * 2.2);
     this.recoil = Math.max(0, this.recoil - dt * 4);
     const sh = this.shake * this.shake * 0.05;
-    this.camera.position.set(this.pos.x + bx * rx, this.pos.y + this.eye + by, this.pos.z + bx * rz);
+    this.camera.position.set(this.pos.x + bx * rx, this.pos.y + this.eye + by + this.landDip, this.pos.z + bx * rz);
     this.camera.rotation.set(
       this.pitch + this.recoil * 0.08 + (Math.random() - 0.5) * sh,
       this.yaw + (Math.random() - 0.5) * sh,
@@ -200,7 +238,7 @@ export class Player {
       this.battery = Math.max(0, this.battery - dt * 0.2);
       if (this.battery <= 0) this.toggleFlash(false);
     }
-    let fi = this.flashOn ? 95 : 0;
+    let fi = this.flashOn ? 95 * this.flashNearFactor() : 0;
     if (this.flashOn && this.battery < 15 && Math.random() < 0.08) fi *= Math.random() * 0.4;
     this.flash.intensity = fi;
     const nf = 1 - G.sky.day;
@@ -208,10 +246,43 @@ export class Player {
     this.flash.getWorldPosition(ATMO.flashPos.value);
     this.flash.target.getWorldPosition(this._ft || (this._ft = new THREE.Vector3()));
     ATMO.flashDir.value.copy(this._ft).sub(ATMO.flashPos.value).normalize();
-    ATMO.flashI.value = (fi / 95) * (0.04 + nf * 0.1);
+    // nur ein Hauch Streulicht – sonst wird der Nebel vor der Lampe zur weißen Wand
+    ATMO.flashI.value = (fi / 95) * (0.012 + nf * 0.03);
     this.aura.intensity = 0.55 * nf;
 
     this.inCamp = Math.hypot(this.pos.x - CFG.CAMP.x, this.pos.z - CFG.CAMP.z) < CFG.CAMP_SAFE_R;
+  }
+
+  /**
+   * Wie weit ist die angeleuchtete Fläche weg? Nahe Flächen (Boden vor den Füßen, Baumstamm)
+   * bekommen weniger Licht – wie das Auge, das sich an den hellen Fleck anpasst.
+   */
+  flashNearFactor() {
+    const cam = this.camera;
+    const o = cam.position, d = cam.getWorldDirection(this._fd || (this._fd = new THREE.Vector3()));
+    let hit = 30;
+    for (let t = 0.5; t < 30; t += t < 6 ? 0.25 : 0.75) {
+      const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+      if (heightAt(x, z) >= y) { hit = t; break; }
+    }
+    // Hindernisse (Stämme, Felsen) direkt vor der Lampe
+    if (hit > 3 && lineBlocked(o.x, o.y, o.z, o.x + d.x * 3, o.y + d.y * 3, o.z + d.z * 3, 0)) hit = 2.5;
+    const target = clamp(Math.pow(hit / 9, 1.5), 0.08, 1);
+    // weich nachführen, damit es beim Umsehen nicht flackert
+    this.flashAdapt = lerp(this.flashAdapt ?? target, target, 0.15);
+    return this.flashAdapt;
+  }
+
+  /** Landung: Kamera federt ein, Geräusch je nach Aufprall */
+  land(impact, depth) {
+    if (impact < 1.5) return;
+    this.landDipV -= Math.min(impact, 12) * 0.14;
+    const surface = depth > 0.1 ? "water" : roadDist(this.pos.x, this.pos.z) < 2.5 ? "gravel" : "grass";
+    const v = Math.min(1.2, 0.35 + impact * 0.09);
+    G.audio.footstep(surface, v);
+    if (impact > 5) setTimeout(() => G.audio.footstep(surface, v * 0.6), 70);
+    this.noise = Math.max(this.noise, Math.min(1, impact / 8));
+    this.stepAcc = 0;
   }
 
   toggleFlash(force) {

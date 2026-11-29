@@ -141,7 +141,7 @@ export function buildWater(scene) {
   const rnd = mulberry32(31);
   const pads = [];
   for (let i = 0; i < 900 && pads.length < 220; i++) {
-    const a = rnd() * 6.28, r = rnd() * L.r * 1.7;
+    const a = rnd() * 6.28, r = rnd() * L.r * 1.5;
     const x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r;
     const d = CFG.WATER - heightAt(x, z);
     if (d < 0.25 || d > 1.6) continue;

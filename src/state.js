@@ -11,7 +11,9 @@ export const CFG = {
   HUT: { x: -225, z: -165 },
   SECONDS_PER_HOUR: 40, // 16 Minuten pro Spieltag
   CAMP_SAFE_R: 30,
-  START_TIME: 17.25,
+  START_TIME: 12.0, // Mittag: Zeit, sich bei Tageslicht zu orientieren
+  SUNRISE: 6.0,
+  SUNSET: 19.5,
 };
 
 export const G = {
@@ -48,13 +50,12 @@ export const G = {
   stats: { shots: 0, hits: 0, photos: 0, sightings: 0 },
 };
 
-/** 0 = Tag, 1 = tiefe Nacht */
+/** 0 = Tag, 1 = tiefe Nacht. Abenddämmerung 19:00–22:00, Morgen 4:30–6:30 (weich, kein harter Sprung) */
 export function nightFactor() {
   const t = G.time % 24;
-  if (t >= 21 || t < 4.5) return 1;
-  if (t >= 18.5) return (t - 18.5) / 2.5;
-  if (t < 7) return 1 - (t - 4.5) / 2.5;
-  return 0;
+  const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+  if (t >= 12) return ss(19.0, 22.0, t);
+  return 1 - ss(4.5, 6.5, t);
 }
 
 export function isNight() {

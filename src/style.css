@@ -56,7 +56,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 
 .overlay { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center;
   background: rgba(0,0,0,0.6); }
-.screen { background: radial-gradient(ellipse at center, rgba(10,14,12,0.55), rgba(0,0,0,0.92)); pointer-events: auto; }
+.screen { background: radial-gradient(ellipse at center, rgba(10,14,12,0.55), rgba(0,0,0,0.92)); pointer-events: auto; z-index: 30; }
 .title { max-width: 720px; text-align: center; padding: 30px; }
 .title h1 { font-size: 64px; letter-spacing: 14px; font-weight: normal; color: #e8e0cc;
   text-shadow: 0 0 30px rgba(180,200,160,0.25); margin-bottom: 8px; }
@@ -68,6 +68,10 @@ button { font-family: inherit; font-size: 16px; letter-spacing: 4px; padding: 12
   color: #e8e0cc; border: 1px solid #e8e0cc; cursor: pointer; text-transform: uppercase; }
 button:hover { background: #e8e0cc; color: #111; }
 .tip { margin-top: 16px; font-size: 11px; opacity: 0.5; }
+#continueBtn { margin-bottom: 10px; display: block; margin-left: auto; margin-right: auto; }
+#continueBtn small { display: block; font-size: 11px; letter-spacing: 1px; opacity: 0.6; margin-top: 4px; }
+#saveIcon { position: absolute; bottom: 18px; right: 22px; font-size: 11px; letter-spacing: 3px; opacity: 0; transition: opacity 0.5s; }
+#saveIcon.show { opacity: 0.6; }
 
 .volume { display: grid; width: fit-content; grid-template-columns: auto 200px 44px; gap: 8px 14px; align-items: center;
   font-size: 12px; letter-spacing: 1px; margin: 0 auto 26px; padding: 12px 18px;
@@ -76,6 +80,42 @@ button:hover { background: #e8e0cc; color: #111; }
 .volume select { font-family: inherit; font-size: 12px; background: #15120d; color: #e8e0cc;
   border: 1px solid rgba(232,224,204,0.3); padding: 3px 6px; cursor: pointer; }
 #grain, #vignette { display: none; } /* jetzt im Nachbearbeitungs-Shader */
+
+/* ---------- Aufgabe (oben rechts) ---------- */
+#objective { position: absolute; top: 58px; right: 22px; width: 300px; text-align: right; font-size: 12px; line-height: 1.45; }
+#objective .obj-title { font-size: 10px; letter-spacing: 3px; opacity: 0.55; }
+#objective .obj-text { background: rgba(10,8,5,0.45); padding: 5px 8px; border-right: 2px solid #c8a060; display: inline-block; }
+#objective .obj-alert { margin-top: 5px; color: #f0c070; font-size: 11px; }
+.tasks { list-style: none; font-size: 12px; line-height: 1.7; }
+.tasks li.done { opacity: 0.45; text-decoration: line-through; }
+
+/* ---------- Funkgerät ---------- */
+#radioOverlay { flex-direction: column; gap: 12px; }
+.paper.radio { font-family: "Courier New", monospace; max-width: 680px; background: #1d2219; color: #cfe3b4; border: 2px solid #4b5a3c; transform: none; }
+.paper.radio h2 { color: #e8f2d4; letter-spacing: 2px; }
+.paper.radio table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+.paper.radio td { border-top: 1px solid #3a4630; padding: 6px; vertical-align: top; }
+.paper.radio td:first-child { width: 36px; color: #9fbf80; }
+.paper.radio td:last-child { width: 150px; text-align: right; opacity: 0.85; }
+.paper.radio td span { font-size: 11px; opacity: 0.75; }
+.paper.radio tr.got { opacity: 0.55; }
+.paper.radio .msg { color: #f0e0a0; font-style: italic; }
+.paper.radio .deliv { color: #f0c070; }
+.paper.radio .small { font-size: 11px; opacity: 0.6; }
+
+/* ---------- Monitor ---------- */
+#monitorOverlay { background: rgba(0,0,0,0.75); }
+.monitor { background: #0c0f0c; border: 10px solid #222; box-shadow: 0 0 40px #000, inset 0 0 60px rgba(80,255,120,0.06); padding: 12px; width: min(92vw, 1100px); }
+.mon-head { display: flex; justify-content: space-between; font-size: 13px; letter-spacing: 2px; color: #9fe0a8; margin-bottom: 10px; }
+.mon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.mon-tile { position: relative; border: 2px solid #1e2a1e; }
+.mon-tile canvas { width: 100%; display: block; }
+.mon-tile.alarm { border-color: #e04030; animation: monblink 0.6s steps(2) infinite; }
+@keyframes monblink { 50% { border-color: #401010; } }
+.mon-label { position: absolute; top: 4px; left: 6px; font-size: 11px; color: #e8f0e0; background: rgba(0,0,0,0.5); padding: 1px 5px; }
+.mon-tile.alarm .mon-label { color: #ff6050; }
+.mon-empty { color: #9fe0a8; font-size: 14px; line-height: 1.7; padding: 40px; text-align: center; }
+.mon-foot { font-size: 11px; opacity: 0.5; margin-top: 10px; color: #9fe0a8; }
 .volume output { opacity: 0.6; text-align: right; }
 .volume input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
   background: rgba(232,224,204,0.25); outline: none; cursor: pointer; }
@@ -84,9 +124,11 @@ button:hover { background: #e8e0cc; color: #111; }
 .volume input[type=range]::-moz-range-thumb { width: 12px; height: 16px; background: #e8e0cc; border: none; border-radius: 0; }
 .stats { font-size: 12px; opacity: 0.7; }
 
-.mapwrap { display: flex; gap: 20px; align-items: flex-start; }
-#mapCanvas { width: min(80vh, 640px); height: min(80vh, 640px); border: 8px solid #2b241a;
-  box-shadow: 0 0 40px #000; filter: sepia(0.25); }
+/* Karte: man kann weiterlaufen -> Hintergrund durchsichtig, Karte rechts, Spiel bleibt sichtbar */
+#mapOverlay { background: transparent; justify-content: flex-end; align-items: center; padding-right: 24px; pointer-events: none; }
+.mapwrap { display: flex; gap: 14px; align-items: flex-end; flex-direction: column; }
+#mapCanvas { width: min(66vh, 560px); height: min(66vh, 560px); border: 6px solid #2b241a;
+  box-shadow: 0 0 30px rgba(0,0,0,.8); filter: sepia(0.25); opacity: 0.92; }
 .legend { font-size: 12px; line-height: 1.8; max-width: 220px; background: rgba(0,0,0,0.5); padding: 12px; }
 .legend .gold { color: #c79a3a; } .legend .red { color: #c0402a; }
 
