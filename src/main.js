@@ -283,6 +283,7 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 window.G = G; // zum Debuggen in der Konsole
+G.input = Input; // Tests: z. B. G.input.mouse.add(2) = rechte Maustaste gedrückt halten
 G.debugSheet = (...a) => import("./debug.js").then((m) => m.debugSheet(...a)); // Kontrollansichten als Raster
 G.debugHands = () => import("./debug.js").then((m) => m.debugHands()); // Ego-Ansicht: Hand-/Waffenzustände
 G.debugAnimals = (...a) => import("./debug.js").then((m) => m.debugAnimals(...a)); // Wildtiere: Haltungen & Gangarten

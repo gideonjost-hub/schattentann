@@ -54,13 +54,19 @@ export class AudioSys {
     rg.gain.value = 0.55;
     this.reverb.connect(rg);
     rg.connect(this.master);
+    this.revG = rg;
 
-    // Lautstärke-Busse: Ambiente & Effekte (jeweils trocken + Hall)
+    // Lautstärke-Busse: Ambiente & Effekte (jeweils trocken + Hall). "world" = Klänge aus der Welt
+    // (räumlich, Wind, Grillen): laufen über einen Tiefpass, der im Bauwagen alles dumpf macht.
     const mkBus = () => {
       const dry = ctx.createGain(), rev = ctx.createGain();
+      const world = ctx.createBiquadFilter();
+      world.type = "lowpass";
+      world.frequency.value = 20000;
+      world.connect(dry);
       dry.connect(this.master);
       rev.connect(this.reverb);
-      return { dry, rev };
+      return { dry, rev, world };
     };
     this.buses = { amb: mkBus(), sfx: mkBus() };
     this.applyVolume();
@@ -86,7 +92,16 @@ export class AudioSys {
     this.windF.frequency.value = 500;
     this.windG = ctx.createGain();
     this.windG.gain.value = 0.12;
-    wind.connect(this.windF).connect(this.windG).connect(this.buses.amb.dry);
+    wind.connect(this.windF).connect(this.windG).connect(this.buses.amb.world);
+    // Blätterrauschen in Böen (hell, breit)
+    const leaves = this.loop(nb);
+    this.leafF = ctx.createBiquadFilter();
+    this.leafF.type = "bandpass";
+    this.leafF.frequency.value = 2600;
+    this.leafF.Q.value = 0.6;
+    this.leafG = ctx.createGain();
+    this.leafG.gain.value = 0;
+    leaves.connect(this.leafF).connect(this.leafG).connect(this.buses.amb.world);
 
     // Grillen (nachts)
     const cr = this.loop(nb);
@@ -111,7 +126,7 @@ export class AudioSys {
     slow.start();
     this.cricketG = ctx.createGain();
     this.cricketG.gain.value = 0;
-    cr.connect(bp).connect(am).connect(this.cricketG).connect(this.buses.amb.dry);
+    cr.connect(bp).connect(am).connect(this.cricketG).connect(this.buses.amb.world);
 
     // tiefes Dröhnen (Unbehagen)
     this.droneG = ctx.createGain();
@@ -187,7 +202,7 @@ export class AudioSys {
     else p.setPosition(pos.x, pos.y, pos.z);
     const g = ctx.createGain();
     g.connect(p);
-    p.connect(B.dry);
+    p.connect(B.world);
     const d = G.player ? Math.hypot(pos.x - G.player.pos.x, pos.z - G.player.pos.z) : 20;
     const s = ctx.createGain();
     s.gain.value = rev ?? clamp(d / 120, 0.12, 0.9);
@@ -227,8 +242,18 @@ export class AudioSys {
     const gust = 0.5 + 0.5 * Math.sin(t * 0.13) * Math.sin(t * 0.071 + 1);
     this.windG.gain.setTargetAtTime(0.05 + gust * 0.12 + Math.max(0, cam.position.y - 40) * 0.003, t, 0.5);
     this.windF.frequency.setTargetAtTime(280 + gust * 700, t, 0.5);
+    // Blätter rauschen erst bei kräftigeren Böen
+    this.leafG.gain.setTargetAtTime(Math.max(0, gust - 0.45) * 0.05, t, 0.6);
     this.cricketG.gain.setTargetAtTime(nf * 0.03, t, 1);
     this.droneG.gain.setTargetAtTime(nf * 0.025 + this.hb * 0.05, t, 1);
+    // Im Bauwagen: Außenwelt dumpf, kaum Wald-Hall
+    const inside = !!G.player?.inCabin;
+    if (inside !== this.inside) {
+      this.inside = inside;
+      for (const k of ["amb", "sfx"]) this.buses[k].world.frequency.setTargetAtTime(inside ? 900 : 20000, t, 0.15);
+      this.revG.gain.setTargetAtTime(inside ? 0.15 : 0.55, t, 0.2);
+    }
+    this.updateLoops(t);
 
     const pp = G.player.pos;
     const randPos = (r0, r1) => {
@@ -254,6 +279,80 @@ export class AudioSys {
   }
 
   setHeartbeat(k) { this.hb += (k - this.hb) * 0.05; }
+
+  // ---------------- Dauergeräusche an festen Orten ----------------
+  /** Panner + Gain an einer Weltposition (für Schleifen) */
+  spot(pos, ref, roll, bus = "amb") {
+    const p = this.ctx.createPanner();
+    p.panningModel = "HRTF";
+    p.distanceModel = "inverse";
+    p.refDistance = ref;
+    p.rolloffFactor = roll;
+    if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; }
+    else p.setPosition(pos.x, pos.y, pos.z);
+    const g = this.ctx.createGain();
+    g.gain.value = 0;
+    g.connect(p);
+    p.connect(this.buses[bus].world);
+    return g;
+  }
+
+  /** Generator (tuckernder Einzylinder), Lagerfeuer (Glutrauschen), Röhrenmonitore (Netzbrummen) */
+  updateLoops(t) {
+    const ctx = this.ctx;
+    if (!this.loops && G.camp?.gen && G.world?.cabin) {
+      const L = (this.loops = {});
+      // Generator: Sägezahn mit 25-Hz-Takt, tiefpassgefiltert
+      L.gen = this.spot(G.camp.gen.position.clone().setY(G.camp.gen.position.y + 0.5), 3, 1.3);
+      const chug = ctx.createGain();
+      chug.gain.value = 0.55;
+      const lfo = ctx.createOscillator();
+      lfo.type = "square";
+      lfo.frequency.value = 12.5;
+      const lg = ctx.createGain();
+      lg.gain.value = 0.45;
+      lfo.connect(lg).connect(chug.gain);
+      lfo.start();
+      const lp = this.filt("lowpass", 420, 1.2);
+      for (const [f, ty] of [[50, "sawtooth"], [100, "triangle"], [25, "sine"]]) {
+        const o = ctx.createOscillator();
+        o.type = ty;
+        o.frequency.value = f * (0.99 + Math.random() * 0.02);
+        o.connect(lp);
+        o.start();
+      }
+      const n = this.loop(this.noiseBuf);
+      const ng = ctx.createGain();
+      ng.gain.value = 0.12; // Auspuff-Zischen
+      n.connect(this.filt("bandpass", 1800, 1.5)).connect(ng).connect(lp);
+      lp.connect(chug).connect(L.gen);
+      // Lagerfeuer: tiefes Glutrauschen
+      const C = CFG.CAMP;
+      L.fire = this.spot({ x: C.x, y: (G.camp.gen.position.y || 0) + 0.6, z: C.z }, 2.5, 1.2);
+      this.loop(this.brownBuf).connect(this.filt("lowpass", 380)).connect(L.fire);
+      // Röhrenmonitore im Bauwagen: leises Netzbrummen + feines Pfeifen
+      const mp = G.world.interactables.find((i) => i.id === "monitor")?.pos;
+      if (mp) {
+        L.crt = this.spot(mp, 0.8, 2.2, "sfx");
+        for (const [f, v] of [[50, 1], [100, 0.6], [7800, 0.08]]) {
+          const o = ctx.createOscillator();
+          o.frequency.value = f;
+          const g = ctx.createGain();
+          g.gain.value = v;
+          o.connect(g).connect(L.crt);
+          o.start();
+        }
+      }
+    }
+    const L = this.loops;
+    if (!L) return;
+    const camp = G.camp;
+    const genOn = camp.power() && camp.needsPower();
+    L.gen.gain.setTargetAtTime(genOn ? 0.16 : 0, t, genOn ? 0.4 : 0.15);
+    const fk = camp.fuel > 0 ? 0.3 + 0.7 * Math.min(1, camp.fuel / 60) : 0;
+    L.fire.gain.setTargetAtTime(0.22 * fk, t, 0.5);
+    L.crt?.gain.setTargetAtTime(camp.power() ? 0.012 : 0, t, 0.2);
+  }
 
   bird(pos) {
     const t = this.now, out = this.at(pos, 8, 1, 0.2, "amb");
@@ -283,12 +382,42 @@ export class AudioSys {
   }
 
   // ---------------- Spieler ----------------
+  /** surface: grass, leaves (Waldboden), gravel, water, wood (Bauwagenboden), metal (Gittertreppe) */
   footstep(surface, vol) {
     if (!this.ok) return;
     const t = this.now;
-    const out = this.flat(0.03);
+    const out = this.flat(surface === "wood" || surface === "metal" ? 0.01 : 0.03);
     if (surface === "water") {
       this.noise(t, 0.25).connect(this.filt("lowpass", 900)).connect(this.env(t, 0.02, 0.18 * vol, 0.22)).connect(out);
+      this.noise(t + 0.08, 0.15).connect(this.filt("bandpass", 2400, 2)).connect(this.env(t + 0.08, 0.01, 0.05 * vol, 0.12)).connect(out);
+      return;
+    }
+    if (surface === "wood") {
+      // hohler Dielenboden: tiefer Klopfer + kurzes Knarzen ab und zu
+      const o = this.osc("sine", rand(150, 190), t, 0.12);
+      o.frequency.exponentialRampToValueAtTime(95, t + 0.1);
+      o.connect(this.env(t, 0.003, 0.16 * vol, 0.1)).connect(out);
+      this.noise(t, 0.04).connect(this.filt("bandpass", 1100, 1.5)).connect(this.env(t, 0.002, 0.08 * vol, 0.04)).connect(out);
+      if (chance(0.25)) {
+        const c = this.osc("sawtooth", rand(260, 340), t + 0.05, 0.22);
+        c.frequency.linearRampToValueAtTime(rand(200, 260), t + 0.25);
+        c.connect(this.filt("bandpass", 900, 6)).connect(this.env(t + 0.05, 0.05, 0.025 * vol, 0.15)).connect(out);
+      }
+      return;
+    }
+    if (surface === "metal") {
+      for (const f of [420, 1130, 2350]) this.osc("triangle", f * rand(0.97, 1.03), t, 0.2).connect(this.env(t, 0.001, 0.05 * vol, 0.18)).connect(out);
+      this.noise(t, 0.04).connect(this.filt("highpass", 2000)).connect(this.env(t, 0.001, 0.12 * vol, 0.04)).connect(out);
+      return;
+    }
+    if (surface === "leaves") {
+      // trockenes Laub: viele kleine Knistergeräusche + gedämpfter Tritt
+      this.noise(t, 0.06).connect(this.filt("lowpass", 700)).connect(this.env(t, 0.005, 0.14 * vol, 0.06)).connect(out);
+      const n = 4 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) {
+        const st = t + rand(0, 0.11);
+        this.noise(st, 0.015).connect(this.filt("bandpass", rand(2500, 5200), 1.2)).connect(this.env(st, 0.001, 0.09 * vol * rand(0.4, 1), 0.015)).connect(out);
+      }
       return;
     }
     const f = surface === "gravel" ? 2600 : 1500;
@@ -296,18 +425,121 @@ export class AudioSys {
       const st = t + i * 0.025;
       this.noise(st, 0.07).connect(this.filt("bandpass", f * rand(0.8, 1.2), 0.9)).connect(this.env(st, 0.005, 0.22 * vol, 0.07)).connect(out);
     }
+    if (surface === "grass") this.noise(t + 0.03, 0.12).connect(this.filt("highpass", 3500)).connect(this.env(t + 0.03, 0.02, 0.03 * vol, 0.1)).connect(out); // Halme streifen
   }
 
   click(v = 1) {
     if (!this.ok) return;
     const t = this.now;
-    this.osc("square", 1700, t, 0.02).connect(this.env(t, 0.001, 0.06 * v, 0.02)).connect(this.flat(0));
+    // weicher, kurzer Schaltklick statt hartem Rechteck-Piepen
+    this.noise(t, 0.012).connect(this.filt("bandpass", 3200, 2)).connect(this.env(t, 0.001, 0.1 * v, 0.012)).connect(this.flat(0));
+    this.osc("sine", 900, t, 0.03).connect(this.env(t, 0.001, 0.025 * v, 0.025)).connect(this.flat(0));
+  }
+
+  /** metallischer Kurzklick (Waffenmechanik) */
+  tick(t, f = 3200, v = 0.2, d = 0.03) {
+    this.noise(t, d).connect(this.filt("bandpass", f, 2.5)).connect(this.env(t, 0.001, v, d)).connect(this.flat(0.02));
+    this.osc("triangle", f * 0.42, t, d).connect(this.env(t, 0.001, v * 0.15, d)).connect(this.flat(0));
+  }
+
+  /** Repetieren nach dem Schuss: Kammer hoch, zurück (Hülse fliegt), vor, runter */
+  boltCycle(delay = 0.3) {
+    if (!this.ok) return;
+    const t = this.now + delay;
+    this.tick(t, 2600, 0.12, 0.025); // Kammerstängel hoch
+    // zurückziehen: Gleiten + harter Anschlag
+    this.noise(t + 0.12, 0.12).connect(this.filt("bandpass", 4200, 1.5)).connect(this.env(t + 0.12, 0.03, 0.05, 0.09)).connect(this.flat(0.02));
+    this.tick(t + 0.24, 2100, 0.22, 0.04);
+    // Hülse landet im Gras/Laub (oder klingelt auf Holz)
+    const wood = G.player?.inCabin;
+    for (const [off, f] of [[0.62, wood ? 5200 : 6400], [0.7, wood ? 4300 : 5600]]) {
+      this.osc("sine", f, t + off, 0.08).connect(this.env(t + off, 0.001, wood ? 0.035 : 0.012, wood ? 0.08 : 0.04)).connect(this.flat(0.05));
+    }
+    // vorschieben + verriegeln
+    this.noise(t + 0.38, 0.1).connect(this.filt("bandpass", 3800, 1.5)).connect(this.env(t + 0.38, 0.02, 0.045, 0.08)).connect(this.flat(0.02));
+    this.tick(t + 0.48, 2400, 0.2, 0.035);
+    this.tick(t + 0.58, 1800, 0.16, 0.03);
+  }
+
+  dryFire() {
+    if (!this.ok) return;
+    this.tick(this.now, 2900, 0.16, 0.02);
+  }
+
+  /** Zielfernrohr anlegen / absetzen: Stoff, Schaft an der Wange */
+  scope(on) {
+    if (!this.ok) return;
+    const t = this.now;
+    this.noise(t, 0.18).connect(this.filt("bandpass", on ? 1400 : 1100, 0.8)).connect(this.env(t, 0.04, 0.035, 0.12)).connect(this.flat(0));
+    if (on) this.osc("sine", 140, t + 0.05, 0.08).connect(this.env(t + 0.05, 0.005, 0.05, 0.07)).connect(this.flat(0));
   }
 
   beep() {
     if (!this.ok) return;
     const t = this.now;
     for (const off of [0, 0.18]) this.osc("sine", 1450, t + off, 0.1).connect(this.env(t + off, 0.005, 0.07, 0.09)).connect(this.flat(0));
+  }
+
+  /** Funkgerät: Rauschsperre öffnet (Klick + Rauschstoß) */
+  radioSquelch(len = 0.35) {
+    if (!this.ok) return;
+    const t = this.now;
+    this.tick(t, 1900, 0.08, 0.02);
+    this.noise(t + 0.02, len).connect(this.filt("bandpass", 2200, 0.7)).connect(this.env(t + 0.02, 0.01, 0.05, len * 0.8, len * 0.2)).connect(this.flat(0));
+  }
+
+  /** verzerrte Funkstimme (Formant-Silben, Bandpass wie ein kleiner Lautsprecher) */
+  radioVoice(dur = 2.4) {
+    if (!this.ok) return;
+    const t = this.now + 0.25;
+    const out = this.flat(0.05, 1);
+    const bp = this.filt("bandpass", 1500, 0.9);
+    const drive = this.ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 3); }
+    drive.curve = curve;
+    bp.connect(drive).connect(out);
+    // Silben: Grundton mit Formantfiltern, Tonhöhe wie bei Sprache leicht fallend
+    let st = t;
+    const F = [[700, 1200], [400, 2000], [550, 1700], [300, 2300], [650, 1000]];
+    while (st < t + dur) {
+      const len = rand(0.08, 0.2);
+      const f0 = rand(105, 140) * (1 - (st - t) / dur * 0.15);
+      const o = this.osc("sawtooth", f0, st, len);
+      o.frequency.linearRampToValueAtTime(f0 * rand(0.85, 1.05), st + len);
+      const [f1, f2] = F[Math.floor(Math.random() * F.length)];
+      const g = this.env(st, 0.015, 0.09, len * 0.6, len * 0.3);
+      const a = this.filt("bandpass", f1, 5), b = this.filt("bandpass", f2, 6);
+      o.connect(a).connect(g); o.connect(b).connect(g);
+      g.connect(bp);
+      // Konsonanten-Zischen
+      if (chance(0.35)) this.noise(st, 0.05).connect(this.filt("highpass", 3000)).connect(this.env(st, 0.005, 0.03, 0.04)).connect(bp);
+      st += len + (chance(0.2) ? rand(0.12, 0.25) : rand(0.01, 0.04));
+    }
+    // Hintergrundrauschen während der Durchsage + Rauschsperre am Ende
+    this.noise(t, dur).connect(this.filt("bandpass", 2400, 0.6)).connect(this.env(t, 0.02, 0.018, 0.05, dur)).connect(out);
+    this.noise(t + dur + 0.05, 0.25).connect(this.filt("bandpass", 2200, 0.7)).connect(this.env(t + dur + 0.05, 0.005, 0.05, 0.2)).connect(this.flat(0));
+  }
+
+  /** Kreatur schlägt gegen den Bauwagen: dumpfer Holzschlag, klappernde Bretter */
+  woodBang(pos) {
+    if (!this.ok) return;
+    const t = this.now;
+    const out = this.flat(0.25, 1); // man ist drinnen – direkt und nah
+    for (const [off, v] of [[0, 0.6], [0.38, 0.48]]) {
+      const st = t + off;
+      const o = this.osc("sine", 70, st, 0.5);
+      o.frequency.exponentialRampToValueAtTime(38, st + 0.4);
+      o.connect(this.env(st, 0.002, 0.75 * v, 0.45)).connect(out);
+      this.noise(st, 0.3).connect(this.filt("bandpass", 260, 1.2)).connect(this.env(st, 0.002, 0.6 * v, 0.28)).connect(out);
+      for (const f of [180, 310, 520]) this.osc("triangle", f * rand(0.95, 1.05), st, 0.35).connect(this.env(st, 0.002, 0.06 * v, 0.3)).connect(out);
+      // Bretter und Geschirr klappern nach
+      for (let i = 0; i < 6; i++) {
+        const c = st + 0.05 + Math.random() * 0.3;
+        this.noise(c, 0.02).connect(this.filt("bandpass", rand(1800, 4200), 3)).connect(this.env(c, 0.001, 0.06 * v, 0.02)).connect(out);
+      }
+    }
+    this.growl(pos, 58, 1.2, 0.45, 14);
   }
 
   hurt() {
@@ -322,28 +554,62 @@ export class AudioSys {
   gunshot() {
     if (!this.ok) return;
     const t = this.now;
-    const out = this.flat(0.9);
+    const inside = !!G.player?.inCabin;
+    const out = this.flat(inside ? 0.25 : 0.9);
+    // Überschallknall: sehr kurzer, heller Transient
+    this.noise(t, 0.012).connect(this.filt("highpass", 2500)).connect(this.env(t, 0.0005, 0.9, 0.012)).connect(out);
+    // Mündungsknall: breites Rauschen, schnell dunkler werdend
     const n = this.noise(t, 0.8);
     const lp = this.filt("lowpass", 9000);
     lp.frequency.setValueAtTime(9000, t);
-    lp.frequency.exponentialRampToValueAtTime(500, t + 0.5);
-    n.connect(lp).connect(this.env(t, 0.001, 0.7, 0.6)).connect(out);
-    const o = this.osc("sine", 90, t, 0.5);
-    o.frequency.exponentialRampToValueAtTime(35, t + 0.4);
-    o.connect(this.env(t, 0.001, 0.6, 0.45)).connect(out);
-    // Echo vom Waldrand
-    for (const [d, v] of [[0.7, 0.18], [1.5, 0.08]]) {
-      this.noise(t + d, 0.5).connect(this.filt("lowpass", 900)).connect(this.env(t + d, 0.02, v, 0.5)).connect(this.flat(0.6));
+    lp.frequency.exponentialRampToValueAtTime(450, t + 0.45);
+    n.connect(lp).connect(this.env(t, 0.001, 0.68, inside ? 0.35 : 0.6)).connect(out);
+    // Druckwelle
+    const o = this.osc("sine", 95, t, 0.5);
+    o.frequency.exponentialRampToValueAtTime(32, t + 0.4);
+    o.connect(this.env(t, 0.001, 0.62, 0.42)).connect(out);
+    if (inside) {
+      // enger Raum: harte frühe Reflexionen, danach Ohrenklingeln
+      for (const d of [0.011, 0.019, 0.031]) this.noise(t + d, 0.08).connect(this.filt("lowpass", 3000)).connect(this.env(t + d, 0.001, 0.3, 0.08)).connect(this.flat(0));
+      const ring = this.osc("sine", 3700, t + 0.05, 2.6);
+      ring.connect(this.env(t + 0.05, 0.08, 0.012, 2.4)).connect(this.flat(0));
+      return;
     }
+    // rollendes Echo durch den Wald: mehrere Reflexionen aus verschiedenen Richtungen, immer dumpfer
+    const pp = G.player?.pos || { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < 5; i++) {
+      const d = 0.35 + i * rand(0.22, 0.4);
+      const a = Math.random() * Math.PI * 2, r = 80 + i * 60;
+      const pos = { x: pp.x + Math.sin(a) * r, y: pp.y + 10, z: pp.z + Math.cos(a) * r };
+      const e = this.ctx.createPanner();
+      e.panningModel = "equalpower";
+      if (e.positionX) { e.positionX.value = pos.x; e.positionY.value = pos.y; e.positionZ.value = pos.z; } else e.setPosition(pos.x, pos.y, pos.z);
+      e.refDistance = 1e4; // nur Richtung, keine Abschwächung
+      const g = this.flat(0.5, 1);
+      e.connect(g);
+      this.noise(t + d, 0.7).connect(this.filt("lowpass", 1100 - i * 160)).connect(this.env(t + d, 0.03, 0.16 * Math.pow(0.68, i), 0.65)).connect(e);
+    }
+    // langes Grollen im Tal
+    this.noise(t + 0.2, 2.8).connect(this.filt("lowpass", 260)).connect(this.env(t + 0.2, 0.3, 0.1, 2.4)).connect(this.flat(0.4));
   }
 
-  reload() {
+  /** Nachladen: Kammer auf, n Patronen einschieben, Kammer zu (passt zur 2-s-Animation) */
+  reload(n = 4) {
     if (!this.ok) return;
     const t = this.now;
-    for (const off of [0.05, 0.45, 1.3, 1.75]) {
-      this.noise(t + off, 0.04).connect(this.filt("bandpass", 3200, 2)).connect(this.env(t + off, 0.001, 0.25, 0.05)).connect(this.flat(0));
-      this.osc("square", 900, t + off, 0.02).connect(this.env(t + off, 0.001, 0.05, 0.02)).connect(this.flat(0));
+    this.tick(t + 0.05, 2600, 0.12, 0.025);
+    this.noise(t + 0.12, 0.1).connect(this.filt("bandpass", 4200, 1.5)).connect(this.env(t + 0.12, 0.03, 0.045, 0.08)).connect(this.flat(0));
+    this.tick(t + 0.24, 2100, 0.2, 0.04);
+    const k = Math.max(1, Math.min(5, n));
+    for (let i = 0; i < k; i++) {
+      const st = t + 0.62 + i * (0.95 / k);
+      // Patrone ins Magazin drücken: Schnappen + leichtes Klingeln
+      this.tick(st, 3400, 0.16, 0.02);
+      this.osc("sine", 5200 + i * 140, st + 0.01, 0.05).connect(this.env(st + 0.01, 0.001, 0.012, 0.05)).connect(this.flat(0));
     }
+    this.noise(t + 1.68, 0.1).connect(this.filt("bandpass", 3800, 1.5)).connect(this.env(t + 1.68, 0.02, 0.045, 0.08)).connect(this.flat(0));
+    this.tick(t + 1.78, 2400, 0.2, 0.035);
+    this.tick(t + 1.86, 1800, 0.15, 0.03);
   }
 
   shutter() {

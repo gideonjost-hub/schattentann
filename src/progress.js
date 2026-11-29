@@ -89,7 +89,7 @@ export class Progress {
     this.radioMsg = "";
     G.hud.openOverlay("radio");
     this.renderRadio();
-    G.audio.click();
+    G.audio.radioSquelch();
   }
 
   renderRadio() {
@@ -120,6 +120,8 @@ export class Progress {
     if (u <= 0 && pelts <= 0) {
       this.radioMsg = "»Hier Talbach. Melden Sie sich, wenn Sie etwas Neues haben. Ende.«";
       this.renderRadio();
+      G.audio.radioSquelch(0.15);
+      G.audio.radioVoice(1.6);
       return;
     }
     this.reported += u;
@@ -138,7 +140,8 @@ export class Progress {
     } else {
       this.radioMsg = `»Verstanden, ${u} neue Hinweise. Sammeln Sie weiter – bei ${TIERS.find((t) => !this.claimed.has(t.at))?.at ?? "–"} Punkten schicken wir mehr. Ende.«`;
     }
-    G.audio.beep();
+    G.audio.radioSquelch(0.15);
+    G.audio.radioVoice(Math.min(4, 1.2 + this.radioMsg.length / 45));
     this.renderRadio();
   }
 
@@ -173,7 +176,8 @@ export class Progress {
       if (!["charge", "trapped", "dead"].includes(cr.state)) cr.setState("stalk", { timer: 25, offset: 0.5, dist: 60 });
     }
     G.hud.note(`Abholung angefordert. Hubschrauber gegen ${fmtTime(this.heli.at)} am Landeplatz südlich vom Feuer. Halte durch!`, 10, true);
-    G.audio.beep();
+    G.audio.radioSquelch(0.15);
+    G.audio.radioVoice(3.2);
   }
 
   buildHeli() {

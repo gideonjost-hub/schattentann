@@ -903,7 +903,7 @@ export class Creature {
         if (pd < 3.6) {
           p.damage([24, 30, 36, 44][this.phase], this.pos); // packt durch die Tür
         } else {
-          G.audio.crash(this.pos);
+          G.audio.woodBang(this.pos);
           p.shake = Math.max(p.shake, 0.9);
           G.hud.note("Es hämmert gegen den Wagen! Bleib weg von der Tür.", 5, true);
         }

@@ -57,10 +57,34 @@ function rifleModel() {
   barrel.rotation.x = Math.PI / 2;
   barrel.position.set(0, 0.03, -0.55);
   g.add(barrel);
-  const scope = cy(0.021, 0.021, 0.24, metal, 10);
-  scope.rotation.x = Math.PI / 2;
-  scope.position.set(0, 0.082, -0.16);
-  g.add(scope);
+  // Zielfernrohr (6×): Mittelrohr, Objektiv- und Okularglocke, Türme, Montageringe, Linsen
+  const SY = 0.082, SZ = -0.16;
+  const tubeZ = (geo, z) => { const m = new THREE.Mesh(geo, metal); m.rotation.x = Math.PI / 2; m.position.set(0, SY, z); g.add(m); return m; };
+  tubeZ(new THREE.CylinderGeometry(0.0165, 0.0165, 0.2, 14), SZ);
+  tubeZ(new THREE.CylinderGeometry(0.0165, 0.026, 0.05, 14), SZ - 0.125); // Objektivglocke (vorne = -z)
+  tubeZ(new THREE.CylinderGeometry(0.026, 0.026, 0.05, 16), SZ - 0.175);
+  tubeZ(new THREE.CylinderGeometry(0.021, 0.0165, 0.03, 14), SZ + 0.115); // Okular
+  tubeZ(new THREE.CylinderGeometry(0.022, 0.022, 0.055, 14), SZ + 0.157);
+  const ring = lam(0x1c1d1f);
+  for (const dz of [-0.065, 0.06]) {
+    tubeZ(new THREE.CylinderGeometry(0.0195, 0.0195, 0.016, 14), SZ + dz).material = ring;
+    g.add(bx(0.03, 0.026, 0.016, ring, 0, SY - 0.026, SZ + dz)); // Montagefuß
+  }
+  const tur = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.024, 12), ring);
+  tur.position.set(0, SY + 0.024, SZ);
+  g.add(tur);
+  const tur2 = tur.clone();
+  tur2.rotation.z = Math.PI / 2;
+  tur2.position.set(0.024, SY, SZ);
+  g.add(tur2);
+  const lensMat = new THREE.MeshBasicMaterial({ color: 0x1a2a3a });
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 16), lensMat);
+  lens.position.set(0, SY, SZ - 0.201);
+  lens.rotation.y = Math.PI;
+  g.add(lens);
+  const eyeLens = new THREE.Mesh(new THREE.CircleGeometry(0.019, 14), lensMat);
+  eyeLens.position.set(0, SY, SZ + 0.185);
+  g.add(eyeLens);
   const bolt = bx(0.05, 0.015, 0.015, metal, 0.04, 0.03, -0.06);
   g.add(bolt);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), metal);
@@ -362,10 +386,12 @@ export class Items {
     this.aiming = false;
     G.player.fovTarget = 72;
     G.hud.setBinocular(false);
+    const wasScoped = this.scoped;
 
     if (id === "rifle") {
       this.aiming = rmb && this.reloading <= 0;
-      if (this.aiming) G.player.fovTarget = 38;
+      this.updateScope(dt);
+      if (this.aiming) G.player.fovTarget = this.scoped ? 12 : 50;
       if (this.reloading > 0) {
         this.reloading -= dt;
         if (this.reloading <= 0) {
@@ -376,10 +402,10 @@ export class Items {
         }
       } else if (canAct && Input.hit("KeyR") && this.mag < 5 && this.reserve > 0) {
         this.reloading = 2.0;
-        G.audio.reload();
+        G.audio.reload(Math.min(5 - this.mag, this.reserve));
       } else if (lmbHit && this.cool <= 0) {
         if (this.mag > 0) this.fire();
-        else { G.audio.click(0.7); this.cool = 0.3; }
+        else { G.audio.dryFire(); this.cool = 0.3; }
       }
     } else if (id === "camera") {
       if (lmbHit && this.cool <= 0) this.takePhoto();
@@ -398,6 +424,9 @@ export class Items {
       if (lmbHit && this.cool <= 0) this.place(id);
     }
 
+    if (id !== "rifle") this.updateScope(dt);
+    if (this.scoped !== wasScoped) G.audio.scope?.(this.scoped);
+
     // Lichtblitze abklingen lassen
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 900);
     this.photoLight.intensity = Math.max(0, this.photoLight.intensity - dt * 700);
@@ -409,13 +438,42 @@ export class Items {
     this.updateViewmodel(dt);
   }
 
+  // ---------- Zielfernrohr ----------
+  /** Anlegen (aimK 0..1), Scope-Ansicht ab 85 %, Atem-Schwanken, Atem anhalten mit Shift */
+  updateScope(dt) {
+    const p = G.player;
+    const want = this.aiming && this.slot.id === "rifle";
+    this.aimK = clamp((this.aimK || 0) + (want ? dt * 4 : -dt * 7), 0, 1);
+    this.scoped = this.aimK > 0.85;
+    this.vm.visible = !this.scoped;
+    // Atem anhalten: ruhiger, aber nur ~5 s, danach zittert es
+    const holdKey = this.scoped && Input.down("ShiftLeft") && p.stamina > 4;
+    this.breathHold = holdKey ? (this.breathHold || 0) + dt : Math.max(0, (this.breathHold || 0) - dt * 1.5);
+    if (holdKey) p.stamina = Math.max(0, p.stamina - dt * 9);
+    if (!holdKey && (this.breathHold || 0) > 4.5) this.breathHold = 4.5;
+    this.swayT = (this.swayT || 0) + dt;
+    const t = this.swayT;
+    const move = Math.min(1, Math.hypot(p.vel.x, p.vel.z) / 3);
+    let amp = 0.0011 + move * 0.004 + (1 - p.stamina / 100) * 0.0016 + (p.health < 40 ? 0.001 : 0);
+    if (holdKey) amp *= this.breathHold < 4 ? 0.18 : 0.18 + (this.breathHold - 4) * 0.9;
+    const k = this.aimK;
+    const sx = (Math.sin(t * 0.83) + Math.sin(t * 2.17 + 1.3) * 0.35) * amp;
+    const sy = (Math.sin(t * 1.21 + 0.7) * 0.7 + Math.sin(t * 1.65) * 0.55) * amp; // Atemzyklus
+    const tremor = holdKey && this.breathHold > 4 ? (Math.random() - 0.5) * amp * 0.6 : 0;
+    p.aimSwayX = (sx + tremor) * k;
+    p.aimSwayY = (sy + tremor) * k;
+    G.hud.setScope(this.scoped ? Math.min(1, (this.aimK - 0.85) / 0.15) : 0, p.aimSwayX, p.aimSwayY, holdKey);
+  }
+
   // ---------- Gewehr ----------
   fire() {
     this.fireT = 0;
     this.mag--;
     this.cool = 1.15;
     G.stats.shots++;
-    G.player.recoil = 1;
+    G.player.recoil = this.scoped ? 0.7 : 1;
+    this.shotT = G.clock; // Repetiergeräusch folgt (audio.boltCycle)
+    G.audio.boltCycle?.(0.3);
     G.player.shake = Math.max(G.player.shake, 0.35);
     this.muzzleLight.intensity = 120;
     this.muzzleSprite.material.rotation = Math.random() * 6;
@@ -426,7 +484,7 @@ export class Items {
 
     const origin = this.camera.getWorldPosition(new THREE.Vector3());
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
-    const spread = this.aiming ? 0.002 : 0.018;
+    const spread = this.scoped ? 0.0005 : this.aiming ? 0.003 : 0.018;
     dir.x += (Math.random() - 0.5) * spread;
     dir.y += (Math.random() - 0.5) * spread;
     dir.z += (Math.random() - 0.5) * spread;
@@ -657,6 +715,7 @@ export class Items {
     pc.updateMatrixWorld();
     this.irLight.position.copy(o.lens);
     this.irLight.intensity = 260 * smoothstep(0.3, 0.8, nightFactor()); // IR-Strahler nur bei Dunkelheit
+    const vmWas = this.vm.visible;
     this.vm.visible = false;
     const auto = r.shadowMap.autoUpdate;
     if (live) r.shadowMap.autoUpdate = false; // Live-Bild: Schatten nicht neu berechnen (spart viel Zeit)
@@ -665,7 +724,7 @@ export class Items {
     r.render(this.scene, pc);
     r.setRenderTarget(old);
     r.shadowMap.autoUpdate = auto;
-    this.vm.visible = true;
+    this.vm.visible = vmWas;
     this.irLight.intensity = 0;
     const buf = this._camBuf || (this._camBuf = new Uint8Array(W * H * 4));
     r.readRenderTargetPixels(this.rt, 0, 0, W, H, buf);
@@ -827,7 +886,7 @@ export class Items {
       binoculars: [0.0, -0.17, -0.3], knocker: [0.2, -0.2, -0.5], lure: [0.18, -0.5, -0.45],
     }[id] || [0.2, -0.22, -0.42];
     let [x, y, z] = base;
-    if (id === "rifle" && this.aiming) { x = 0; y = -0.103; z = -0.3; }
+    if (id === "rifle" && this.aiming) { x = 0; y = -0.0697; z = -0.25; } // Okular vors Auge
     if (id === "binoculars" && p.fovTarget < 20) { y = -0.05; z = -0.12; }
     if (id === "rifle" && this.reloading > 0) { y -= 0.02; x -= 0.08; z += 0.04; }
     y -= this.swap * 0.3;

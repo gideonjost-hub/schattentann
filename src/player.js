@@ -2,8 +2,8 @@
 import * as THREE from "three";
 import { CFG, G } from "./state.js";
 import { Input } from "./input.js";
-import { heightAt, waterDepth, roadDist } from "./terrain.js";
-import { resolveCircle, lineBlocked, groundAt } from "./world.js";
+import { heightAt, waterDepth, roadDist, forestDensity } from "./terrain.js";
+import { resolveCircle, lineBlocked, groundAt, floorAt } from "./world.js";
 import { clamp, lerp } from "./util.js";
 import { ATMO } from "./render/atmo.js";
 
@@ -142,7 +142,7 @@ export class Player {
       // Schwung mitnehmen: beim Absprung etwas Vorwärtsimpuls
       this.vel.x += wx * 0.6;
       this.vel.z += wz * 0.6;
-      G.audio.footstep(depth > 0.1 ? "water" : "grass", 0.8);
+      G.audio.footstep(this.surface(depth), 0.8);
       this.noise = 0.5;
     }
     // Leertaste früh loslassen -> niedrigerer Sprung
@@ -215,8 +215,7 @@ export class Player {
       const stride = wantSprint ? 1.9 : this.crouch ? 0.9 : 1.45;
       if (this.stepAcc > stride) {
         this.stepAcc = 0;
-        const surface = depth > 0.1 ? "water" : roadDist(this.pos.x, this.pos.z) < 2.5 ? "gravel" : "grass";
-        G.audio.footstep(surface, wantSprint ? 1 : this.crouch ? 0.35 : 0.65);
+        G.audio.footstep(this.surface(depth), wantSprint ? 1 : this.crouch ? 0.35 : 0.65);
       }
     }
     this.noise = wantSprint && hspeed > 3 ? 1 : this.crouch ? 0.1 : hspeed > 0.5 ? 0.35 : 0.05;
@@ -227,8 +226,8 @@ export class Player {
     const sh = this.shake * this.shake * 0.05;
     this.camera.position.set(this.pos.x + bx * rx, this.pos.y + this.eye + by + this.landDip, this.pos.z + bx * rz);
     this.camera.rotation.set(
-      this.pitch + this.recoil * 0.08 + (Math.random() - 0.5) * sh,
-      this.yaw + (Math.random() - 0.5) * sh,
+      this.pitch + this.recoil * 0.08 + (Math.random() - 0.5) * sh + (this.aimSwayY || 0),
+      this.yaw + (Math.random() - 0.5) * sh + (this.aimSwayX || 0),
       (Math.random() - 0.5) * sh * 0.5
     );
     this.camera.fov = lerp(this.camera.fov, this.fovTarget, Math.min(1, dt * 12));
@@ -278,11 +277,21 @@ export class Player {
     return this.flashAdapt;
   }
 
+  /** Untergrund für Schrittgeräusche */
+  surface(depth = 0) {
+    const x = this.pos.x, z = this.pos.z;
+    if (depth > 0.1) return "water";
+    const fl = floorAt(x, z);
+    if (fl > heightAt(x, z) + 0.05) return G.world.inCabin?.(x, z) ? "wood" : "metal";
+    if (roadDist(x, z) < 2.5) return "gravel";
+    return forestDensity(x, z) > 0.55 ? "leaves" : "grass";
+  }
+
   /** Landung: Kamera federt ein, Geräusch je nach Aufprall */
   land(impact, depth) {
     if (impact < 1.5) return;
     this.landDipV -= Math.min(impact, 12) * 0.14;
-    const surface = depth > 0.1 ? "water" : roadDist(this.pos.x, this.pos.z) < 2.5 ? "gravel" : "grass";
+    const surface = this.surface(depth);
     const v = Math.min(1.2, 0.35 + impact * 0.09);
     G.audio.footstep(surface, v);
     if (impact > 5) setTimeout(() => G.audio.footstep(surface, v * 0.6), 70);

@@ -7,7 +7,7 @@ import { fmtTime, compassName } from "./util.js";
 const $ = (id) => document.getElementById(id);
 
 const HINTS = {
-  rifle: "LMB schießen · RMB zielen · R nachladen",
+  rifle: "LMB schießen · RMB Zielfernrohr (6×) · Shift Atem anhalten · R nachladen",
   camera: "LMB Foto – sichert Beweise",
   trailcam: "LMB aufstellen – blickt in deine Richtung",
   trap: "LMB Falle auslegen",
@@ -85,6 +85,64 @@ export class Hud {
   flash() { this.flashV = 0.85; }
   hitmarker(head) { this.hit = head ? 2 : 1; this.hitT = 0.25; }
   setBinocular(on) { $("binoMask").style.opacity = on ? 1 : 0; }
+
+  /** Zielfernrohr: k = Einblendung 0..1, sx/sy = Schwanken (rad) verschiebt die Austrittspupille, hold = Atem angehalten */
+  setScope(k, sx = 0, sy = 0, hold = false) {
+    let cv = this.scopeCv;
+    if (!cv) {
+      cv = this.scopeCv = document.createElement("canvas");
+      cv.id = "scopeMask";
+      cv.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;opacity:0";
+      document.body.appendChild(cv);
+    }
+    if (k <= 0) { if (this.scopeOn) { cv.style.opacity = 0; this.scopeOn = false; $("crosshair").style.visibility = ""; } return; }
+    this.scopeOn = true;
+    $("crosshair").style.visibility = this.hitT > 0 ? "" : "hidden";
+    const W = innerWidth, H = innerHeight;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const g = cv.getContext("2d");
+    const R = Math.min(W, H) * 0.47 * (0.55 + 0.45 * k); // beim Anlegen öffnet sich das Bild
+    // Austrittspupille wandert gegen das Schwanken (Schatten am Rand wie bei echtem Glas)
+    const ox = -sx * H * 9, oy = sy * H * 9;
+    const cx = W / 2 + ox, cy = H / 2 + oy;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = "destination-out";
+    const grd = g.createRadialGradient(cx, cy, R * 0.86, cx, cy, R);
+    grd.addColorStop(0, "rgba(0,0,0,1)");
+    grd.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = "source-over";
+    // leichte Vignette im Glas
+    const v = g.createRadialGradient(cx, cy, R * 0.5, cx, cy, R);
+    v.addColorStop(0, "rgba(0,0,0,0)");
+    v.addColorStop(1, "rgba(0,0,0,0.45)");
+    g.fillStyle = v;
+    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
+    // Absehen (Strichplatte) sitzt in der Bildmitte = Treffpunkt
+    const X = W / 2, Y = H / 2;
+    g.save();
+    g.beginPath(); g.arc(cx, cy, R * 0.985, 0, Math.PI * 2); g.clip();
+    g.fillStyle = "rgba(8,8,8,0.92)";
+    const thick = Math.max(4, R * 0.022), gap = R * 0.2;
+    g.fillRect(X - R * 1.2, Y - thick / 2, R * 1.2 - gap, thick); // links
+    g.fillRect(X + gap, Y - thick / 2, R * 1.2, thick); // rechts
+    g.fillRect(X - thick / 2, Y + gap, thick, R * 1.2); // unten
+    g.fillStyle = "rgba(8,8,8,0.85)";
+    g.fillRect(X - gap, Y - 0.75, gap * 2, 1.5);
+    g.fillRect(X - 0.75, Y - R * 1.2, 1.5, R * 1.2 + gap);
+    // Leuchtpunkt: nachts rot, tagsüber nur dunkel
+    const night = 1 - (G.sky?.day ?? 1);
+    g.beginPath(); g.arc(X, Y, 2.2, 0, Math.PI * 2);
+    g.fillStyle = night > 0.3 ? `rgba(255,40,20,${0.55 + night * 0.45})` : "rgba(10,10,10,0.9)";
+    if (night > 0.3) { g.shadowColor = "rgba(255,40,20,0.9)"; g.shadowBlur = 8; }
+    g.fill();
+    g.restore();
+    if (hold) { g.fillStyle = "rgba(232,224,204,0.5)"; g.font = "11px monospace"; g.textAlign = "center"; g.fillText("ATEM ANGEHALTEN", X, Y + R * 0.9); }
+    cv.style.opacity = Math.min(1, k * 1.5);
+  }
 
   setPrompt(label) {
     const p = $("prompt");

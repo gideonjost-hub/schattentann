@@ -156,13 +156,7 @@ export class Camp {
     }
     this.genLed.material.color.setHex(this.power() ? 0x40ff60 : 0xff3020);
     this.genLed.visible = this.power() || Math.sin(G.clock * 4) > 0;
-    // Generator brummt, wenn man in der Nähe ist
-    this.humT = (this.humT || 0) - dt;
-    if (this.power() && this.needsPower() && this.humT <= 0) {
-      this.humT = 0.5;
-      const d = this.gen.position.distanceTo(G.player.pos);
-      if (d < 30) G.audio.thump?.(this.gen.position, 0.12);
-    }
+    // Generator-Tuckern läuft als Dauergeräusch in audio.updateLoops()
   }
 
   /** kurze Statuszeile fürs HUD (nur wenn relevant) */
