@@ -152,32 +152,61 @@ const showDiff = () => ($("diffDesc").textContent = DIFFS[diffSel.value]?.desc |
 diffSel.addEventListener("change", () => { localStorage.setItem("schattentann.diff", diffSel.value); showDiff(); });
 showDiff();
 
-$("startBtn").addEventListener("click", () => {
-  deleteSave();
-  // neue Welt: Spuren, Kadaver, Kratzbäume jedes Mal anders verteilt
+/** Neues Spiel auf Speicherplatz slot */
+function newGame(slot) {
+  G.saveSlot = slot;
+  deleteSave(slot);
+  // neue Welt: Höhle, Spuren, Kadaver, Kratzbäume jedes Mal anders verteilt
   G.applySeed(1 + Math.floor(Math.random() * 2 ** 30), true);
   G.setDifficulty(diffSel.value);
   beginPlay();
+  setTimeout(() => saveGame(), 1500); // Platz sofort belegen
   setTimeout(() => G.hud.note("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", 8), 600);
   setTimeout(() => G.hud.note("An der Kiste im Camp [E] gibt es Nachschub. Die Straße führt zur Försterhütte.", 8), 3500);
   setTimeout(() => G.hud.note("Untersuche Spuren [E] und fotografiere sie [2] – das sind deine Beweise.", 8), 7000);
-});
-// Fortsetzen: nur wenn ein Spielstand existiert
-const info = saveInfo();
-if (info) {
-  const b = $("continueBtn");
-  b.innerHTML = `Fortsetzen<small>Tag ${info.day}, ${fmtTime(info.time)} · ${info.evidence} Beweispunkte</small>`;
-  b.classList.remove("hidden");
-  $("startBtn").textContent = "Neues Spiel";
-  b.addEventListener("click", () => {
-    if (!loadGame()) { b.classList.add("hidden"); return; }
-    G.autosave.day = G.day;
-    beginPlay();
-    setTimeout(() => G.hud.note(`Tag ${G.day}, ${fmtTime(G.time)}. Weiter geht's.`, 6), 600);
-  });
 }
+
+/** Startmenü: 4 Speicherplätze – Fortsetzen / Löschen bzw. Neues Spiel */
+function buildSlots() {
+  const box = $("slots");
+  box.innerHTML = "";
+  for (let slot = 1; slot <= 4; slot++) { // 4 Speicherplätze (wie SAVE_SLOTS in save.js)
+    const info = saveInfo(slot);
+    const row = document.createElement("div");
+    row.className = "slot-row" + (info ? "" : " empty");
+    const txt = document.createElement("div");
+    txt.className = "slot-txt";
+    if (info) {
+      const when = new Date(info.savedAt).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      txt.innerHTML = `<b>Spielstand ${slot}</b> · Tag ${info.day}, ${fmtTime(info.time)} · ${info.evidence} Beweise · ${DIFFS[info.diff]?.name ?? "Jäger"} · Albrecht ${info.pages}/7<small>gespeichert ${when}</small>`;
+    } else txt.innerHTML = `<b>Spielstand ${slot}</b> · leer`;
+    row.append(txt);
+    box.append(row);
+    const btn = (label, cls, fn) => { const b = document.createElement("button"); b.textContent = label; b.className = cls; b.addEventListener("click", fn); row.append(b); return b; };
+    if (info) {
+      btn("Fortsetzen", "slot-go", () => {
+        if (!loadGame(slot)) { buildSlots(); return; }
+        G.autosave.day = G.day;
+        beginPlay();
+        setTimeout(() => G.hud.note(`Spielstand ${slot}: Tag ${G.day}, ${fmtTime(G.time)}. Weiter geht's.`, 6), 600);
+      });
+      const del = btn("Löschen", "slot-del", () => {
+        if (!del.dataset.sure) { // Sicherheitsabfrage
+          del.dataset.sure = "1";
+          del.textContent = "Wirklich?";
+          setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = "Löschen"; } }, 3000);
+          return;
+        }
+        deleteSave(slot);
+        buildSlots();
+      });
+    } else btn("Neues Spiel", "slot-go", () => newGame(slot));
+  }
+}
+buildSlots();
+
 $("pause").addEventListener("click", (e) => {
-  if (e.target.closest(".volume")) return; // Regler/Knöpfe bedienen, ohne fortzusetzen
+  if (e.target.closest(".volume") || e.target.closest(".pause-btns")) return; // Regler/Knöpfe bedienen, ohne fortzusetzen
   Input.lock();
 });
 
@@ -261,6 +290,8 @@ for (const box of document.querySelectorAll(".volume")) {
   }
 }
 $("restart").addEventListener("click", () => location.reload());
+// Pause: speichern und zurück ins Startmenü (Seite neu laden = frische Welt für den nächsten Spielstand)
+$("toMenu").addEventListener("click", () => { saveGame(); location.reload(); });
 
 Input.onLockChange = (locked) => {
   if (!G.running || G.over) return;

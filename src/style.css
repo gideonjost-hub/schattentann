@@ -73,8 +73,16 @@ button:hover { background: #e8e0cc; color: #111; }
 .log li.imp { opacity: 1; color: #f0c070; }
 .log li i { opacity: 0.55; margin-right: 6px; }
 .story p { font-size: 12px; line-height: 1.5; margin: 0 0 8px; }
-#continueBtn { margin-bottom: 10px; display: block; margin-left: auto; margin-right: auto; }
-#continueBtn small { display: block; font-size: 11px; letter-spacing: 1px; opacity: 0.6; margin-top: 4px; }
+#slots { display: flex; flex-direction: column; gap: 6px; max-width: 620px; margin: 4px auto 0; }
+.slot-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: rgba(0,0,0,0.4); border: 1px solid rgba(232,224,204,0.18); text-align: left; }
+.slot-row.empty { opacity: 0.75; }
+.slot-txt { flex: 1; font-size: 12px; letter-spacing: 0.5px; }
+.slot-txt small { display: block; font-size: 10px; opacity: 0.55; margin-top: 2px; }
+.slot-row button { font-size: 12px; letter-spacing: 2px; padding: 6px 14px; }
+.slot-row .slot-del { opacity: 0.6; padding: 6px 10px; }
+.slot-row .slot-del[data-sure] { opacity: 1; color: #e04030; border-color: #e04030; }
+.pause-btns { margin: -6px 0 16px; }
+.pause-btns button { font-size: 12px; padding: 7px 18px; }
 #saveIcon { position: absolute; bottom: 18px; right: 22px; font-size: 11px; letter-spacing: 3px; opacity: 0; transition: opacity 0.5s; }
 #saveIcon.show { opacity: 0.6; }
 

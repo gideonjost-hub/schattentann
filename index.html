@@ -59,6 +59,11 @@
           drei Wildkameras.<br /><br />
           <b>Finde Beweise. Dann finde es.</b>
         </p>
+        <div id="slots"></div>
+        <div class="diff"><label>Schwierigkeit (neues Spiel)</label>
+          <select id="diffSel"><option value="wanderer">Wanderer</option><option value="jaeger">Jäger</option><option value="albtraum">Albtraum</option></select>
+          <span id="diffDesc"></span></div>
+        <div class="volume"></div>
         <div class="controls">
           <div><b>WASD</b> laufen · <b>Shift</b> sprinten · <b>C</b> ducken · <b>Leertaste</b> springen</div>
           <div><b>Maus</b> umsehen · <b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen</div>
@@ -66,12 +71,6 @@
           <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht (später) · <b>P</b> Markierung · <b>Esc</b> Pause · <b>F9</b> Entwickler</div>
           <div>Im Bauwagen (begehbar): <b>Funkgerät</b> (Beweise melden → Nachschub) · <b>Kamera-Monitore</b> (Wildkameras live) · <b>Pritsche</b></div>
         </div>
-        <div class="volume"></div>
-        <div class="diff"><label>Schwierigkeit (neues Spiel)</label>
-          <select id="diffSel"><option value="wanderer">Wanderer</option><option value="jaeger">Jäger</option><option value="albtraum">Albtraum</option></select>
-          <span id="diffDesc"></span></div>
-        <button id="continueBtn" class="hidden">Fortsetzen</button>
-        <button id="startBtn">In den Wald</button>
         <p class="tip">Kopfhörer empfohlen.</p>
       </div>
     </div>
@@ -79,6 +78,7 @@
     <div id="pause" class="overlay screen hidden">
       <div class="title">
         <h1>PAUSE</h1>
+        <div class="pause-btns"><button id="toMenu">Speichern &amp; Hauptmenü</button></div>
         <div class="controls small">
           <div><b>WASD</b> laufen · <b>Shift</b> sprinten / Atem anhalten · <b>C</b> ducken · <b>Leertaste</b> springen · <b>F</b> Lampe</div>
           <div><b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen · <b>1–9</b> / <b>Q</b> Ausrüstung · <b>E</b> untersuchen</div>

@@ -151,17 +151,24 @@ export class Story {
     const nx = -dz / len, nz = dx / len; // quer zur Strecke
     // Seiten nah an der Strecke und eher an lichten Stellen (im dichten Wald war das Band kaum zu sehen)
     const trees = G.world?.treeColliders || [];
+    const LK = CFG.LAKE;
     const spot = (t, side) => {
+      // Punkt auf der Strecke; führt sie über den See, geht Albrecht außen herum (Höhle im Südosten!)
+      let bx = H.x + dx * t + nx * side, bz = H.z + dz * t + nz * side;
+      const ld = Math.hypot(bx - LK.x, bz - LK.z), ring = LK.r * 1.9;
+      if (ld < ring) { bx = LK.x + ((bx - LK.x) / (ld || 1)) * ring; bz = LK.z + ((bz - LK.z) / (ld || 1)) * ring; }
       let best = null, bs = 1e9;
-      for (let k = 0; k < 40; k++) {
-        const s = side + (rnd() - 0.5) * 24;
-        const x = H.x + dx * t + nx * s, z = H.z + dz * t + nz * s;
+      // erst nah an der Strecke suchen, dann immer weiter seitlich (nie ins Wasser zurückfallen)
+      for (let k = 0; k < 120 && !(best && k >= 40); k++) {
+        const spread = 24 + Math.floor(k / 40) * 40;
+        const s = (rnd() - 0.5) * spread;
+        const x = bx + nx * s, z = bz + nz * s;
         if (inLake(x, z, 3) || slopeAt(x, z) > 0.5 || heightAt(x, z) > 55) continue;
         const near = trees.reduce((n, tr) => n + (Math.abs(tr.x - x) < 6 && Math.abs(tr.z - z) < 6 ? 1 : 0), 0);
         const score = forestDensity(x, z) * 2 + near * 0.6 + Math.abs(s) * 0.01;
         if (score < bs) { bs = score; best = { x, z }; }
       }
-      return best || { x: H.x + dx * t, z: H.z + dz * t };
+      return best || { x: bx, z: bz };
     };
     // Seiten 0..5 entlang der Strecke (Seite 3 = Lager), Seite 6 im Unterschlupf
     const ts = [0.1, 0.25, 0.4, 0.55, 0.7, 0.84];

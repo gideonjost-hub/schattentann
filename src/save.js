@@ -6,25 +6,30 @@ import { heightAt } from "./terrain.js";
 import { goodsToSave, goodsFromSave } from "./progress.js";
 import { groundAt } from "./world.js";
 
-const KEY = "schattentann.save";
+// 4 Speicherplätze; G.saveSlot = aktueller Platz (Autosave schreibt dorthin)
+export const SAVE_SLOTS = 4;
+const OLD_KEY = "schattentann.save";
+const keyOf = (slot) => `schattentann.save.${slot}`;
 const VERSION = 1;
+// alter Einzel-Spielstand → Platz 1
+try {
+  const old = localStorage.getItem(OLD_KEY);
+  if (old) { if (!localStorage.getItem(keyOf(1))) localStorage.setItem(keyOf(1), old); localStorage.removeItem(OLD_KEY); }
+} catch {}
+const read = (slot) => { try { return JSON.parse(localStorage.getItem(keyOf(slot)) || "null"); } catch { return null; } };
 const AUTOSAVE_EVERY = 120; // Sekunden Spielzeit
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
-/** Kurzinfo für den Startbildschirm oder null */
-export function saveInfo() {
-  try {
-    const d = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (!d || d.v !== VERSION) return null;
-    return { day: d.g.day, time: d.g.time, evidence: d.g.evidence, savedAt: d.savedAt };
-  } catch {
-    return null;
-  }
+/** Kurzinfo eines Speicherplatzes für das Startmenü oder null */
+export function saveInfo(slot) {
+  const d = read(slot);
+  if (!d || d.v !== VERSION) return null;
+  return { day: d.g.day, time: d.g.time, evidence: d.g.evidence, savedAt: d.savedAt, diff: d.g.diff || "jaeger", pages: d.story?.found?.length ?? 0 };
 }
 
-export function deleteSave() {
-  localStorage.removeItem(KEY);
+export function deleteSave(slot = G.saveSlot) {
+  if (slot) localStorage.removeItem(keyOf(slot));
 }
 
 function snapshot() {
@@ -88,7 +93,7 @@ function snapshot() {
 export function saveGame() {
   if (!G.running || G.over || G.simulating) return false;
   try {
-    localStorage.setItem(KEY, JSON.stringify(snapshot()));
+    localStorage.setItem(keyOf(G.saveSlot || 1), JSON.stringify(snapshot()));
     return true;
   } catch (e) {
     console.warn("Speichern fehlgeschlagen", e);
@@ -97,10 +102,10 @@ export function saveGame() {
 }
 
 /** Spielstand auf die frisch aufgebaute Welt anwenden (vor dem Start) */
-export function loadGame() {
-  let d;
-  try { d = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { d = null; }
+export function loadGame(slot) {
+  const d = read(slot);
   if (!d || d.v !== VERSION) return false;
+  G.saveSlot = slot;
 
   Object.assign(G, {
     time: d.g.time, day: d.g.day, nights: d.g.nights, clock: d.g.clock,
