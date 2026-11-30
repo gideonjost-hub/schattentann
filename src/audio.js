@@ -280,6 +280,57 @@ export class AudioSys {
 
   setHeartbeat(k) { this.hb += (k - this.hb) * 0.05; }
 
+  // ---------------- Wetter ----------------
+  /** Regenstärke 0..1: draußen Rauschen (gedämpft im Wagen), im Bauwagen Trommeln aufs Dach */
+  setRain(k, storm = false) {
+    if (!this.ok) return;
+    const ctx = this.ctx, t = this.now;
+    if (!this.rainG) {
+      this.rainG = ctx.createGain();
+      this.rainG.gain.value = 0;
+      const n = this.loop(this.noiseBuf);
+      n.connect(this.filt("highpass", 900)).connect(this.filt("lowpass", 7500)).connect(this.rainG).connect(this.buses.amb.world);
+      // Dach: dumpfes, dichtes Prasseln (umgeht den Innenraum-Tiefpass)
+      this.roofG = ctx.createGain();
+      this.roofG.gain.value = 0;
+      const r = this.loop(this.noiseBuf);
+      const am = ctx.createGain();
+      am.gain.value = 0.6;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 7.3;
+      const lg = ctx.createGain();
+      lg.gain.value = 0.35;
+      lfo.connect(lg).connect(am.gain);
+      lfo.start();
+      r.connect(this.filt("bandpass", 1400, 0.6)).connect(am).connect(this.roofG).connect(this.buses.amb.dry);
+    }
+    const inside = !!G.player?.inCabin;
+    this.rainG.gain.setTargetAtTime(k * (storm ? 0.11 : 0.08), t, 0.8);
+    this.roofG.gain.setTargetAtTime(inside ? k * 0.09 : 0, t, 0.3);
+  }
+
+  /** Donner nach `delay` Sekunden (nah = scharfer Knall, fern = langes Grollen) */
+  thunder(delay = 2) {
+    if (!this.ok) return;
+    const t = this.now + delay;
+    const near = delay < 1.2;
+    const out = this.flat(0.6, 1, "amb");
+    if (near) this.noise(t, 0.25).connect(this.filt("highpass", 800)).connect(this.env(t, 0.003, 0.35, 0.22)).connect(out);
+    const dur = 3 + Math.random() * 2.5;
+    const lp = this.filt("lowpass", near ? 420 : 220);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.brownBuf;
+    src.start(t, Math.random() * 0.5, dur + 0.5);
+    src.connect(lp);
+    const g = this.env(t, near ? 0.02 : 0.25, near ? 0.6 : 0.4, dur * 0.7, dur * 0.25);
+    lp.connect(g).connect(out);
+    // Grollen in Wellen
+    for (let i = 0; i < 3; i++) {
+      const st = t + 0.4 + i * (0.6 + Math.random() * 0.8);
+      this.noise(st, 1.2).connect(this.filt("lowpass", 160)).connect(this.env(st, 0.15, 0.25 / (i + 1), 1)).connect(out);
+    }
+  }
+
   // ---------------- Dauergeräusche an festen Orten ----------------
   /** Panner + Gain an einer Weltposition (für Schleifen) */
   spot(pos, ref, roll, bus = "amb") {

@@ -60,23 +60,26 @@ export function addFloor(group, x0, x1, z0, z1, y) {
   const ry = group.rotation.y;
   FLOORS.push({ cx: group.position.x, cz: group.position.z, c: Math.cos(ry), s: Math.sin(ry), x0, x1, z0, z1, y: group.position.y + y });
 }
-/** Höhe der höchsten begehbaren Fläche an dieser Stelle (sonst -Infinity) */
-export function floorAt(x, z) {
+/** Höhe der höchsten begehbaren Fläche an dieser Stelle (sonst -Infinity); maxY: nur Flächen bis zu dieser Höhe */
+export function floorAt(x, z, maxY = Infinity) {
   let best = -Infinity;
   for (const f of FLOORS) {
+    if (f.y > maxY) continue;
     const dx = x - f.cx, dz = z - f.cz;
     const lx = dx * f.c - dz * f.s, lz = dx * f.s + dz * f.c;
     if (lx >= f.x0 && lx <= f.x1 && lz >= f.z0 && lz <= f.z1 && f.y > best) best = f.y;
   }
   return best;
 }
-/** Boden unter den Füßen: Gelände oder begehbare Fläche */
-export function groundAt(x, z) {
-  return Math.max(heightAt(x, z), floorAt(x, z));
+/** Boden unter den Füßen: Gelände oder begehbare Fläche. footY: aktuelle Fußhöhe (Flächen weit darüber
+ *  zählen nicht – sonst würde man unter einem Hochsitz auf die Plattform "teleportiert") */
+export function groundAt(x, z, footY = Infinity) {
+  return Math.max(heightAt(x, z), floorAt(x, z, footY + 0.5));
 }
 function pushFromWalls(p, radius) {
   for (const w of WALLS) {
     if (p.x < w.minx - radius || p.x > w.maxx + radius || p.z < w.minz - radius || p.z > w.maxz + radius) continue;
+    if (p.y !== undefined && (p.y > w.y1 || p.y + 1.8 < w.y0)) continue; // drunter durch / drüber weg
     const ex = w.bx - w.ax, ez = w.bz - w.az;
     const len2 = ex * ex + ez * ez;
     const t = Math.max(0, Math.min(1, ((p.x - w.ax) * ex + (p.z - w.az) * ez) / len2));

@@ -128,7 +128,8 @@ export class Clues {
     this.bloodTex = bloodTexture();
     this.initAnimalPrints();
 
-    this.seed();
+    this.seedValue = 777;
+    this.seed(this.seedValue);
     this.seedCount = this.list.length; // feste (gesetzte) Spuren; danach kommen frische Risse
   }
 
@@ -154,6 +155,36 @@ export class Clues {
     this.printMesh.count = Math.max(this.printMesh.count, i + 1);
     this.prints[i] = { x, y, z, heading, side, trackId, time: G.time - (G.running ? 0 : 30) };
     this.printHead = (i + 1) % MAX_PRINTS;
+  }
+
+  /** Regen: Fußabdrücke älter als maxAge Spielstunden verschwinden (Tierfährten ebenso) */
+  washPrints(maxAge) {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    let changed = false;
+    this.prints.forEach((p, i) => {
+      if (p && G.time - p.time > maxAge) { this.printMesh.setMatrixAt(i, zero); this.prints[i] = null; changed = true; }
+    });
+    if (changed) this.printMesh.instanceMatrix.needsUpdate = true;
+    for (const ap of Object.values(this.animalPrints || {})) {
+      let ch = false;
+      ap.data.forEach((p, i) => { if (p && G.time - p.time > maxAge) { ap.mesh.setMatrixAt(i, zero); ap.data[i] = null; ch = true; } });
+      if (ch) ap.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** Neue Welt: alle gesetzten Spuren entfernen und mit neuem Startwert neu verteilen */
+  reset(seed) {
+    for (const c of this.list) if (c.mesh) this.scene.remove(c.mesh);
+    this.list = [];
+    this.tracks = new Map();
+    this.nextTrack = 1;
+    this.prints = [];
+    this.printHead = 0;
+    this.printMesh.count = 0;
+    this.seedValue = seed;
+    this.seed(seed);
+    this.seedCount = this.list.length;
+    if (G.creature) G.creature.trackId = this.newTrack();
   }
 
   /** Spielstand: Fußabdrücke (bereits versetzt) direkt wieder einsetzen */
@@ -357,8 +388,8 @@ export class Clues {
     }
   }
 
-  seed() {
-    const rnd = mulberry32(777);
+  seed(seedValue = 777) {
+    const rnd = mulberry32(seedValue);
     const randomSpot = (minCamp = 80) => {
       for (let k = 0; k < 200; k++) {
         const x = (rnd() * 2 - 1) * 330, z = (rnd() * 2 - 1) * 330;
@@ -497,7 +528,7 @@ export class Clues {
     const dir = compassName(deg);
     const tr = this.tracks.get(p.trackId);
     if (tr) { tr.discovered = true; tr.x = p.x; tr.z = p.z; }
-    G.hud.note(`Ein Fußabdruck, fast 50 cm lang. Fünf Zehen, tief eingedrückt. ${fresh} Die Spur führt nach ${dir}.` + (tr && !tr.documented ? " [Foto = Beweis]" : ""), 9);
+    G.hud.note(`Ein Fußabdruck, fast 50 cm lang. Fünf Zehen, tief eingedrückt. ${fresh}${(G.weather?.k.rain ?? 0) > 0.5 && age < 2 ? " Im nassen Schlamm gestochen scharf." : ""} Die Spur führt nach ${dir}.` + (tr && !tr.documented ? " [Foto = Beweis]" : ""), 9);
   }
 
   update() {

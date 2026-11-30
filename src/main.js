@@ -3,7 +3,7 @@ import { ATMO } from "./render/atmo.js"; // zuerst: ersetzt Nebel-Shader
 import { Post, QUALITY } from "./render/post.js";
 import { heightAt } from "./terrain.js";
 import * as THREE from "three";
-import { CFG, G, nightFactor } from "./state.js";
+import { CFG, G, nightFactor, DIFFS } from "./state.js";
 import { Input } from "./input.js";
 import { buildWorld } from "./world.js";
 import { Sky } from "./sky.js";
@@ -16,6 +16,8 @@ import { Birds } from "./birds.js";
 import { Progress } from "./progress.js";
 import { Monitor } from "./monitor.js";
 import { Camp } from "./camp.js";
+import { Hunt } from "./hunt.js";
+import { Weather } from "./weather.js";
 import { AudioSys } from "./audio.js";
 import { Hud } from "./hud.js";
 import { RouteDebug } from "./routes.js";
@@ -55,6 +57,8 @@ G.birds = new Birds(scene);
 G.progress = new Progress();
 G.monitor = new Monitor();
 G.camp = new Camp(scene);
+G.hunt = new Hunt(scene);
+G.weather = new Weather(scene);
 Input.init(renderer.domElement);
 const post = new Post(renderer, scene, camera);
 G.routes = new RouteDebug(scene); // Routen-Modus: ?routen oder F9
@@ -118,8 +122,25 @@ function beginPlay() {
   $("hud").classList.remove("hidden");
   G.running = true;
 }
+/** Schwierigkeitsgrad anwenden (neues Spiel: Kreatur mit vollem Leben) */
+G.setDifficulty = (key, fresh = true) => {
+  G.diff = DIFFS[key] ? key : "jaeger";
+  G.D = DIFFS[G.diff];
+  G.creature.maxHp = Math.round(320 * G.D.hp);
+  if (fresh) G.creature.hp = G.creature.maxHp;
+};
+const diffSel = $("diffSel");
+diffSel.value = localStorage.getItem("schattentann.diff") || "jaeger";
+const showDiff = () => ($("diffDesc").textContent = DIFFS[diffSel.value]?.desc || "");
+diffSel.addEventListener("change", () => { localStorage.setItem("schattentann.diff", diffSel.value); showDiff(); });
+showDiff();
+
 $("startBtn").addEventListener("click", () => {
   deleteSave();
+  // neue Welt: Spuren, Kadaver, Kratzbäume jedes Mal anders verteilt
+  G.seed = 1 + Math.floor(Math.random() * 2 ** 30);
+  G.clues.reset(G.seed);
+  G.setDifficulty(diffSel.value);
   beginPlay();
   setTimeout(() => G.hud.note("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", 8), 600);
   setTimeout(() => G.hud.note("An der Kiste im Camp [E] gibt es Nachschub. Die Straße führt zur Försterhütte.", 8), 3500);
@@ -249,6 +270,8 @@ function frame(now) {
     G.progress.update(dt);
     G.monitor.update(dt);
     G.camp.update(dt);
+    G.hunt.update(dt, G.clock);
+    G.weather.update(dt, camera.position);
     G.clues.update(dt);
     G.audio.update(dt, camera);
     G.hud.update(dt);

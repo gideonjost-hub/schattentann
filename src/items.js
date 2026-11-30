@@ -556,7 +556,7 @@ export class Items {
     const p = G.player;
     const x = p.pos.x - Math.sin(p.yaw) * dist;
     const z = p.pos.z - Math.cos(p.yaw) * dist;
-    return new THREE.Vector3(x, groundAt(x, z), z);
+    return new THREE.Vector3(x, groundAt(x, z, p.pos.y), z);
   }
 
   place(type) {
@@ -848,6 +848,7 @@ export class Items {
     const dir = this.camera.getWorldDirection(new THREE.Vector3());
     let best = null, bestScore = 1e9;
     const consider = (pos, label, use, range = 2.6) => {
+      if (!label) return;
       const dx = pos.x - cam.x, dy = pos.y - cam.y, dz = pos.z - cam.z;
       const d = Math.hypot(dx, dy, dz);
       if (d > range) return;
@@ -866,6 +867,7 @@ export class Items {
     for (const c of G.clues.interactables()) consider(c.pos, c.label, c.use, 3.2);
     for (const c of G.wildlife.interactables?.() || []) consider(c.pos, c.label, c.use, 3);
     for (const c of G.camp?.interactables() || []) consider(c.pos, c.label, c.use, 3.2);
+    for (const c of G.hunt?.interactables() || []) consider(c.pos, c.label, c.use, c.range || 3);
     G.hud.setPrompt(best && canAct ? best.label : null);
     if (best && canAct && Input.hit("KeyE")) best.use();
   }

@@ -70,6 +70,7 @@ export class Player {
 
   damage(amount, fromPos) {
     if (this.dead || G.over) return;
+    amount *= G.D?.dmg ?? 1; // Schwierigkeitsgrad
     this.health -= amount;
     this.lastHurt = G.clock;
     this.shake = Math.min(1.2, this.shake + amount / 25);
@@ -174,7 +175,7 @@ export class Player {
     // fallen fühlt sich mit etwas stärkerer Schwerkraft knackiger an
     this.vel.y -= (this.vel.y > 0 ? 17 : 24) * dt;
     this.pos.y += this.vel.y * dt;
-    const ground = groundAt(this.pos.x, this.pos.z);
+    const ground = groundAt(this.pos.x, this.pos.z, this.pos.y);
     const wasGround = this.onGround;
     // Stufe hoch (Treppe, Wagenboden): Kamera federt weich nach statt zu springen
     const rise = ground - this.pos.y;
@@ -255,6 +256,7 @@ export class Player {
 
     this.inCamp = Math.hypot(this.pos.x - CFG.CAMP.x, this.pos.z - CFG.CAMP.z) < CFG.CAMP_SAFE_R;
     this.inCabin = G.world.inCabin?.(this.pos.x, this.pos.z) ?? false;
+    this.elevated = this.pos.y - heightAt(this.pos.x, this.pos.z) > 1.5; // Hochsitz: Wölfe/Keiler kommen nicht ran
   }
 
   /**
@@ -281,7 +283,7 @@ export class Player {
   surface(depth = 0) {
     const x = this.pos.x, z = this.pos.z;
     if (depth > 0.1) return "water";
-    const fl = floorAt(x, z);
+    const fl = floorAt(x, z, this.pos.y + 0.5);
     if (fl > heightAt(x, z) + 0.05) return G.world.inCabin?.(x, z) ? "wood" : "metal";
     if (roadDist(x, z) < 2.5) return "gravel";
     return forestDensity(x, z) > 0.55 ? "leaves" : "grass";

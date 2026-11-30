@@ -44,7 +44,10 @@ function snapshot() {
       evidence: G.evidence, evidenceLog: G.evidenceLog.slice(0, 60),
       crateReadyDay: G.crateReadyDay, readHut: G.readHut, stats: G.stats,
       bearings: G.bearings || [],
+      seed: G.clues.seedValue ?? G.seed, diff: G.diff,
     },
+    weather: G.weather ? { kind: G.weather.kind, next: G.weather.next } : null,
+    hunt: G.hunt ? { nestBurned: G.hunt.nestBurned, sampled: [...G.hunt.sampled] } : null,
     player: { x: pl.pos.x, z: pl.pos.z, yaw: pl.yaw, pitch: pl.pitch, health: pl.health, stamina: pl.stamina, battery: pl.battery },
     items: { counts: it.counts, pelts: it.pelts, mag: it.mag, reserve: it.reserve, camNum: it.camNum, creaturePhotos: it.creaturePhotos, sel: it.sel },
     placed: G.placed.map((o) => ({
@@ -53,7 +56,7 @@ function snapshot() {
     })),
     creature: cr.alive ? {
       x: cr.pos.x, z: cr.pos.z, heading: cr.heading, hp: cr.hp, phase: cr.phase, anger: cr.anger,
-      lastAte: cr.lastAte, lastHunt: cr.lastHunt,
+      lastAte: cr.lastAte, lastHunt: cr.lastHunt, wound: cr.wound || 0,
     } : null,
     clues: {
       fixed: cl.list.slice(0, cl.seedCount).map((c) => [c.discovered ? 1 : 0, c.documented ? 1 : 0, c.hair ? 1 : 0]),
@@ -118,10 +121,16 @@ export function loadGame() {
   if (d.creature) {
     const C = d.creature;
     cr.pos.set(C.x, heightAt(C.x, C.z), C.z);
-    Object.assign(cr, { heading: C.heading, hp: C.hp, phase: C.phase, anger: C.anger, lastAte: C.lastAte, lastHunt: C.lastHunt });
+    Object.assign(cr, { heading: C.heading, hp: C.hp, phase: C.phase, anger: C.anger, lastAte: C.lastAte, lastHunt: C.lastHunt, wound: C.wound || 0 });
     cr.setState("roam");
   }
 
+  // gleiche Welt wie beim Speichern (Spuren-Verteilung), Schwierigkeit
+  G.seed = d.g.seed ?? 777;
+  if (G.clues.seedValue !== G.seed) G.clues.reset(G.seed);
+  G.setDifficulty?.(d.g.diff ?? "jaeger", false);
+  if (d.weather && G.weather) { G.weather.kind = d.weather.kind; G.weather.next = d.weather.next; }
+  if (d.hunt && G.hunt) { G.hunt.sampled = new Set(d.hunt.sampled || []); if (d.hunt.nestBurned) G.hunt.burnNest(true); }
   const cl = G.clues, CL = d.clues;
   CL.fixed.forEach(([disc, doc, hair], i) => {
     const c = cl.list[i];

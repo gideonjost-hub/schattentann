@@ -16,6 +16,13 @@ export const CFG = {
   SUNSET: 19.5,
 };
 
+/** Schwierigkeitsgrade: Schaden an dir, Leben der Kreatur, Feuerverbrauch, Beweis-Schwellen der Phasen, Angriffspause */
+export const DIFFS = {
+  wanderer: { name: "Wanderer", desc: "Mehr Luft zum Erkunden: weniger Schaden, Feuer hält länger, es wird später aggressiv.", dmg: 0.65, hp: 0.8, fire: 0.8, phase: 5, cool: 1.3 },
+  jaeger: { name: "Jäger", desc: "So ist es gedacht.", dmg: 1, hp: 1, fire: 1, phase: 0, cool: 1 },
+  albtraum: { name: "Albtraum", desc: "Es trifft härter, hält mehr aus und wird früher wütend. Das Feuer frisst Holz.", dmg: 1.35, hp: 1.25, fire: 1.2, phase: -3, cool: 0.75 },
+};
+
 export const G = {
   // Systeme (werden in main.js gesetzt)
   scene: null,
@@ -48,6 +55,9 @@ export const G = {
   crateReadyDay: 1,
   readHut: false,
   stats: { shots: 0, hits: 0, photos: 0, sightings: 0 },
+  diff: "jaeger",
+  D: DIFFS.jaeger,
+  seed: 777, // Verteilung der Spuren (pro neuem Spiel zufällig)
 };
 
 /** 0 = Tag, 1 = tiefe Nacht. Abenddämmerung 19:00–22:00, Morgen 4:30–6:30 (weich, kein harter Sprung) */

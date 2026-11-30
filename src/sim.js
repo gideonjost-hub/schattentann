@@ -45,13 +45,17 @@ export async function runSim(opts = {}) {
   let ended = null;
   G.end = (win, kind = win ? "kill" : "death") => { if (!ended) ended = { win, kind, day: G.day, time: G.time }; G.over = true; };
   G.simulating = true;
+  // jede Runde eine neue Welt (wie im echten Spiel) und der gewünschte Schwierigkeitsgrad
+  G.seed = opts.seed ?? 1 + Math.floor(Math.random() * 2 ** 30);
+  G.clues.reset(G.seed);
+  G.setDifficulty?.(opts.diff || "jaeger");
   G.running = true;
   G.paused = false;
   document.getElementById("start")?.classList.add("hidden");
 
   // ---------- Messwerte ----------
   const M = {
-    strategy, milestones: {}, evidenceAt: {}, fireOut: 0, fireOutNightH: 0, woodPile: 0, woodLogs: 0,
+    strategy, diff: opts.diff || "jaeger", milestones: {}, evidenceAt: {}, fireOut: 0, fireOutNightH: 0, woodPile: 0, woodLogs: 0,
     hits: 0, dmg: 0, minHealth: 100, shots: 0, deliveries: 0, wolvesKilled: 0, deerKilled: 0, meat: 0,
     creatureHits: 0, trapped: 0, extraction: null, end: null, evidenceBySource: {},
   };
@@ -391,6 +395,8 @@ export async function runSim(opts = {}) {
       pr.update(dt);
       camp.update(dt);
       cl.update(dt);
+      G.weather?.tick(dt);
+      G.hunt?.update(dt, G.clock);
 
       // Messung
       if (wasLit && camp.fuel <= 0) M.fireOut++;

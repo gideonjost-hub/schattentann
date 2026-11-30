@@ -144,7 +144,9 @@ export class Camp {
   // ---------- pro Frame ----------
   update(dt) {
     const wasLit = this.fuel > 0;
-    this.fuel = Math.max(0, this.fuel - dt * FIRE_BURN);
+    // Regen lässt das Feuer schneller herunterbrennen (+35 %, mehr wäre per Bot-Test nicht mehr zu schaffen); Schwierigkeit skaliert den Verbrauch
+    const burn = FIRE_BURN * (1 + (G.weather?.k.rain ?? 0) * 0.35) * (G.D?.fire ?? 1);
+    this.fuel = Math.max(0, this.fuel - dt * burn);
     if (wasLit && this.fuel <= 0) G.hud.note("Das Lagerfeuer ist erloschen. Das Camp ist nicht mehr sicher.", 8, true);
     if (this.fuel > 0 && this.fuel < 25 && !this.warned.low && nightFactor() > 0.3) {
       this.warned.low = true;

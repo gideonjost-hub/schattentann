@@ -185,7 +185,8 @@ export class Hud {
     $("batBar").style.width = p.battery + "%";
     $("hpBar").parentElement.classList.toggle("low", p.health < 30);
     $("batBar").parentElement.classList.toggle("off", !p.flashOn);
-    $("clock").textContent = `TAG ${G.day}  ·  ${fmtTime(G.time)}`;
+    const wx = G.weather && G.weather.kind !== "klar" ? `  ·  ${G.weather.name.toUpperCase()}` : "";
+    $("clock").textContent = `TAG ${G.day}  ·  ${fmtTime(G.time)}${wx}`;
     $("evidence").textContent = `Beweise: ${G.evidence}`;
     this.slots.forEach((d, i) => {
       d.classList.toggle("active", i === it.sel);
@@ -280,6 +281,15 @@ export class Hud {
     c.fillStyle = "#5a3a20";
     c.fillRect(x - 4, y - 4, 8, 8);
     label("Försterhütte", x, y - 8);
+    // Hochsitze (Blickrichtung als kurzer Strich)
+    for (const s of G.hunt?.stands || []) {
+      [x, y] = P(s.top.x, s.top.z);
+      c.strokeStyle = "#4a3a22";
+      c.lineWidth = 2;
+      c.strokeRect(x - 3, y - 3, 6, 6);
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x - Math.sin(s.lookYaw) * 11, y - Math.cos(s.lookYaw) * 11); c.stroke();
+      c.lineWidth = 1;
+    }
     // Höhle
     const lairKnown = G.clues.lair.discovered;
     if (lairKnown || G.readHut) {

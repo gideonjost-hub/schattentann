@@ -36,7 +36,7 @@
         <canvas id="mapCanvas" width="640" height="640"></canvas>
         <div class="legend">
           <b>Karte</b> [M] schließen · Laufen geht weiter<br />
-          ■ Camp · ■ Wildkamera · ○ Falle · ● Köder<br />
+          ■ Camp · ■ Wildkamera · ○ Falle · ● Köder · □ Hochsitz<br />
           ✚ Kadaver · Ʌ Ast-Konstrukt · ≡ Kratzspuren · • Fußspur<br />
           <span class="gold">gelb</span> = entdeckt · <span class="red">rot</span> = fotografiert
         </div>
@@ -69,6 +69,9 @@
           <div>Im Bauwagen (begehbar): <b>Funkgerät</b> (Beweise melden → Nachschub) · <b>Kamera-Monitore</b> (Wildkameras live) · <b>Pritsche</b></div>
         </div>
         <div class="volume"></div>
+        <div class="diff"><label>Schwierigkeit (neues Spiel)</label>
+          <select id="diffSel"><option value="wanderer">Wanderer</option><option value="jaeger">Jäger</option><option value="albtraum">Albtraum</option></select>
+          <span id="diffDesc"></span></div>
         <button id="continueBtn" class="hidden">Fortsetzen</button>
         <button id="startBtn">In den Wald</button>
         <p class="tip">Kopfhörer empfohlen.</p>

@@ -299,7 +299,7 @@ export class Wildlife {
     }
     if (a.state === "charge") {
       this.move(a, p.pos.x, p.pos.z, 8.5, dt);
-      if (!a.hit && pd < 1.4) {
+      if (!a.hit && pd < 1.4 && !p.elevated) {
         a.hit = true;
         p.damage(a.variant === 1 ? 16 : 11, a.pos);
         G.audio.thump(a.pos, 1);
@@ -363,7 +363,7 @@ export class Wildlife {
       if (a.t <= 0) { a.state = "lunge"; a.t = 4; }
     } else if (a.state === "lunge") {
       this.move(a, p.pos.x, p.pos.z, 9.5, dt);
-      if (pd < 1.7 && a.biteCool <= 0) {
+      if (pd < 1.7 && a.biteCool <= 0 && !p.elevated) {
         a.biteCool = 1.5;
         p.damage(9, a.pos);
         G.audio.bite(a.pos);

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { smoothstep, clamp, lerp } from "./util.js";
 import { ATMO } from "./render/atmo.js";
-import { CFG, nightFactor } from "./state.js";
+import { CFG, G, nightFactor } from "./state.js";
 
 const C = (h) => new THREE.Color(h);
 const NIGHT_TOP = C(0x04070e), NIGHT_HOR = C(0x2a3340);
@@ -175,18 +175,27 @@ export class Sky {
     const nfT = nightFactor();
     const day = Math.min(smoothstep(-0.12, 0.3, elev) * 0.5 + 0.5, 1) * (1 - nfT);
     const dusk = (1 - smoothstep(0.02, 0.3, Math.abs(elev + 0.03))) * (elev > -0.2 ? 1 : 0);
-    this.day = day;
+    // Wetter (weather.js): Bedeckung dunkelt den Tag ab, Nebel/Regen verdichten den Dunst, Blitze erhellen kurz
+    const W = G.weather?.k || { fog: 0, rain: 0, cloud: 0, dark: 0 };
+    const flash = G.weather?.flash || 0;
+    this.day = day * (1 - W.dark * 0.3);
 
     const top = this.uniforms.top.value, hor = this.uniforms.horizon.value;
     top.copy(NIGHT_TOP).lerp(DAY_TOP, day).lerp(DUSK_TOP, dusk * 0.5);
     hor.copy(NIGHT_HOR).lerp(DAY_HOR, day).lerp(DUSK_HOR, dusk * 0.4);
+    // graue Wolkendecke
+    const grey = C(0x6c7378).multiplyScalar(0.15 + 0.85 * day);
+    top.lerp(grey, W.cloud * 0.7); hor.lerp(grey.multiplyScalar(1.15), W.cloud * 0.55);
+    if (flash > 0) { top.lerp(C(0xc8d4ff), flash * 0.6); hor.lerp(C(0xd8e0ff), flash * 0.7); }
 
     // Morgennebel 5–9 Uhr
     const mist = smoothstep(4.5, 6.5, t) * (1 - smoothstep(7.5, 9.5, t));
     this.fogColor.copy(hor).multiplyScalar(0.92).lerp(MIST, mist * 0.5 * day);
+    this.fogColor.lerp(C(0x7e868c).multiplyScalar(0.12 + 0.88 * day), W.fog * 0.55);
+    if (flash > 0) this.fogColor.lerp(C(0x56617a), flash * 0.35);
     this.scene.fog.color.copy(this.fogColor);
     // Nebel nachts lichter als früher (Sichtweite statt Wand), dichter erst spät
-    this.scene.fog.density = 0.0033 + Math.pow(nfT, 1.4) * 0.0095 + mist * 0.0025;
+    this.scene.fog.density = 0.0033 + Math.pow(nfT, 1.4) * 0.0095 + mist * 0.0025 + W.fog * 0.016 + W.rain * 0.005;
     this.mist = mist;
     this.uniforms.sunAmt.value = smoothstep(-0.08, 0.05, elev);
 
@@ -194,7 +203,7 @@ export class Sky {
     const L = this.light;
     if (elev > -0.04) {
       const k = smoothstep(-0.04, 0.35, elev);
-      L.intensity = 2.5 * k;
+      L.intensity = 2.5 * k * (1 - W.dark * 0.8);
       L.color.setRGB(1, 0.78 + 0.2 * k, 0.6 + 0.35 * k);
       L.position.copy(this.sunDir).multiplyScalar(200).add(camPos);
     } else {
@@ -212,7 +221,7 @@ export class Sky {
     );
     L.position.add(L.target.position).sub(camPos);
 
-    this.hemi.intensity = 0.22 + day * 0.8;
+    this.hemi.intensity = (0.22 + day * 0.8) * (1 - W.dark * 0.25) + flash * 1.5;
     this.hemi.color.copy(top).lerp(C(0xb0bccc), 0.5 * day).lerp(C(0x334466), 1 - day);
     this.hemi.groundColor.setRGB(0.09 * day + 0.02, 0.08 * day + 0.02, 0.06 * day + 0.02);
 
@@ -228,7 +237,7 @@ export class Sky {
     u.starAmt.value = clamp(1 - day * 1.6, 0, 1) * 0.9;
     u.starRot.value = time * 0.01;
     // Wolken: Bedeckung schwankt über die Tage, Farbe nach Tageszeit
-    u.cloudCover.value = 0.44 + 0.08 * Math.sin(time * 0.11) + 0.04 * Math.sin(time * 0.37 + 1.3);
+    u.cloudCover.value = Math.min(0.98, 0.44 + 0.08 * Math.sin(time * 0.11) + 0.04 * Math.sin(time * 0.37 + 1.3) + W.cloud * 0.5);
     const night = (1 - day) * (1 - dusk * 0.85); // in der Dämmerung bleiben die Wolken farbig
     u.cloudLit.value.setRGB(1.02, 0.99, 0.95).multiplyScalar(0.25 + 0.95 * day)
       .lerp(new THREE.Color(0.045, 0.052, 0.07), night * 0.95)
@@ -248,7 +257,7 @@ export class Sky {
     // Bodennebel: liegt in Senken rund um die Höhe des Spielers, nachts & morgens dichter
     const h = ATMO.fogHeight.value;
     const dens = lerp(0.004, 0.02, nfT) + mist * 0.018;
-    h.x = dens;
+    h.x = dens + W.fog * 0.025;
     h.y = lerp(h.y, groundY - 0.6, 0.05);
     h.z = 0.21;
   }

@@ -315,7 +315,7 @@ export class Progress {
       {
         text: this.heli ? "Halte am Landeplatz südlich vom Feuer durch, bis der Hubschrauber landet!"
           : this.extractReady ? "Erlege den Hohlen – oder fordere per Funkgerät [H] die Abholung an."
-          : "Stell ihm eine Falle mit Köder und erlege den Hohlen – oder melde 35 Beweispunkte für die Abholung.",
+          : "Stell ihm eine Falle mit Köder und erlege den Hohlen – oder melde 35 Beweispunkte für die Abholung. Tipp: Verbrennst du sein Nest (Fackel), heilt es nicht mehr.",
         done: !G.creature?.alive,
       },
     ];

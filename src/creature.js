@@ -325,11 +325,13 @@ export class Creature {
       const d = Math.hypot(dx, dy, dz);
       res.dist = Math.min(res.dist, d);
       const dot = (dx * dir.x + dy * dir.y + dz * dir.z) / d;
-      if (dot < cos || d > 160) continue;
+      const wk = G.weather?.sightK ?? 1; // Nebel/Regen verkürzen die Sicht
+      const flash = (G.weather?.flash ?? 0) > 0.3; // Blitz: für einen Moment taghell
+      if (dot < cos || d > 160 * wk) continue;
       const flashLit = G.player.flashOn && dot > 0.9 && d < 55;
       const flareLit = G.items.nearFlare(this.pos, 16);
       const photoLit = forPhoto && d < 26;
-      const dayLit = G.sky.day > 0.3 && d < 140;
+      const dayLit = (G.sky.day > 0.3 || flash) && d < 140 * wk;
       const lit = dayLit || flashLit || flareLit || photoLit || d < 8;
       const eyes = nf > 0.5 && this.eyeGlows[0].visible && d < 70;
       if (!lit && !eyes) continue;
@@ -464,7 +466,7 @@ export class Creature {
 
   computePhase() {
     const e = G.evidence;
-    const [e1, e2, e3] = BAL.evidencePhase;
+    const [e1, e2, e3] = BAL.evidencePhase.map((v) => Math.max(3, v + (G.D?.phase ?? 0)));
     // Beweise beschleunigen die Eskalation, aber höchstens eine Phase pro erlebter Nacht
     const ePhase = Math.min(e >= e3 ? 3 : e >= e2 ? 2 : e >= e1 ? 1 : 0, G.nights);
     const nPhase = clamp(G.nights - 1, 0, 3);
@@ -520,7 +522,7 @@ export class Creature {
 
   /** Darf es (wieder) angreifen? Nach einem Treffer braucht es eine Pause. */
   canCharge() {
-    return G.clock - this.lastStrike > BAL.chargeCooldown[this.phase];
+    return G.clock - this.lastStrike > BAL.chargeCooldown[this.phase] * (G.D?.cool ?? 1);
   }
 
   onSeen() {
@@ -554,6 +556,11 @@ export class Creature {
     this.anger = Math.max(this.anger, 1);
     G.audio.creaturePain(this.pos);
     G.hud.hitmarker(part === "head");
+    // Wunde: es blutet eine Weile und hinterlässt eine Spur (führt meist zum Versteck)
+    this.wound = (this.wound || 0) + 1;
+    this.bleed = Math.min(1, (this.bleed || 0) + dmg / 60);
+    G.hunt?.addBlood(this.pos.x + (Math.random() - 0.5), this.pos.z + (Math.random() - 0.5), this.wound, 2);
+    this.bloodAt = this.pos.clone();
     if (this.hp <= 0) return this.die();
     // In der Nähe des Verstecks gibt es kein Weglaufen mehr: dort kämpft es bis zum Ende
     const atLair = Math.hypot(this.pos.x - CFG.LAIR.x, this.pos.z - CFG.LAIR.z) < 40;
@@ -602,6 +609,14 @@ export class Creature {
     this.animate(dt);
     this.updateRocks(dt);
     this.ambience(dt);
+    // Blutspur: je stärker die Wunde, desto dichter die Tropfen; versiegt nach ~3 Minuten
+    if (this.bleed > 0 && this.alive) {
+      this.bleed = Math.max(0, this.bleed - dt / 180);
+      if (!this.bloodAt || this.pos.distanceTo(this.bloodAt) > 1.4 + (1 - this.bleed) * 4) {
+        this.bloodAt = this.pos.clone();
+        G.hunt?.addBlood(this.pos.x + (Math.random() - 0.5) * 0.6, this.pos.z + (Math.random() - 0.5) * 0.6, this.wound, 0.6 + this.bleed * 0.6);
+      }
+    }
   }
 
   think(dt) {
@@ -775,7 +790,7 @@ export class Creature {
 
   sRest(dt, pd, night) {
     this.curSpeed = 0;
-    this.hp = Math.min(this.maxHp, this.hp + dt * BAL.restRegen);
+    if (!G.hunt?.nestBurned) this.hp = Math.min(this.maxHp, this.hp + dt * BAL.restRegen); // verbranntes Nest: keine Heilung mehr
     if (pd < 28) {
       G.audio.roar(this.pos);
       this.setState(this.phase >= 1 ? "charge" : "leave");
@@ -890,6 +905,21 @@ export class Creature {
     if (p.inCamp && this.campSafe()) return this.setState("leave");
     const sp = Math.min(this.phase >= 3 ? 10.5 : 9.5, 4 + this.stateTime * 6);
     this.hunch = 0.55;
+    // Spieler auf dem Hochsitz: es rüttelt an den Pfosten (dreimal = Absturz)
+    const stand = G.hunt?.onStand;
+    if (stand) {
+      const dd = this.moveTo(stand.top.x, stand.top.z, sp, dt);
+      if (dd < 2.2 && !this.data.hit) {
+        this.data.hit = true;
+        this.armRaise = 1;
+        G.hunt.shake(stand);
+        G.audio.growl(this.pos, 60, 1.0, 0.4, 12);
+        // kurz Luft holen, dann gleich wieder – Zeit für einen Schuss
+        this.setState("freeze", { t: 1.6, next: "charge" });
+      }
+      if (this.stateTime > 14) this.setState("leave");
+      return;
+    }
     // Spieler im Bauwagen: zu groß für die Tür – es greift hinein oder hämmert gegen den Wagen
     const cab = G.world.cabin;
     if (p.inCabin && cab?.doorOutside) {
