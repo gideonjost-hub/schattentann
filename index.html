@@ -8,8 +8,6 @@
   </head>
   <body>
     <div id="game"></div>
-    <canvas id="grain" width="320" height="200"></canvas>
-    <div id="vignette"></div>
     <div id="damage"></div>
     <div id="flash"></div>
     <div id="binoMask"></div>
@@ -65,7 +63,7 @@
           <div><b>WASD</b> laufen · <b>Shift</b> sprinten · <b>C</b> ducken · <b>Leertaste</b> springen</div>
           <div><b>Maus</b> umsehen · <b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen</div>
           <div><b>1–9 / Mausrad</b> Ausrüstung · <b>Q</b> vorige · <b>F</b> Taschenlampe · <b>E</b> untersuchen / aufheben</div>
-          <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht (später) · <b>Esc</b> Pause · <b>F9</b> Entwicklermodus</div>
+          <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht (später) · <b>P</b> Markierung · <b>Esc</b> Pause · <b>F9</b> Entwickler</div>
           <div>Im Bauwagen (begehbar): <b>Funkgerät</b> (Beweise melden → Nachschub) · <b>Kamera-Monitore</b> (Wildkameras live) · <b>Pritsche</b></div>
         </div>
         <div class="volume"></div>
@@ -81,6 +79,11 @@
     <div id="pause" class="overlay screen hidden">
       <div class="title">
         <h1>PAUSE</h1>
+        <div class="controls small">
+          <div><b>WASD</b> laufen · <b>Shift</b> sprinten / Atem anhalten · <b>C</b> ducken · <b>Leertaste</b> springen · <b>F</b> Lampe</div>
+          <div><b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen · <b>1–9</b> / <b>Q</b> Ausrüstung · <b>E</b> untersuchen</div>
+          <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht · <b>P</b> Markierung (Shift+P löschen) · <b>F9</b> Entwickler</div>
+        </div>
         <div class="volume"></div>
         <p class="sub">Irgendwo klicken zum Fortsetzen</p>
       </div>

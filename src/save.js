@@ -44,7 +44,8 @@ function snapshot() {
       evidence: G.evidence, evidenceLog: G.evidenceLog.slice(0, 60),
       crateReadyDay: G.crateReadyDay, readHut: G.readHut, stats: G.stats,
       bearings: G.bearings || [],
-      seed: G.clues.seedValue ?? G.seed, diff: G.diff,
+      seed: G.clues.seedValue ?? G.seed, diff: G.diff, hutAmmo: !!G.hutAmmoTaken,
+      marks: G.marks || [], markN: G.markN || 0,
     },
     weather: G.weather ? { kind: G.weather.kind, next: G.weather.next } : null,
     hunt: G.hunt ? { nestBurned: G.hunt.nestBurned, sampled: [...G.hunt.sampled] } : null,
@@ -105,7 +106,9 @@ export function loadGame() {
     time: d.g.time, day: d.g.day, nights: d.g.nights, clock: d.g.clock,
     evidence: d.g.evidence, evidenceLog: d.g.evidenceLog, crateReadyDay: d.g.crateReadyDay,
     readHut: d.g.readHut, stats: { ...G.stats, ...d.g.stats }, bearings: d.g.bearings,
+    hutAmmoTaken: !!d.g.hutAmmo, marks: d.g.marks || [], markN: d.g.markN || 0,
   });
+  if (G.hutAmmoTaken && G.world.hutAmmo) G.world.hutAmmo.visible = false;
 
   const pl = G.player, P = d.player;
   pl.pos.set(P.x, heightAt(P.x, P.z), P.z);

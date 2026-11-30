@@ -897,14 +897,15 @@ function buildHut(scene, world) {
     label: () => "Notizbuch des Försters lesen",
     use: () => G.hud.showNote(),
   });
-  let ammoTaken = false;
+  // Zustand in G (wird gespeichert): sonst liegt die Munition nach dem Laden wieder da
+  world.hutAmmo = ammo;
   world.interactables.push({
     id: "ammo",
     pos: ammoPos,
-    label: () => (ammoTaken ? "Leere Munitionsschachtel" : "Munition nehmen (+10)"),
+    label: () => (G.hutAmmoTaken ? "Leere Munitionsschachtel" : "Munition nehmen (+10)"),
     use: () => {
-      if (ammoTaken) return;
-      ammoTaken = true;
+      if (G.hutAmmoTaken) return;
+      G.hutAmmoTaken = true;
       ammo.visible = false;
       G.items.addAmmo(10);
     },

@@ -38,9 +38,6 @@ export class Hud {
     this.cctx = this.compass.getContext("2d");
     this.mapCanvas = $("mapCanvas");
     this.buildHotbar();
-    this.grain = $("grain");
-    this.gctx = this.grain.getContext("2d");
-    this.grainImg = this.gctx.createImageData(320, 200);
     this.frame = 0;
   }
 
@@ -188,50 +185,49 @@ export class Hud {
   closeOverlay() { this.openOverlay(null); }
 
   // ---------------- pro Frame ----------------
+  /** nur ins DOM schreiben, wenn sich der Wert geändert hat (sonst Stil-/Layout-Arbeit in jedem Bild) */
+  put(key, v, apply) {
+    const c = (this._cache ??= {});
+    if (c[key] === v) return;
+    c[key] = v;
+    apply(v);
+  }
+
   update(dt) {
     const p = G.player, it = G.items;
-    $("hpBar").style.width = p.health + "%";
-    $("stBar").style.width = p.stamina + "%";
-    $("batBar").style.width = p.battery + "%";
-    $("hpBar").parentElement.classList.toggle("low", p.health < 30);
-    $("batBar").parentElement.classList.toggle("off", !p.flashOn);
+    const el = (this._el ??= {});
+    for (const id of ["hpBar", "stBar", "batBar", "clock", "evidence", "itemInfo", "damage", "flash", "crosshair"]) el[id] ??= $(id);
+    this.put("hp", Math.round(p.health), (v) => (el.hpBar.style.width = v + "%"));
+    this.put("st", Math.round(p.stamina), (v) => (el.stBar.style.width = v + "%"));
+    this.put("bat", Math.round(p.battery), (v) => (el.batBar.style.width = v + "%"));
+    this.put("low", p.health < 30, (v) => el.hpBar.parentElement.classList.toggle("low", v));
+    this.put("flashOff", !p.flashOn, (v) => el.batBar.parentElement.classList.toggle("off", v));
     const wx = G.weather && G.weather.kind !== "klar" ? `  ·  ${G.weather.name.toUpperCase()}` : "";
-    $("clock").textContent = `TAG ${G.day}  ·  ${fmtTime(G.time)}${wx}`;
-    $("evidence").textContent = `Beweise: ${G.evidence}`;
+    this.put("clock", `TAG ${G.day}  ·  ${fmtTime(G.time)}${wx}`, (v) => (el.clock.textContent = v));
+    this.put("ev", G.evidence, (v) => (el.evidence.textContent = `Beweise: ${v}`));
     this.slots.forEach((d, i) => {
-      d.classList.toggle("active", i === it.sel);
-      d.querySelector(".c").textContent = it.countLabel(SLOTS[i].id);
+      this.put("act" + i, i === it.sel, (v) => d.classList.toggle("active", v));
+      this.put("cnt" + i, it.countLabel(SLOTS[i].id), (v) => ((d._c ??= d.querySelector(".c")).textContent = v));
     });
     const s = SLOTS[it.sel];
     let info = `<b>${s.name}</b> ${it.countLabel(s.id) ? "· " + it.countLabel(s.id) : ""}<br><span>${HINTS[s.id]}</span>`;
     if (s.id === "rifle" && it.reloading > 0) info = `<b>Gewehr</b> · lädt nach…<br><span>${HINTS.rifle}</span>`;
-    $("itemInfo").innerHTML = info;
+    this.put("info", info, (v) => (el.itemInfo.innerHTML = v));
 
     // Effekte
     this.dmg = Math.max(0, this.dmg - dt * 0.6);
     const low = p.health < 30 ? 0.35 + Math.sin(G.clock * 4) * 0.1 : 0;
-    $("damage").style.opacity = Math.max(this.dmg, low);
+    this.put("dmg", Math.round(Math.max(this.dmg, low) * 50) / 50, (v) => (el.damage.style.opacity = v));
     this.flashV = Math.max(0, this.flashV - dt * 4);
-    $("flash").style.opacity = this.flashV;
-    if (this.hitT > 0) {
-      this.hitT -= dt;
-      $("crosshair").className = this.hit === 2 ? "hit head" : "hit";
-    } else $("crosshair").className = it.aiming ? "aim" : "";
-    $("crosshair").style.opacity = s.id === "binoculars" && p.fovTarget < 20 ? 0 : 1;
+    this.put("flash", Math.round(this.flashV * 50) / 50, (v) => (el.flash.style.opacity = v));
+    let cls;
+    if (this.hitT > 0) { this.hitT -= dt; cls = this.hit === 2 ? "hit head" : "hit"; } else cls = it.aiming ? "aim" : "";
+    this.put("xcls", cls, (v) => (el.crosshair.className = v));
+    this.put("xop", s.id === "binoculars" && p.fovTarget < 20 ? 0 : 1, (v) => (el.crosshair.style.opacity = v));
 
     this.drawCompass();
     this.frame++;
     if (G.overlay === "map" && this.frame % 10 === 0) this.drawMap();
-  }
-
-  drawGrain() {
-    const d = this.grainImg.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const v = Math.random() * 255;
-      d[i] = d[i + 1] = d[i + 2] = v;
-      d[i + 3] = 255;
-    }
-    this.gctx.putImageData(this.grainImg, 0, 0);
   }
 
   drawCompass() {
@@ -259,6 +255,7 @@ export class Hud {
     const nh = G.story?.nextHint();
     if (nh && Math.hypot(nh.x - pp.x, nh.z - pp.z) > 15) marks.push([nh.x, nh.z, "#c0392b", "S"]);
     if (G.progress?.heli) marks.push([G.progress.heli.lz.x, G.progress.heli.lz.z, "#ff5030", "L"]);
+    for (const m of G.marks || []) if (Math.hypot(m.x - pp.x, m.z - pp.z) > 6) marks.push([m.x, m.z, "#7fc8e8", "★" + m.n]);
     c.font = "bold 10px 'Courier New', monospace";
     for (const [mx, mz, col, txt] of marks) {
       let rel = ((Math.atan2(mx - pp.x, -(mz - pp.z)) * 180) / Math.PI + 360) % 360 - bearing;
@@ -311,6 +308,15 @@ export class Hud {
     c.fillStyle = "#5a3a20";
     c.fillRect(x - 4, y - 4, 8, 8);
     label("Försterhütte", x, y - 8);
+    // eigene Markierungen [P]
+    for (const m of G.marks || []) {
+      [x, y] = P(m.x, m.z);
+      c.fillStyle = "#3a8ab0";
+      c.beginPath();
+      for (let k = 0; k < 10; k++) { const r = k % 2 ? 3 : 7, a = (k / 10) * Math.PI * 2 - Math.PI / 2; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+      c.fill();
+      label(String(m.n), x, y - 9, "#1f5a78");
+    }
     // Hochsitze (Blickrichtung als kurzer Strich)
     for (const s of G.hunt?.stands || []) {
       [x, y] = P(s.top.x, s.top.z);

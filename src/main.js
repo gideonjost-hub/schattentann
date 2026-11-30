@@ -297,6 +297,23 @@ function advanceTime(dt) {
 }
 
 function overlayKeys(before) {
+  // [P] eigene Markierung setzen (max. 6), [Shift+P] nächste löschen
+  if (Input.hit("KeyP") && (G.overlay == null || G.overlay === "map")) {
+    const p = G.player.pos;
+    G.marks ??= [];
+    if (Input.down("ShiftLeft")) {
+      let bi = -1, bd = 40;
+      G.marks.forEach((m, i) => { const d = Math.hypot(m.x - p.x, m.z - p.z); if (d < bd) { bd = d; bi = i; } });
+      if (bi >= 0) { G.marks.splice(bi, 1); G.hud.note("Markierung gelöscht.", 3); }
+      else G.hud.note("Keine Markierung in der Nähe (40 m).", 3);
+    } else {
+      G.marks.push({ x: p.x, z: p.z, n: (G.markN = (G.markN || 0) + 1) });
+      if (G.marks.length > 6) G.marks.shift();
+      G.hud.note(`Markierung ${G.markN} gesetzt (Karte + Kompass). [Shift+P] löscht die nächste.`, 4);
+    }
+    G.audio.click?.();
+    if (G.overlay === "map") G.hud.drawMap();
+  }
   if (Input.hit("KeyM")) G.hud.openOverlay(G.overlay === "map" ? null : "map");
   if (Input.hit("Tab") || Input.hit("KeyJ")) G.hud.openOverlay(G.overlay === "journal" ? null : "journal");
   // nur schließen, wenn das Notizbuch schon VOR diesem Tastendruck offen war

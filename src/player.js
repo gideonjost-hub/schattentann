@@ -242,7 +242,10 @@ export class Player {
 
     // Lampe
     if (this.flashOn) {
+      const before = this.battery;
       this.battery = Math.max(0, this.battery - dt * 0.2);
+      if (before >= 20 && this.battery < 20) G.hud.note("Batterie bei 20 %. Neue gibt es an der Kiste im Camp.", 5);
+      if (before >= 5 && this.battery < 5) G.hud.note("Batterie fast leer – die Lampe flackert gleich.", 5, true);
       if (this.battery <= 0) this.toggleFlash(false);
     }
     let fi = this.flashOn ? 95 * this.flashNearFactor() : 0;
