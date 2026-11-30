@@ -5,52 +5,92 @@ import { heightAt, normalAt, slopeAt, forestDensity, inLake, roadDist } from "./
 import { addWall, addFloor, addCollider, floorAt } from "./world.js";
 import { mulberry32, clamp } from "./util.js";
 import { makeHalo } from "./render/halo.js";
+import { plankTex } from "./cabin.js";
 
 const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
 const STAND_H = 3.4; // Plattformhöhe über Grund
 const PLAT = 1.5; // Plattform-Kantenlänge
 const MAX_BLOOD = 400;
 
-/** Hochsitz: 4 Pfosten, Plattform, Brüstung, Dach, Leiter (lokal: Leiter auf +z) */
+/** Materialien einmal für alle Hochsitze (weniger Shader/Texturen) */
+let STAND_MATS = null;
+function standMats() {
+  if (STAND_MATS) return STAND_MATS;
+  const boards = plankTex(0x76624a, 31, true, 0.8); // verwitterte, senkrechte Bretter
+  return (STAND_MATS = {
+    boards: lam(0xffffff, { map: boards }),
+    gable: lam(0xffffff, { map: boards, side: THREE.DoubleSide }),
+    log: lam(0x5e4a36), // Rundholz (Pfosten, Streben, Leiter)
+    dark: lam(0x3e3226),
+    roof: lam(0x34322e), // Dachpappe
+    inside: lam(0x2a2219),
+  });
+}
+
+/** Hochsitz als geschlossene Kanzel: Rundholz-Pfosten mit Streben, Bretterkabine mit Sichtfenstern,
+ *  Satteldach mit Dachpappe, Holzleiter hinten (lokal: Blick nach −z, Leiter auf +z) */
 function standModel() {
   const g = new THREE.Group();
-  const wood = lam(0x6b5036), dark = lam(0x4a3826), roof = lam(0x3c3a33);
-  const post = (x, z) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, STAND_H + 2.35, 6), wood);
-    m.position.set(x * 1.08, (STAND_H + 2.35) / 2, z * 1.08);
-    m.rotation.set(-z * 0.05, 0, x * 0.05); // leicht gespreizt
-    g.add(m);
+  const M = standMats();
+  const H0 = STAND_H, hw = PLAT / 2 + 0.05;
+  const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+  const box = (w, h, d, mat, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z);
+  const log = (len, r, mat = M.log) => new THREE.CylinderGeometry(r * 0.9, r, len, 7);
+  // Pfosten (leicht gespreizt) bis unters Dach
+  const postH = H0 + 2.45;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const p = mesh(log(postH, 0.085), M.log, sx * hw * 1.1, postH / 2, sz * hw * 1.1);
+    p.rotation.set(-sz * 0.045, 0, sx * 0.045);
+  }
+  // Kreuzstreben unter der Kabine (Seiten und hinten)
+  const brace = (x0, z0, x1, z1, y0, y1) => {
+    const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1);
+    const m = mesh(log(a.distanceTo(b), 0.045), M.log, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
   };
-  for (const x of [-1, 1]) for (const z of [-1, 1]) post(x * PLAT / 2, z * PLAT / 2);
-  const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; };
-  box(PLAT + 0.1, 0.08, PLAT + 0.1, dark, 0, STAND_H - 0.04, 0); // Plattform
-  // Brüstung (Bretter), hinten Durchstieg
-  for (const [w, d, x, z] of [[PLAT, 0.04, 0, -PLAT / 2], [0.04, PLAT, -PLAT / 2, 0], [0.04, PLAT, PLAT / 2, 0]]) {
-    box(w, 0.5, d, wood, x, STAND_H + 0.55, z);
-    box(w + 0.02, 0.06, d + 0.04, dark, x, STAND_H + 0.95, z);
+  const e = hw * 1.12;
+  for (const s of [-1, 1]) { brace(s * e, -e, s * e, e, 0.5, H0 - 0.3); brace(s * e, e, s * e, -e, 0.5, H0 - 0.3); }
+  brace(-e, -e, e, -e, 0.5, H0 - 0.3); brace(e, -e, -e, -e, 0.5, H0 - 0.3);
+  // Querriegel unter dem Boden
+  for (const z of [-hw, hw]) box(PLAT + 0.4, 0.1, 0.1, M.log, 0, H0 - 0.12, z);
+  box(PLAT + 0.14, 0.07, PLAT + 0.14, M.dark, 0, H0 - 0.035, 0); // Boden
+  // Kabinenwände: unten Brüstung, oben Sturz, dazwischen Sichtfenster (vorne + seitlich), hinten Tür
+  const low = 0.85, top = 2.0, roofY = 2.22, t = 0.05; // großes Sichtfenster (Augenhöhe 1,65 m)
+  const wall = (w, h, y, x, z, rotY) => { const m = box(w, h, t, M.boards, x, H0 + y + h / 2, z); m.rotation.y = rotY; return m; };
+  wall(PLAT + 0.1, low, 0, 0, -hw, 0); wall(PLAT + 0.1, roofY - top, top, 0, -hw, 0); // vorne
+  for (const s of [-1, 1]) { wall(PLAT + 0.1, low, 0, s * hw, 0, Math.PI / 2); wall(PLAT + 0.1, roofY - top, top, s * hw, 0, Math.PI / 2); } // Seiten
+  for (const s of [-1, 1]) wall(0.5, roofY, 0, s * (hw - 0.25), hw, 0); // hinten links/rechts der Tür
+  wall(PLAT + 0.1, roofY - 1.85, 1.85, 0, hw, 0); // Türsturz
+  // Fensterbank vorne + aufgeklappter Laden
+  box(PLAT + 0.12, 0.04, 0.18, M.dark, 0, H0 + low + 0.02, -hw - 0.04);
+  const flap = box(PLAT, 0.03, 0.62, M.boards, 0, H0 + top + 0.02, -hw - 0.3);
+  flap.rotation.x = -0.35;
+  // Eckleisten
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.07, roofY, 0.07, M.dark, sx * hw, H0 + roofY / 2, sz * hw);
+  // Satteldach (First vorne–hinten), Dachpappe, Giebelbretter
+  const pitch = 0.42, rl = (hw + 0.3) / Math.cos(pitch);
+  for (const s of [-1, 1]) {
+    const r = box(rl, 0.05, PLAT + 0.6, M.roof, s * (hw + 0.3) / 2, H0 + roofY + Math.tan(pitch) * (hw + 0.3) / 2, 0);
+    r.rotation.z = -s * pitch;
   }
-  box(0.45, 0.5, 0.04, wood, -PLAT / 2 + 0.22, STAND_H + 0.55, PLAT / 2);
-  box(0.45, 0.5, 0.04, wood, PLAT / 2 - 0.22, STAND_H + 0.55, PLAT / 2);
-  // Pultdach
-  const r = box(PLAT + 0.5, 0.06, PLAT + 0.6, roof, 0, STAND_H + 2.42, 0);
-  r.rotation.x = -0.18;
-  // Sitzbrett
-  box(PLAT - 0.2, 0.05, 0.3, dark, 0, STAND_H + 0.45, PLAT / 2 - 0.25);
-  // Leiter (lehnt hinten an)
+  box(0.08, 0.08, PLAT + 0.64, M.dark, 0, H0 + roofY + Math.tan(pitch) * (hw + 0.3) + 0.02, 0); // First
+  const gable = new THREE.Shape([new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(0, Math.tan(pitch) * hw)]);
+  for (const z of [-hw, hw]) mesh(new THREE.ShapeGeometry(gable), M.gable, 0, H0 + roofY, z);
+  // innen: Sitzbrett + Ablage
+  box(PLAT - 0.2, 0.05, 0.32, M.dark, 0, H0 + 0.48, hw - 0.3);
+  box(PLAT - 0.1, 0.04, 0.2, M.dark, 0, H0 + low - 0.04, -hw + 0.13);
+  // Leiter aus Rundholz (lehnt hinten an)
   const lad = new THREE.Group();
-  const len = STAND_H / Math.cos(0.28) + 0.3;
-  for (const x of [-0.24, 0.24]) {
-    const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, len, 0.06), wood);
-    s.position.set(x, len / 2, 0);
-    lad.add(s);
-  }
-  for (let i = 1; i < 11; i++) {
-    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.05), dark);
-    rung.position.set(0, (i / 11) * len, 0);
+  const len = H0 / Math.cos(0.28) + 0.35;
+  for (const x of [-0.26, 0.26]) { const s = new THREE.Mesh(log(len, 0.045), M.log); s.position.set(x, len / 2, 0); lad.add(s); }
+  for (let i = 1; i < 12; i++) {
+    const rung = new THREE.Mesh(log(0.56, 0.025), M.dark);
+    rung.rotation.z = Math.PI / 2;
+    rung.position.set(0, (i / 12) * len, 0);
     lad.add(rung);
   }
   lad.rotation.x = -0.28;
-  lad.position.set(0, 0, PLAT / 2 + 0.95);
+  lad.position.set(0, 0, PLAT / 2 + 1.0);
   g.add(lad);
   g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
   return g;
@@ -122,7 +162,7 @@ export class Hunt {
       const fd = forestDensity(x, z);
       if (fd < 0.2 || fd > 0.65) continue; // Waldrand: Blick auf die Lichtung
       if (inLake(x, z, 3) || slopeAt(x, z) > 0.35 || heightAt(x, z) > 45 || roadDist(x, z) < 8) continue;
-      if (Math.hypot(x - CFG.CAMP.x, z - CFG.CAMP.z) < 70 || Math.hypot(x - CFG.LAIR.x, z - CFG.LAIR.z) < 80) continue;
+      if (Math.hypot(x - CFG.CAMP.x, z - CFG.CAMP.z) < 70 || CFG.LAIR_SPOTS.some((s) => Math.hypot(x - s.x, z - s.z) < 80)) continue;
       if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < 150)) continue;
       if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < 3)) continue; // Platz für den Sitz
       // beste Blickrichtung: frei von Stämmen, dahinter offene Fläche
@@ -237,9 +277,6 @@ export class Hunt {
       g.add(f);
       this.nestFlames.push(f);
     }
-    this.nestLight = new THREE.PointLight(0xff7a30, 0, 26, 1.6);
-    this.nestLight.position.y = 1.5;
-    g.add(this.nestLight);
     this.nestHalo = makeHalo(0xff6a20, 6, 1.3);
     this.nestHalo.position.y = 1.2;
     g.add(this.nestHalo);
@@ -249,10 +286,28 @@ export class Hunt {
     this.nestPos = new THREE.Vector3(L.x, y + 0.6, L.z);
   }
 
+  /** Höhle ist umgezogen (neue Welt): Nest-Feuer mitnehmen, Zustand zurücksetzen */
+  moveNest() {
+    const L = CFG.LAIR, y = heightAt(L.x, L.z);
+    this.nestGroup.position.set(L.x, y, L.z);
+    this.nestPos.set(L.x, y + 0.6, L.z);
+    this.nestBurned = false;
+    this.nestFireT = 0;
+    this.sampled = new Set();
+  }
+
   burnNest(silent = false) {
     this.nestBurned = true;
     this.nestFireT = silent ? 0 : 120; // Sekunden Flammen
     if (silent) return;
+    // Licht aus dem Fackel-Pool leihen (keine eigene Lichtquelle – jede kostet in jedem Shader)
+    const slot = G.items.flareLights.find((s) => !s.used);
+    if (slot) {
+      slot.used = true;
+      slot.light.color.setHex(0xff7a30);
+      slot.light.position.copy(this.nestPos).setY(this.nestPos.y + 1);
+      this.nestSlot = slot;
+    }
     G.items.counts.flare--;
     G.audio.flare?.(this.nestPos);
     G.addEvidence("Nest des Hohlen in Brand gesteckt", 3);
@@ -319,9 +374,12 @@ export class Hunt {
       this.nestFireT -= dt;
       const k = clamp(this.nestFireT / 30, 0, 1);
       this.nestGroup.visible = k > 0;
-      this.nestLight.intensity = (30 + Math.sin(t * 13) * 6 + Math.random() * 4) * k;
+      if (this.nestSlot) this.nestSlot.light.intensity = (30 + Math.sin(t * 13) * 6 + Math.random() * 4) * k;
       this.nestFlames.forEach((f, i) => { const s = (0.7 + Math.sin(t * (8 + i)) * 0.25 + Math.random() * 0.15) * (0.3 + 0.7 * k); f.scale.set(1, s, 1); f.position.y = 0.2 + s * 0.45; });
       this.nestHalo.material.opacity = k;
-    } else if (this.nestGroup.visible) this.nestGroup.visible = false;
+    } else if (this.nestGroup.visible) {
+      this.nestGroup.visible = false;
+      if (this.nestSlot) { this.nestSlot.light.intensity = 0; this.nestSlot.light.color.setHex(0xff3a22); this.nestSlot.used = false; this.nestSlot = null; }
+    }
   }
 }

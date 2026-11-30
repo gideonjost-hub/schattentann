@@ -18,13 +18,14 @@ const HINTS = {
   bait: "LMB auslegen – Fleisch (F) lockt viel stärker als Dosenköder",
 };
 
-const NOTEBOOK = `<h2>Notizbuch – K. Albrecht, Revierförster</h2>
+/** Notizbuch aus der Hütte – Richtung der Höhle hängt von der Welt ab */
+const NOTEBOOK = () => `<h2>Notizbuch – K. Albrecht, Revierförster</h2>
 <p><b>3. Okt.</b> Wieder ein Reh. Zerrissen, nicht gefressen. Wölfe machen so etwas nicht.</p>
 <p><b>7. Okt.</b> Abdrücke am Seeufer. Fünf Zehen. So lang wie mein Unterarm.</p>
-<p><b>9. Okt.</b> Nachts habe ich gegen einen Stamm geklopft. Es hat geantwortet. Dreimal, aus Nordosten.</p>
+<p><b>9. Okt.</b> Nachts habe ich gegen einen Stamm geklopft. Es hat geantwortet. Dreimal, aus ${CFG.LAIR.dir}.</p>
 <p><b>11. Okt.</b> Es meidet Feuer und grelles Licht. Die roten Fackeln halten es fern, wenigstens eine Weile. Am Lagerfeuer wagt es sich nicht heran. Noch nicht.</p>
 <p><b>13. Okt.</b> Ich habe Fleisch ausgelegt. Es kam. Es hat sich hingehockt und gefressen wie ein Mensch. Mit einer Falle daneben hätte ich es vielleicht halten können.</p>
-<p><b>14. Okt.</b> Es wirft Steine. Es versteht, was ein Gewehr ist. Wenn es verletzt ist, flieht es zur Höhle unter den Felsen im Nordosten, am Fuß der Berge. Dort heilt es. Man darf ihm keine Ruhe lassen.</p>
+<p><b>14. Okt.</b> Es wirft Steine. Es versteht, was ein Gewehr ist. Wenn es verletzt ist, flieht es zur Höhle unter den Felsen im ${CFG.LAIR.dir}, am Fuß der Berge. Dort heilt es. Man darf ihm keine Ruhe lassen.</p>
 <p><b>16. Okt.</b> Jede Nacht kommt es näher. Es steht am Waldrand und sieht zur Hütte. Ich glaube, es lernt. Ich gehe morgen ins Tal und hole Hilfe. Ich</p>`;
 
 export class Hud {
@@ -169,7 +170,7 @@ export class Hud {
 
   showNote() {
     G.readHut = true;
-    $("paperText").innerHTML = NOTEBOOK;
+    $("paperText").innerHTML = NOTEBOOK();
     this.openOverlay("read");
   }
 
@@ -266,7 +267,7 @@ export class Hud {
       const x = W / 2 + (rel / span) * W;
       c.globalAlpha = 0.85;
       c.fillStyle = col;
-      c.fillText(txt, x, 25);
+      c.fillText(txt === "S" ? `S ${Math.round(Math.hypot(mx - pp.x, mz - pp.z))}m` : txt, x, 25);
     }
     c.globalAlpha = 1;
     // Richtung zum Camp
@@ -437,7 +438,7 @@ export class Hud {
       "Das Klopfholz [8] verrät dir, aus welcher Richtung es antwortet.",
       "Die Ausrüstungskiste im Camp füllt sich jeden Morgen wieder auf.",
     ];
-    if (G.readHut) tips.push("Der Förster schrieb: Verletzt flieht es zur Höhle im Nordosten.");
+    if (G.readHut) tips.push(`Der Förster schrieb: Verletzt flieht es zur Höhle im ${CFG.LAIR.dir}.`);
     tips.push(
       "Das Lagerfeuer schützt das Camp nur, solange es brennt: Holz vom Stapel oder von umgestürzten Stämmen nachlegen.",
       "Der Generator neben dem Bauwagen versorgt Licht und Monitore – Benzin aus der Kiste nachfüllen.",
@@ -480,7 +481,7 @@ export class Hud {
       const p = st.pages[i];
       h += `<p><b>${p.date}</b> ${p.text.split("\n").filter(Boolean).join(" ")}</p>`;
     }
-    if (st && st.found.size < 7) h += "<p class='hint'>Weitere Seiten liegen an seiner Strecke nach Nordosten – Pfähle mit rot-weißem Absperrband.</p>";
+    if (st && st.found.size < 7) h += `<p class='hint'>Weitere Seiten liegen an seiner Strecke Richtung Höhle (${CFG.LAIR.dir}) – Pfähle mit rot-weißem Absperrband.</p>`;
     return h + "</div>";
   }
 

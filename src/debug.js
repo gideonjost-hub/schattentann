@@ -39,6 +39,7 @@ export async function debugSheet(views = VIEWS, cols = 3, w = 400, h = 300) {
       sky.update(G.time, camera.position, G.heightAt(v.x, v.z));
       post.update(performance.now() / 1000, sky, 0);
       world.terrain.water.renderReflection?.(renderer, G.scene, camera, 0.5);
+      G.sky.light.shadow.needsUpdate = true;
       post.render();
     };
     for (let k = 0; k < 3; k++) { render(); await new Promise((r) => requestAnimationFrame(r)); }
@@ -129,6 +130,7 @@ export async function debugAnimals(list = ANIMAL_VIEWS, phase = 0.3, cols = 4, W
       for (const m of hidden) m.visible = false;
       sky.update(G.time, cam.position, y);
       post.update(1, sky, 0);
+      G.sky.light.shadow.needsUpdate = true;
       post.render();
       if (k < 2) await new Promise((r) => requestAnimationFrame(r));
     }
@@ -170,6 +172,7 @@ export async function debugHands() {
       world.update(0.016, 1, cam.position);
       sky.update(G.time, cam.position, G.heightAt(cam.position.x, cam.position.z));
       post.update(1, sky, 0);
+      G.sky.light.shadow.needsUpdate = true;
       post.render();
       if (k < 2) await new Promise((r) => requestAnimationFrame(r));
     }

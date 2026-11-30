@@ -275,9 +275,8 @@ export class Items {
     this.muzzleLight = new THREE.PointLight(0xffc27a, 0, 25, 2);
     camera.add(this.muzzleLight);
     this.muzzleLight.position.set(0.2, -0.1, -1);
-    this.photoLight = new THREE.PointLight(0xe8f0ff, 0, 40, 1.4);
-    camera.add(this.photoLight);
-    this.photoLight.position.set(0, 0, -1.2); // vor der Kamera, damit das Viewmodel nicht überstrahlt
+    // Kamerablitz nutzt dasselbe Licht wie das Mündungsfeuer (jede Lichtquelle kostet in jedem Shader)
+    this.photoLight = this.muzzleLight;
     this.irLight = new THREE.PointLight(0xffffff, 0, 45, 1.2);
     scene.add(this.irLight);
     this.flareLights = [0, 1, 2].map(() => {
@@ -431,8 +430,7 @@ export class Items {
     if (this.scoped !== wasScoped) G.audio.scope?.(this.scoped);
 
     // Lichtblitze abklingen lassen
-    this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 900);
-    this.photoLight.intensity = Math.max(0, this.photoLight.intensity - dt * 700);
+    this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 850);
     this.muzzleSprite.visible = this.muzzleLight.intensity > 5;
 
     this.updateInteract(canAct);
@@ -478,6 +476,8 @@ export class Items {
     this.shotT = G.clock; // Repetiergeräusch folgt (audio.boltCycle)
     G.audio.boltCycle?.(0.3);
     G.player.shake = Math.max(G.player.shake, 0.35);
+    this.muzzleLight.color.setHex(0xffc27a);
+    this.muzzleLight.distance = 25;
     this.muzzleLight.intensity = 120;
     this.muzzleSprite.material.rotation = Math.random() * 6;
     G.audio.gunshot();
@@ -519,6 +519,8 @@ export class Items {
   takePhoto() {
     this.photoT = 0;
     this.cool = 1.4;
+    this.photoLight.color.setHex(0xe8f0ff);
+    this.photoLight.distance = 40;
     this.photoLight.intensity = 260;
     G.audio.shutter();
     G.hud.flash();

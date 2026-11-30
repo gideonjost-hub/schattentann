@@ -41,7 +41,8 @@ function baseHeight(x, z) {
 
 const CAMP_H = baseHeight(CFG.CAMP.x, CFG.CAMP.z);
 const HUT_H = baseHeight(CFG.HUT.x, CFG.HUT.z);
-const LAIR_H = baseHeight(CFG.LAIR.x, CFG.LAIR.z);
+// alle möglichen Höhlenplätze werden eingeebnet (welcher genutzt wird, entscheidet die Welt)
+const LAIR_HS = CFG.LAIR_SPOTS.map((s) => baseHeight(s.x, s.z));
 
 function flatten(h, x, z, c, ch, r0, r1) {
   const d = Math.hypot(x - c.x, z - c.z);
@@ -70,7 +71,7 @@ export function heightRaw(x, z) {
   if (dn < L.r * 1.5) h = lerp(h, CFG.WATER - 4.5, smoothstep(L.r * 1.5, L.r * 0.75, dn));
   h = flatten(h, x, z, CFG.CAMP, CAMP_H, 16, 46);
   h = flatten(h, x, z, CFG.HUT, HUT_H, 8, 26);
-  h = flatten(h, x, z, CFG.LAIR, LAIR_H, 9, 22);
+  CFG.LAIR_SPOTS.forEach((s, i) => { h = flatten(h, x, z, s, LAIR_HS[i], 9, 22); });
   const dr = roadDist(x, z);
   if (dr < 7) h -= (1 - smoothstep(1.5, 7, dr)) * 0.3;
   return h;

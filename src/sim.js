@@ -46,9 +46,7 @@ export async function runSim(opts = {}) {
   G.end = (win, kind = win ? "kill" : "death") => { if (!ended) ended = { win, kind, day: G.day, time: G.time }; G.over = true; };
   G.simulating = true;
   // jede Runde eine neue Welt (wie im echten Spiel) und der gewünschte Schwierigkeitsgrad
-  G.seed = opts.seed ?? 1 + Math.floor(Math.random() * 2 ** 30);
-  G.clues.reset(G.seed);
-  G.story?.reset(G.seed);
+  G.applySeed(opts.seed ?? 1 + Math.floor(Math.random() * 2 ** 30), true);
   G.setDifficulty?.(opts.diff || "jaeger");
   G.running = true;
   G.paused = false;

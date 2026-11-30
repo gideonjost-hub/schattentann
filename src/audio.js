@@ -505,7 +505,8 @@ export class AudioSys {
     this.tick(t, 2600, 0.12, 0.025); // Kammerstängel hoch
     // zurückziehen: Gleiten + harter Anschlag
     this.noise(t + 0.12, 0.12).connect(this.filt("bandpass", 4200, 1.5)).connect(this.env(t + 0.12, 0.03, 0.05, 0.09)).connect(this.flat(0.02));
-    this.tick(t + 0.24, 2100, 0.22, 0.04);
+    this.tick(t + 0.24, 2100, 0.32, 0.04);
+    this.clack(t + 0.24, 0.22, 190);
     // Hülse landet im Gras/Laub (oder klingelt auf Holz)
     const wood = G.player?.inCabin;
     for (const [off, f] of [[0.62, wood ? 5200 : 6400], [0.7, wood ? 4300 : 5600]]) {
@@ -513,7 +514,8 @@ export class AudioSys {
     }
     // vorschieben + verriegeln
     this.noise(t + 0.38, 0.1).connect(this.filt("bandpass", 3800, 1.5)).connect(this.env(t + 0.38, 0.02, 0.045, 0.08)).connect(this.flat(0.02));
-    this.tick(t + 0.48, 2400, 0.2, 0.035);
+    this.tick(t + 0.48, 2400, 0.3, 0.035);
+    this.clack(t + 0.48, 0.24, 200);
     this.tick(t + 0.58, 1800, 0.16, 0.03);
   }
 
@@ -712,22 +714,40 @@ export class AudioSys {
   }
 
   /** Nachladen: Kammer auf, n Patronen einschieben, Kammer zu (passt zur 2-s-Animation) */
+  /** dumpfer Metall-Anschlag (Verschluss rastet ein) – gibt der Mechanik Gewicht */
+  clack(t, v = 0.3, f = 210) {
+    const o = this.osc("sine", f, t, 0.07);
+    o.frequency.exponentialRampToValueAtTime(f * 0.6, t + 0.06);
+    o.connect(this.env(t, 0.001, v, 0.06)).connect(this.flat(0.03));
+    this.noise(t, 0.035).connect(this.filt("bandpass", 1700, 1.8)).connect(this.env(t, 0.001, v * 0.8, 0.035)).connect(this.flat(0.03));
+  }
+
+  /** Nachladen: Kammer auf, n Patronen einschieben, Kammer zu (passt zur 2-s-Animation).
+   *  Deutlich hörbar (früher ging es neben dem Schuss unter). */
   reload(n = 4) {
     if (!this.ok) return;
     const t = this.now;
-    this.tick(t + 0.05, 2600, 0.12, 0.025);
-    this.noise(t + 0.12, 0.1).connect(this.filt("bandpass", 4200, 1.5)).connect(this.env(t + 0.12, 0.03, 0.045, 0.08)).connect(this.flat(0));
-    this.tick(t + 0.24, 2100, 0.2, 0.04);
+    // Kammerstängel hoch + zurück
+    this.tick(t + 0.05, 2600, 0.3, 0.03);
+    this.clack(t + 0.06, 0.18, 260);
+    this.noise(t + 0.12, 0.1).connect(this.filt("bandpass", 4200, 1.5)).connect(this.env(t + 0.12, 0.03, 0.12, 0.08)).connect(this.flat(0));
+    this.tick(t + 0.24, 2100, 0.45, 0.045);
+    this.clack(t + 0.24, 0.32, 190);
     const k = Math.max(1, Math.min(5, n));
     for (let i = 0; i < k; i++) {
       const st = t + 0.62 + i * (0.95 / k);
-      // Patrone ins Magazin drücken: Schnappen + leichtes Klingeln
-      this.tick(st, 3400, 0.16, 0.02);
-      this.osc("sine", 5200 + i * 140, st + 0.01, 0.05).connect(this.env(st + 0.01, 0.001, 0.012, 0.05)).connect(this.flat(0));
+      // Patrone in die Kammer drücken: Messing schabt, Feder schnappt, leises Klingeln
+      this.noise(st - 0.04, 0.05).connect(this.filt("bandpass", 3000, 2)).connect(this.env(st - 0.04, 0.01, 0.08, 0.04)).connect(this.flat(0));
+      this.tick(st, 3400, 0.38, 0.025);
+      this.clack(st + 0.005, 0.12, 320);
+      this.osc("sine", 5200 + i * 140, st + 0.01, 0.06).connect(this.env(st + 0.01, 0.001, 0.03, 0.06)).connect(this.flat(0));
     }
-    this.noise(t + 1.68, 0.1).connect(this.filt("bandpass", 3800, 1.5)).connect(this.env(t + 1.68, 0.02, 0.045, 0.08)).connect(this.flat(0));
-    this.tick(t + 1.78, 2400, 0.2, 0.035);
-    this.tick(t + 1.86, 1800, 0.15, 0.03);
+    // vorschieben + verriegeln
+    this.noise(t + 1.68, 0.1).connect(this.filt("bandpass", 3800, 1.5)).connect(this.env(t + 1.68, 0.02, 0.12, 0.08)).connect(this.flat(0));
+    this.tick(t + 1.78, 2400, 0.45, 0.04);
+    this.clack(t + 1.78, 0.34, 200);
+    this.tick(t + 1.86, 1800, 0.35, 0.035);
+    this.clack(t + 1.86, 0.25, 170);
   }
 
   shutter() {

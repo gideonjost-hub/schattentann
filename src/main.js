@@ -125,6 +125,20 @@ function beginPlay() {
   $("hud").classList.remove("hidden");
   G.running = true;
 }
+/** Welt aus dem Startwert: Höhlenplatz, Nest, Spuren, Albrechts Strecke. fresh = neues Spiel (Kreatur in die Höhle) */
+G.applySeed = (seed, fresh = false) => {
+  G.seed = seed;
+  G.world.setLair(seed === 777 ? 0 : seed % CFG.LAIR_SPOTS.length); // 777 = alte Spielstände: Höhle im Nordosten
+  G.hunt.moveNest();
+  G.clues.reset(seed);
+  G.story.reset(seed);
+  if (fresh) {
+    const L = CFG.LAIR;
+    G.creature.pos.set(L.x, heightAt(L.x, L.z), L.z);
+    G.creature.setState("rest");
+  }
+};
+
 /** Schwierigkeitsgrad anwenden (neues Spiel: Kreatur mit vollem Leben) */
 G.setDifficulty = (key, fresh = true) => {
   G.diff = DIFFS[key] ? key : "jaeger";
@@ -141,9 +155,7 @@ showDiff();
 $("startBtn").addEventListener("click", () => {
   deleteSave();
   // neue Welt: Spuren, Kadaver, Kratzbäume jedes Mal anders verteilt
-  G.seed = 1 + Math.floor(Math.random() * 2 ** 30);
-  G.clues.reset(G.seed);
-  G.story.reset(G.seed);
+  G.applySeed(1 + Math.floor(Math.random() * 2 ** 30), true);
   G.setDifficulty(diffSel.value);
   beginPlay();
   setTimeout(() => G.hud.note("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", 8), 600);
@@ -302,6 +314,12 @@ capCanvas.height = 216;
 function frame(now) {
   requestAnimationFrame(frame);
   if (G.simulating) return; // Balancing-Simulation läuft ohne Rendern
+  // Entwicklermodus: Zeichenaufrufe über das ganze Bild zählen (alle Durchgänge, nicht nur den letzten)
+  if (G.routes?.on) {
+    renderer.info.autoReset = false;
+    G.perf = { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, ms: now - last };
+    renderer.info.reset();
+  } else renderer.info.autoReset = true;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
@@ -339,7 +357,12 @@ function frame(now) {
   ATMO.uTime.value = tSec;
   ATMO.uWind.value = 0.65 + 0.45 * Math.max(0, Math.sin(tSec * 0.13) * Math.sin(tSec * 0.071 + 1)) + 0.15 * Math.sin(tSec * 0.5);
   G.world.update(dt, tSec, camera.position);
-  G.sky.update(G.time, camera.position, heightAt(camera.position.x, camera.position.z));
+  // Schattenkarte nur jedes zweite Bild neu (halbiert die Schatten-Zeichenaufrufe; Sonne/Objekte bewegen sich langsam)
+  const shadowTick = ((G.frameNo = (G.frameNo || 0) + 1) & 1) === 0;
+  G.sky.update(G.time, camera.position, heightAt(camera.position.x, camera.position.z), shadowTick);
+  // nur der Sonnen-/Mondschatten wird gedrosselt; die Taschenlampe bleibt jedes Bild aktuell
+  G.sky.light.shadow.autoUpdate = false;
+  G.sky.light.shadow.needsUpdate = shadowTick;
   post.update(tSec, G.sky, nightFactor());
 
   if (innerWidth < 2 || innerHeight < 2) { Input.endFrame(); return; }

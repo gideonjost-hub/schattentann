@@ -95,8 +95,10 @@ const GradeShader = {
 export const QUALITY = {
   // msaa = Kantenglättung (Mehrfachabtastung); zusammen mit Alpha-to-Coverage glättet sie auch Blätter & Gras
   niedrig: { pixelRatio: 0.85, msaa: 2, bloom: false, rays: false, shadow: 1024, grassRadius: 2, treeNear: 70, flashShadow: false, reflection: false },
-  mittel: { pixelRatio: 1.0, msaa: 4, bloom: true, rays: true, shadow: 2048, grassRadius: 3, treeNear: 110, flashShadow: true, reflection: false },
-  hoch: { pixelRatio: 1.5, msaa: 8, bloom: true, rays: true, shadow: 4096, grassRadius: 4, treeNear: 150, flashShadow: true, reflection: true },
+  mittel: { pixelRatio: 1.0, msaa: 4, bloom: true, rays: true, shadow: 2048, grassRadius: 3, treeNear: 110, flashShadow: false, reflection: false },
+  // "hoch" rendert nativ (früher 1,5-fach + 8× MSAA = auf 1440p intern über 4K mal 8 – zu viel für 60 FPS)
+  hoch: { pixelRatio: 1.0, msaa: 4, bloom: true, rays: true, shadow: 4096, grassRadius: 4, treeNear: 150, flashShadow: true, reflection: true },
+  ultra: { pixelRatio: 1.5, msaa: 8, bloom: true, rays: true, shadow: 4096, grassRadius: 4, treeNear: 150, flashShadow: true, reflection: true },
 };
 
 export class Post {

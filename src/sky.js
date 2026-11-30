@@ -162,7 +162,8 @@ export class Sky {
     this.mist = 0;
   }
 
-  update(time, camPos, groundY = camPos.y - 1.7) {
+  /** shadowTick: nur in Bildern mit neuer Schattenkarte die Schattenkamera nachführen (sonst zittern Schatten) */
+  update(time, camPos, groundY = camPos.y - 1.7, shadowTick = true) {
     const t = ((time % 24) + 24) % 24;
     // Sonnenbogen: Aufgang 6:00, Untergang 19:30 (Tag länger als Nacht)
     const SR = CFG.SUNRISE, SS = CFG.SUNSET;
@@ -214,12 +215,19 @@ export class Sky {
     }
     // Schattenkamera auf Texel-Raster einrasten (weniger Flimmern)
     const snap = 140 / 2048;
-    L.target.position.set(
-      Math.round(camPos.x / snap) * snap,
-      camPos.y,
-      Math.round(camPos.z / snap) * snap
-    );
-    L.position.add(L.target.position).sub(camPos);
+    if (shadowTick || !this._lp) {
+      L.target.position.set(
+        Math.round(camPos.x / snap) * snap,
+        camPos.y,
+        Math.round(camPos.z / snap) * snap
+      );
+      L.position.add(L.target.position).sub(camPos);
+      (this._lp ??= new THREE.Vector3()).copy(L.position);
+      (this._lt ??= new THREE.Vector3()).copy(L.target.position);
+    } else {
+      L.position.copy(this._lp);
+      L.target.position.copy(this._lt);
+    }
 
     this.hemi.intensity = (0.22 + day * 0.8) * (1 - W.dark * 0.25) + flash * 1.5;
     this.hemi.color.copy(top).lerp(C(0xb0bccc), 0.5 * day).lerp(C(0x334466), 1 - day);

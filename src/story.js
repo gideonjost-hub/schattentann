@@ -3,7 +3,7 @@
 // nachgeahmten Stimmen gelockt hat. Dazu sein verlassenes Lager und – im Unterschlupf – was von ihm übrig ist.
 import * as THREE from "three";
 import { CFG, G } from "./state.js";
-import { heightAt, slopeAt, inLake } from "./terrain.js";
+import { heightAt, slopeAt, inLake, forestDensity } from "./terrain.js";
 import { addCollider, removeCollider, CLEARINGS } from "./world.js";
 import { mulberry32 } from "./util.js";
 
@@ -15,7 +15,7 @@ export const PAGES = [
   { date: "18. Okt.", text: "Die Rufe kommen jede Nacht, immer aus einer anderen Richtung. Einmal klang es wie das Klopfen, mit dem ich es gerufen habe – aber falsch. Zu schnell. Wie ein Kind, das etwas nachmacht, das es nicht versteht." },
   { date: "19. Okt.", text: "Es hat meine Schritte nachgemacht. Ich bleibe stehen – es bleibt stehen. Ich gehe weiter – es geht weiter. Vierzig Meter hinter mir, im Dunkeln. Ich habe mich nicht umgedreht. Ich weiß nicht, ob das richtig war." },
   { date: "20. Okt.", text: "Lager am Hang. Das Funkgerät rauscht nachts, obwohl ich es ausgeschaltet habe. Eine Stimme sagt „Hier Talbach“. Talbach meldet sich nie nach zehn Uhr. Ich habe nicht geantwortet." },
-  { date: "21. Okt.", text: "Es war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch. Es will, dass ich weiß, dass es da war. Ich gehe weiter nach Osten." },
+  { date: "21. Okt.", text: "Es war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch. Es will, dass ich weiß, dass es da war. Ich folge seinen Spuren weiter." },
   { date: "22. Okt.", text: "Ich habe das Nest gesehen. Unter den Felsen am Fuß der Berge. Dort schläft es, dort heilen seine Wunden. Wer das Nest anzündet, nimmt ihm den einzigen Ort, an dem es sicher ist. Ich habe noch zwei Fackeln." },
   { date: "23. Okt.", text: "Es hat meinen Namen gerufen. Mit meiner Stimme. Ich stand am Eingang und habe mich selbst aus der Dunkelheit rufen hören.\n\nWenn du das liest: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.\n\n– K. A." },
 ];
@@ -139,7 +139,8 @@ export class Story {
     this.objects = [];
     for (const c of this.colliders || []) removeCollider(c);
     this.colliders = [];
-    CLEARINGS.length = 0;
+    // nur die eigenen Freiflächen entfernen (Hütte usw. bleiben)
+    for (let k = CLEARINGS.length - 1; k >= 0; k--) if (CLEARINGS[k].owner === "story") CLEARINGS.splice(k, 1);
     G.world?.grass?.refresh?.();
     this.found = new Set();
     this.campFound = false;
@@ -148,18 +149,24 @@ export class Story {
     const H = CFG.HUT, L = CFG.LAIR;
     const dx = L.x - H.x, dz = L.z - H.z, len = Math.hypot(dx, dz);
     const nx = -dz / len, nz = dx / len; // quer zur Strecke
+    // Seiten nah an der Strecke und eher an lichten Stellen (im dichten Wald war das Band kaum zu sehen)
+    const trees = G.world?.treeColliders || [];
     const spot = (t, side) => {
+      let best = null, bs = 1e9;
       for (let k = 0; k < 40; k++) {
-        const s = side + (rnd() - 0.5) * 30 * (k / 20 + 0.5);
+        const s = side + (rnd() - 0.5) * 24;
         const x = H.x + dx * t + nx * s, z = H.z + dz * t + nz * s;
-        if (inLake(x, z, 3) || slopeAt(x, z) > 0.6 || heightAt(x, z) > 55) continue;
-        return { x, z };
+        if (inLake(x, z, 3) || slopeAt(x, z) > 0.5 || heightAt(x, z) > 55) continue;
+        const near = trees.reduce((n, tr) => n + (Math.abs(tr.x - x) < 6 && Math.abs(tr.z - z) < 6 ? 1 : 0), 0);
+        const score = forestDensity(x, z) * 2 + near * 0.6 + Math.abs(s) * 0.01;
+        if (score < bs) { bs = score; best = { x, z }; }
       }
-      return { x: H.x + dx * t, z: H.z + dz * t };
+      return best || { x: H.x + dx * t, z: H.z + dz * t };
     };
     // Seiten 0..5 entlang der Strecke (Seite 3 = Lager), Seite 6 im Unterschlupf
     const ts = [0.1, 0.25, 0.4, 0.55, 0.7, 0.84];
-    this.spots = ts.map((t) => spot(t, (rnd() - 0.5) * 70));
+    this.spots = ts.map((t) => spot(t, (rnd() - 0.5) * 30));
+    this.nearNoted = new Set();
     this.markers = [];
     this.spots.forEach((s, i) => {
       if (i === 3) return; // im Lager
@@ -170,7 +177,7 @@ export class Story {
       this.objects.push(m);
       this.markers.push({ i, m });
       this.colliders.push(addCollider({ x: s.x, z: s.z, r: 0.08, h: 1.9, kind: "pole" }));
-      CLEARINGS.push({ x: s.x, z: s.z, r: 1.6 });
+      CLEARINGS.push({ x: s.x, z: s.z, r: 1.6, owner: "story" });
     });
     // Lager
     const c = this.spots[3];
@@ -180,7 +187,7 @@ export class Story {
     this.scene.add(camp);
     this.objects.push(camp);
     this.campPos = new THREE.Vector3(c.x, heightAt(c.x, c.z) + 0.3, c.z);
-    CLEARINGS.push({ x: c.x + 1, z: c.z, r: 5 });
+    CLEARINGS.push({ x: c.x + 1, z: c.z, r: 5, owner: "story" });
     // auch das Lager ist mit Band markiert
     const cm = markerModel();
     cm.userData.page.visible = false;
@@ -216,7 +223,7 @@ export class Story {
     if (m) m.m.userData.page.visible = false;
     this.read(i);
     const n = this.found.size;
-    G.hud.note(n < PAGES.length ? `Albrechts Tagebuch: ${n}/${PAGES.length} Seiten. Die Seiten liegen an seiner Strecke Richtung Nordosten – achte auf rot-weißes Band.` : "Du hast alle Seiten gefunden. Jetzt weißt du, was mit Albrecht geschehen ist.", 8);
+    G.hud.note(n < PAGES.length ? `Albrechts Tagebuch: ${n}/${PAGES.length} Seiten. Die Seiten liegen an seiner Strecke Richtung ${CFG.LAIR.dir} – achte auf rot-weißes Band.` : "Du hast alle Seiten gefunden. Jetzt weißt du, was mit Albrecht geschehen ist.", 8);
   }
 
   read(i) {
@@ -257,6 +264,15 @@ export class Story {
   }
 
   update(dt, t) {
+    // in der Nähe einer noch nicht gefundenen Seite: einmal darauf aufmerksam machen
+    const pp = G.player.pos;
+    for (const { i, m } of this.markers) {
+      if (i < 0 || this.found.has(i) || this.nearNoted.has(i)) continue;
+      if (Math.hypot(m.position.x - pp.x, m.position.z - pp.z) < 35) {
+        this.nearNoted.add(i);
+        G.hud.note("Zwischen den Bäumen flattert etwas Rot-Weißes. Absperrband?", 6);
+      }
+    }
     // Absperrband flattert im Wind
     for (const { m } of this.markers) {
       const r = m.userData.ribbons;

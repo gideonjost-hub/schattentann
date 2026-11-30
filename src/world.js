@@ -356,7 +356,7 @@ function excluded(x, z, extra = 0) {
   if (Math.abs(x) > HALF - 8 || Math.abs(z) > HALF - 8) return true;
   if (Math.hypot(x - CFG.CAMP.x, z - CFG.CAMP.z) < 34 + extra) return true;
   if (Math.hypot(x - CFG.HUT.x, z - CFG.HUT.z) < 13 + extra) return true;
-  if (Math.hypot(x - CFG.LAIR.x, z - CFG.LAIR.z) < 13 + extra) return true;
+  if (CFG.LAIR_SPOTS.some((s) => Math.hypot(x - s.x, z - s.z) < 13 + extra)) return true;
   if (roadDist(x, z) < 4.2 + extra) return true;
   if (inLake(x, z, 0.8)) return true;
   return false;
@@ -577,9 +577,6 @@ function buildCamp(scene, world) {
   const lanternHalo = makeHalo(0xffb860, 2.2, 1.3);
   lanternHalo.position.copy(cab.spots.outLamp).add(new THREE.Vector3(0, -0.35, -0.45));
   trailer.add(lanternHalo);
-  const lanternLight = new THREE.PointLight(0xffb060, 8, 12, 1.8);
-  lanternLight.position.copy(cab.spots.outLamp);
-  trailer.add(lanternLight);
   const beaconHalo = makeHalo(0xff3020, 1.6, 1.2);
   beaconHalo.position.copy(cab.beacon.position).add(cab.spots.mast);
   trailer.add(beaconHalo);
@@ -725,8 +722,7 @@ function buildCamp(scene, world) {
       const nf = nightFactor() * pw;
       // Bauwagen: Raumlicht, warm leuchtende Fenster, Monitore, Funk-Leuchten, Mast-Blinklicht
       const dim = 0.35 + 0.65 * nightFactor(); // tagsüber reicht weniger Lampenlicht
-      cab.roomLight.intensity = pw * 5 * dim;
-      cab.screenLight.intensity = pw * 1.2;
+      cab.roomLight.intensity = pw * 6 * dim;
       cab.glassMat.emissiveIntensity = nf * 0.5;
       cab.bulbMat.color.setRGB(3, 2.55, 1.9).multiplyScalar(pw);
       cab.lampBulbMat.color.setRGB(4, 3.3, 2.2).multiplyScalar(0.2 + 0.8 * nf);
@@ -738,7 +734,6 @@ function buildCamp(scene, world) {
       cab.beacon.visible = blink;
       beaconHalo.visible = blink && nightFactor() > 0.2;
       postLight.intensity = nf * 35;
-      lanternLight.intensity = nf * 8;
       postHalo.visible = lanternHalo.visible = nf > 0.15;
       postHalo.material.opacity = lanternHalo.material.opacity = nf;
       fireHalo.scale.setScalar((6 + Math.sin(t * 9) * 0.4 + nightFactor() * 2) * (0.5 + 0.5 * fk));
@@ -747,55 +742,152 @@ function buildCamp(scene, world) {
 }
 
 function buildHut(scene, world) {
+  // Blockhütte des Försters: gestapelte Rundstämme mit überstehenden Ecken (zu EINEM Mesh zusammengefasst),
+  // Fenster mit Läden, offene Tür, Veranda mit Bank, Satteldach, Schornstein, Holzstapel. Tür vorne (+z).
   const H = CFG.HUT;
   const hut = new THREE.Group();
-  const wood = WOOD_MAT(0x6a5038), dark = WOOD_MAT(0x3a2c20), roofMat = WOOD_MAT(0x3f3830);
-  const W = 6, D = 5, Hh = 2.8, t = 0.25;
-  hut.add(box(W, Hh, t, wood, 0, Hh / 2, -D / 2));
-  hut.add(box(t, Hh, D, wood, -W / 2, Hh / 2, 0));
-  hut.add(box(t, Hh, D, wood, W / 2, Hh / 2, 0));
-  hut.add(box(2.3, Hh, t, wood, -W / 2 + 1.15, Hh / 2, D / 2));
-  hut.add(box(2.3, Hh, t, wood, W / 2 - 1.15, Hh / 2, D / 2));
-  hut.add(box(1.4, 0.6, t, wood, 0, Hh - 0.3, D / 2));
-  hut.add(box(W - 0.2, 0.05, D - 0.2, dark, 0, 0.03, 0));
-  const r1 = box(W + 0.6, 0.15, D / 2 + 0.9, roofMat, 0, Hh + 0.75, -D / 4 - 0.2);
-  r1.rotation.x = -0.5;
-  const r2 = box(W + 0.6, 0.15, D / 2 + 0.9, roofMat, 0, Hh + 0.75, D / 4 + 0.2);
-  r2.rotation.x = 0.5;
-  hut.add(r1, r2);
-  // Giebel
-  const gable = new THREE.Shape();
-  gable.moveTo(-W / 2, 0); gable.lineTo(W / 2, 0); gable.lineTo(0, 1.35); gable.lineTo(-W / 2, 0);
-  const gGeo = new THREE.ExtrudeGeometry(gable, { depth: 0.2, bevelEnabled: false });
-  for (const z of [-D / 2 - 0.1, D / 2 - 0.1]) {
-    const g = new THREE.Mesh(gGeo, wood);
-    g.position.set(0, Hh, z);
-    g.castShadow = true;
-    hut.add(g);
+  const W = 6, D = 5, Hh = 2.8;
+  const logMat = WOOD_MAT(0x7a5c3e), dark = WOOD_MAT(0x3a2c20), plankM = WOOD_MAT(0x5e4a36);
+  const roofMat = lam(0x3a3530), stone = lam(0x6a6660), glass = lam(0x141a1e, { emissive: 0x0a0d0e });
+  const R = 0.15, STEP = 0.28, rows = Math.round(Hh / STEP);
+  const logs = [];
+  const addLog = (len, x, y, z, alongX) => {
+    const g = new THREE.CylinderGeometry(R, R, len, 9, 1);
+    g.rotateZ(Math.PI / 2); // entlang x
+    if (!alongX) g.rotateY(Math.PI / 2);
+    g.translate(x, y, z);
+    logs.push(g);
+  };
+  /** eine Wand aus Stämmen; gaps = [[von, bis, yUnten, yOben], …] entlang der Wand */
+  const logWall = (alongX, fixed, len, gaps, row0) => {
+    for (let r = 0; r < rows; r++) {
+      const y = R + r * STEP;
+      // Ecken: jede zweite Reihe steht über (Blockbau-Verkämmung)
+      const over = (r + row0) % 2 === 0 ? 0.32 : 0.12;
+      let segs = [[-len / 2 - over, len / 2 + over]];
+      for (const [a, b, y0, y1] of gaps) {
+        if (y + R < y0 || y - R > y1) continue;
+        segs = segs.flatMap(([s, e]) => (b <= s || a >= e ? [[s, e]] : [[s, a], [b, e]].filter(([p, q]) => q - p > 0.05)));
+      }
+      for (const [s, e] of segs) {
+        const m = (s + e) / 2;
+        if (alongX) addLog(e - s, m, y, fixed, true);
+        else addLog(e - s, fixed, y, m, false);
+      }
+    }
+  };
+  const door = [-0.7, 0.7, 0, 2.05];
+  const winSide = [-0.6, 0.6, 1.0, 1.75];
+  logWall(true, D / 2, W, [door, [1.6, 2.5, 1.0, 1.75]], 0); // vorne: Tür + Fenster
+  logWall(true, -D / 2, W, [[-1.8, -0.8, 1.0, 1.75]], 0); // hinten
+  logWall(false, -W / 2, D, [winSide], 1); // links
+  logWall(false, W / 2, D, [winSide], 1); // rechts
+  const logMesh = new THREE.Mesh(mergeGeometries(logs), logMat);
+  logMesh.castShadow = logMesh.receiveShadow = true;
+  hut.add(logMesh);
+  // Steinsockel
+  hut.add(box(W + 0.5, 0.25, D + 0.5, stone, 0, -0.05, 0));
+  // Giebel (Bretter) + Satteldach mit Firstbalken
+  const pitch = 0.5, rise = Math.tan(pitch) * (D / 2 + 0.2);
+  const gable = new THREE.Shape([new THREE.Vector2(-D / 2 - 0.15, 0), new THREE.Vector2(D / 2 + 0.15, 0), new THREE.Vector2(0, rise)]);
+  const gGeo = new THREE.ExtrudeGeometry(gable, { depth: 0.12, bevelEnabled: false });
+  for (const x of [-W / 2 - 0.06, W / 2 - 0.06]) {
+    const gm = new THREE.Mesh(gGeo, plankM);
+    gm.rotation.y = Math.PI / 2;
+    gm.position.set(x, Hh, 0);
+    gm.castShadow = gm.receiveShadow = true;
+    hut.add(gm);
   }
-  // Tisch + Notizbuch + Munition
-  hut.add(box(1.6, 0.08, 0.9, wood, 1.4, 0.85, -1.5));
-  for (const [x, z] of [[0.75, -1.1], [2.05, -1.1], [0.75, -1.9], [2.05, -1.9]]) hut.add(box(0.08, 0.85, 0.08, dark, x, 0.42, z));
+  const roofLen = (D / 2 + 0.9) / Math.cos(pitch);
+  for (const s of [-1, 1]) {
+    const r = box(W + 1.2, 0.14, roofLen, roofMat, 0, Hh + rise / 2 + 0.12, s * (D / 4 + 0.35));
+    r.rotation.x = s * pitch;
+    hut.add(r);
+    // Schindelkanten (Querlatten)
+    for (let i = 0; i < 6; i++) {
+      const k = (i + 0.5) / 6;
+      const lat = box(W + 1.2, 0.04, 0.05, dark, 0, Hh + rise * (1 - k) + 0.21, s * k * (D / 2 + 0.85));
+      lat.rotation.x = s * pitch;
+      hut.add(lat);
+    }
+  }
+  hut.add(box(W + 1.3, 0.14, 0.18, dark, 0, Hh + rise + 0.2, 0)); // First
+  // Schornstein (Stein) hinten rechts
+  hut.add(box(0.7, 2.6, 0.7, stone, W / 2 - 1.0, Hh + 0.8, -D / 2 + 1.0));
+  hut.add(box(0.85, 0.12, 0.85, stone, W / 2 - 1.0, Hh + 2.15, -D / 2 + 1.0));
+  // Fenster: Rahmen, dunkles Glas, Läden
+  const win = (x, z, rotY, w = 0.9) => {
+    const f = new THREE.Group();
+    f.add(box(w + 0.16, 0.1, 0.22, dark, 0, 0.42, 0), box(w + 0.16, 0.1, 0.26, dark, 0, -0.42, 0.02));
+    f.add(box(0.08, 0.8, 0.22, dark, -w / 2 - 0.04, 0, 0), box(0.08, 0.8, 0.22, dark, w / 2 + 0.04, 0, 0));
+    f.add(box(w, 0.75, 0.03, glass, 0, 0, -0.05));
+    f.add(box(0.04, 0.75, 0.05, dark, 0, 0, -0.03));
+    const sh = (s) => { const b = box(w / 2, 0.8, 0.04, plankM, s * (w / 2 + w / 4 + 0.12), 0, 0.16); b.rotation.y = s * 0.25; f.add(b); };
+    sh(-1); sh(1);
+    f.position.set(x, 1.38, z);
+    f.rotation.y = rotY;
+    hut.add(f);
+  };
+  win(2.05, D / 2 + 0.05, 0);
+  win(-1.3, -D / 2 - 0.05, Math.PI);
+  win(-W / 2 - 0.05, 0, -Math.PI / 2, 1.1);
+  win(W / 2 + 0.05, 0, Math.PI / 2, 1.1);
+  // Tür (halb offen) + Rahmen
+  hut.add(box(0.12, 2.1, 0.32, dark, -0.76, 1.05, D / 2), box(0.12, 2.1, 0.32, dark, 0.76, 1.05, D / 2), box(1.64, 0.14, 0.32, dark, 0, 2.12, D / 2));
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(-0.7, 0, D / 2 + 0.1);
+  const dp = box(1.38, 2.0, 0.06, plankM, 0.69, 1.0, 0);
+  doorPivot.add(dp, box(0.05, 0.12, 0.08, lam(0x2a2a2a), 1.2, 1.0, 0.05));
+  doorPivot.rotation.y = -1.25;
+  hut.add(doorPivot);
+  // Veranda: Bretterboden, zwei Pfosten, Bank, Laterne (aus), Hackklotz mit Axt
+  hut.add(box(W + 0.4, 0.1, 1.5, plankM, 0, 0.05, D / 2 + 0.95));
+  for (const x of [-W / 2, W / 2]) { const p = cyl(0.08, 0.09, Hh + 0.2, logMat, 8); p.position.set(x, (Hh + 0.2) / 2, D / 2 + 1.55); hut.add(p); }
+  hut.add(box(1.4, 0.08, 0.35, plankM, -1.9, 0.48, D / 2 + 0.55));
+  for (const x of [-2.45, -1.35]) hut.add(box(0.08, 0.44, 0.3, dark, x, 0.24, D / 2 + 0.55));
+  hut.add(box(0.14, 0.24, 0.14, lam(0x2e2e2a), 1.05, 2.0, D / 2 + 0.2));
+  const stump = cyl(0.3, 0.34, 0.55, logMat, 10);
+  stump.position.set(2.6, 0.28, D / 2 + 2.3);
+  hut.add(stump);
+  const axe = box(0.04, 0.7, 0.04, lam(0x6a4a2a), 2.6, 0.8, D / 2 + 2.3);
+  axe.rotation.z = 0.5;
+  hut.add(axe, box(0.18, 0.1, 0.03, lam(0x707070), 2.48, 0.62, D / 2 + 2.3));
+  // Holzstapel an der linken Wand
+  for (let i = 0; i < 12; i++) {
+    const l = cyl(0.11, 0.11, 0.9, logMat, 7);
+    l.rotation.x = Math.PI / 2;
+    l.position.set(-W / 2 - 0.35 - (i % 2) * 0.05, 0.12 + Math.floor(i / 4) * 0.21, -1.4 + (i % 4) * 0.23);
+    hut.add(l);
+  }
+  // Innen: Dielenboden, Tisch mit Notizbuch + Munition, umgekippter Stuhl, Bett, Regal
+  hut.add(box(W - 0.3, 0.05, D - 0.3, dark, 0, 0.1, 0));
+  hut.add(box(1.6, 0.08, 0.9, plankM, 1.4, 0.85, -1.5));
+  for (const [x, z] of [[0.75, -1.1], [2.05, -1.1], [0.75, -1.9], [2.05, -1.9]]) hut.add(box(0.08, 0.8, 0.08, dark, x, 0.45, z));
   const note = box(0.32, 0.03, 0.24, lam(0xd8d0b8), 1.2, 0.9, -1.4);
   hut.add(note);
   const ammo = box(0.35, 0.2, 0.22, lam(0x5b6b3a), 1.8, 0.99, -1.6);
   hut.add(ammo);
-  // umgekippter Stuhl
-  const chair = box(0.5, 0.08, 0.5, wood, -1.2, 0.25, -0.5);
+  const chair = box(0.5, 0.08, 0.5, plankM, -0.4, 0.3, -0.6);
   chair.rotation.z = 1.3;
   hut.add(chair);
+  hut.add(box(0.9, 0.35, 2.0, dark, -2.35, 0.3, -1.2), box(0.85, 0.12, 1.9, lam(0x5a5040), -2.35, 0.52, -1.2), box(0.8, 0.05, 1.0, lam(0x6a2a20), -2.35, 0.6, -0.9));
+  for (const y of [1.2, 1.7]) hut.add(box(1.2, 0.04, 0.3, plankM, 0.3, y, -D / 2 + 0.35));
+  for (let i = 0; i < 5; i++) { const j = cyl(0.05, 0.05, 0.16, lam([0x8a6a3a, 0x4a5a3a, 0x6a3a2a][i % 3]), 7); j.position.set(-0.1 + i * 0.2, 1.3, -D / 2 + 0.35); hut.add(j); }
   placeGroup(scene, hut, H.x, H.z, 0);
+  CLEARINGS.push({ x: H.x, z: H.z, r: 3.6 }, { x: H.x, z: H.z + 3.2, r: 2.2 }); // kein Gras durch Dielen und Veranda
 
-  // Wand-Kollider
-  const v = new THREE.Vector3();
-  const wallPts = [];
-  for (let x = -W / 2; x <= W / 2; x += 0.6) wallPts.push([x, -D / 2]);
-  for (let z = -D / 2; z <= D / 2; z += 0.6) { wallPts.push([-W / 2, z]); wallPts.push([W / 2, z]); }
-  for (let x = -W / 2; x <= W / 2; x += 0.6) if (Math.abs(x) > 0.85) wallPts.push([x, D / 2]);
-  for (const [x, z] of wallPts) {
-    v.set(x, 0, z).applyMatrix4(hut.matrixWorld);
-    addCollider({ x: v.x, z: v.z, r: 0.35, h: 3, kind: "building" });
-  }
+  // Wände als Segmente (Tür bleibt offen)
+  const P = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(hut.matrixWorld);
+  const y0 = hut.position.y, y1 = y0 + Hh + rise;
+  const seg = (ax, az, bx, bz) => { const a = P(ax, az), b = P(bx, bz); addWall(a.x, a.z, b.x, b.z, y0, y1, 0.17); };
+  seg(-W / 2, -D / 2, W / 2, -D / 2);
+  seg(-W / 2, -D / 2, -W / 2, D / 2);
+  seg(W / 2, -D / 2, W / 2, D / 2);
+  seg(-W / 2, D / 2, -0.75, D / 2);
+  seg(0.75, D / 2, W / 2, D / 2);
+  for (const x of [-W / 2, W / 2]) { const p = P(x, D / 2 + 1.55); addCollider({ x: p.x, z: p.z, r: 0.12, h: Hh, kind: "pole" }); }
+  const sp = P(2.6, D / 2 + 2.3);
+  addCollider({ x: sp.x, z: sp.z, r: 0.35, h: 0.6, kind: "stump" });
 
   const notePos = new THREE.Vector3(1.2, 0.9, -1.4).applyMatrix4(hut.matrixWorld);
   const ammoPos = new THREE.Vector3(1.8, 1.0, -1.6).applyMatrix4(hut.matrixWorld);
@@ -821,6 +913,7 @@ function buildHut(scene, world) {
 
 function buildLair(scene, world) {
   const Lr = CFG.LAIR;
+  const colliders = [];
   const toCenter = Math.atan2(-Lr.x, -Lr.z); // Öffnung zeigt Richtung Kartenmitte
   const rockMat = ROCK_MAT();
   const geos = [rockGeometry(11), rockGeometry(12), rockGeometry(13)];
@@ -838,7 +931,7 @@ function buildLair(scene, world) {
     m.rotation.y = i;
     m.castShadow = m.receiveShadow = true;
     group.add(m);
-    addCollider({ x, z, r: s * 0.85, h: s * 1.4, kind: "rock" });
+    colliders.push(addCollider({ x, z, r: s * 0.85, h: s * 1.4, kind: "rock" }));
   }
   const roof = new THREE.Mesh(geos[0], rockMat);
   roof.position.set(Lr.x, y0 + 5.2, Lr.z);
@@ -871,7 +964,7 @@ function buildLair(scene, world) {
   skull.position.set(Lr.x + 2.5, y0 + 0.12, Lr.z - 1);
   group.add(skull);
   scene.add(group);
-  return { entrance: { x: Lr.x + Math.sin(toCenter) * 9, z: Lr.z + Math.cos(toCenter) * 9 } };
+  return { entrance: { x: Lr.x + Math.sin(toCenter) * 9, z: Lr.z + Math.cos(toCenter) * 9 }, group, colliders };
 }
 
 // ------------------------------------------------------------------
@@ -925,6 +1018,18 @@ export function buildWorld(scene) {
   world.camp = buildCamp(scene, world);
   buildHut(scene, world);
   world.lair = buildLair(scene, world);
+  /** Höhle an Platz i (CFG.LAIR_SPOTS) aufbauen – je Welt verschieden. world.lair bleibt dasselbe Objekt. */
+  world.setLair = (i) => {
+    i = ((i % CFG.LAIR_SPOTS.length) + CFG.LAIR_SPOTS.length) % CFG.LAIR_SPOTS.length;
+    if (CFG.LAIR.index === i && world.lair.group) return;
+    scene.remove(world.lair.group);
+    for (const c of world.lair.colliders) removeCollider(c);
+    Object.assign(CFG.LAIR, CFG.LAIR_SPOTS[i], { index: i });
+    const nl = buildLair(scene, world);
+    world.lair.entrance = nl.entrance;
+    world.lair.group = nl.group;
+    world.lair.colliders = nl.colliders;
+  };
   world.mapImage = buildMapImage();
   world.road = ROAD;
   world.quality = { treeNear: 110 };

@@ -6,7 +6,14 @@ export const CFG = {
   SEG: 256,
   WATER: -1.5,
   CAMP: { x: -60, z: 170 },
-  LAIR: { x: 238, z: -238 },
+  // Höhle: einer von vier Plätzen am Fuß der Berge, je Welt (world.setLair); CFG.LAIR wird dabei umgesetzt
+  LAIR_SPOTS: [
+    { x: 238, z: -238, dir: "Nordosten" },
+    { x: 0, z: -322, dir: "Norden" },
+    { x: 326, z: 8, dir: "Osten" },
+    { x: 292, z: 188, dir: "Südosten" },
+  ],
+  LAIR: { x: 238, z: -238, dir: "Nordosten", index: 0 },
   LAKE: { x: 110, z: 30, r: 62 },
   HUT: { x: -225, z: -165 },
   SECONDS_PER_HOUR: 40, // 16 Minuten pro Spieltag

@@ -205,6 +205,7 @@ export class RouteDebug {
     const raidIn = cr.lastRaid != null ? Math.max(0, fmt(600 - (G.clock - cr.lastRaid))) : 0;
     this.box.textContent =
       `ENTWICKLERMODUS (F9)\n` +
+      `Leistung: ${this.perfLine()}\n` +
       `Der Hohle: ${STATE_DE[cr.state] || cr.state} (${fmt(cr.stateTime)} s)\n` +
       `  Phase ${cr.phase} · Wut ${cr.anger || 0} · HP ${fmt(cr.hp)}/${cr.maxHp} · ${fmt(cr.distanceToPlayer())} m\n` +
       `  Pos ${fmt(cr.pos.x)} / ${fmt(cr.pos.z)}${tg ? ` → Ziel ${fmt(tg.x)} / ${fmt(tg.z)}` : ""}\n` +
@@ -214,6 +215,15 @@ export class RouteDebug {
       `Wetter: ${W?.name ?? "-"}${W ? ` (Wechsel ${fmt(Math.max(0, W.next - G.time) * 10) / 10} h)` : ""}\n` +
       `Feuer ${fmt(camp?.fuel ?? 0)} % · Strom ${camp?.power() ? "an" : "aus"}${camp?.cableCut ? " (Kabel!)" : ""}\n` +
       `Du: ${fmt(pl.pos.x)} / ${fmt(pl.pos.z)}${pl.elevated ? " · Hochsitz" : ""}${pl.inCabin ? " · Bauwagen" : ""}${pl.inCamp ? " · Camp" : ""}`;
+  }
+
+  /** FPS (geglättet), Bildzeit, Zeichenaufrufe und Dreiecke des letzten Bildes */
+  perfLine() {
+    const p = G.perf;
+    if (!p) return "–";
+    this.msAvg = this.msAvg ? this.msAvg * 0.92 + p.ms * 0.08 : p.ms;
+    const q = localStorage.getItem("schattentann.quality") || "mittel";
+    return `${Math.round(1000 / this.msAvg)} FPS (${this.msAvg.toFixed(1)} ms) · ${p.calls} Aufrufe · ${Math.round(p.tris / 1000)}k Dreiecke · ${q}`;
   }
 
   drawMap() {

@@ -128,10 +128,8 @@ export function loadGame() {
   }
 
   // gleiche Welt wie beim Speichern (Spuren-Verteilung), Schwierigkeit
-  G.seed = d.g.seed ?? 777;
-  if (G.clues.seedValue !== G.seed) G.clues.reset(G.seed);
+  G.applySeed(d.g.seed ?? 777); // gleiche Welt: Höhle, Spuren, Albrechts Strecke
   if (G.story) {
-    G.story.reset(G.seed);
     if (d.story) {
       for (const i of d.story.found) { G.story.found.add(i); const m = G.story.markers.find((k) => k.i === i); if (m) m.m.userData.page.visible = false; }
       G.story.campFound = !!d.story.camp; G.story.remainsFound = !!d.story.remains;

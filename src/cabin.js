@@ -34,7 +34,7 @@ function canvasTex(w, h, draw, repeat = true) {
 }
 
 /** Bretter: vertical = senkrechte Bretter (außen), sonst waagerecht (innen). 1 Textur = 1,6 m */
-function plankTex(base, seed, vertical, worn = 0) {
+export function plankTex(base, seed, vertical, worn = 0) {
   const rnd = mulberry32(seed);
   return canvasTex(256, 256, (g, w, h) => {
     const n = 8, bw = w / n;
@@ -420,12 +420,10 @@ export function buildCabin() {
   g.add(shade);
   const bulb = mesh(new THREE.SphereGeometry(0.05, 8, 6), bulbMat, 0.3, EAVE - 0.09, 0, false);
   g.add(bulb);
-  const roomLight = new THREE.PointLight(0xffe0b8, 0, 5.5, 1.6);
+  // ein Licht für Raum und Türbereich (Licht geht ohne Schatten durch die Wände – reicht für die Treppe)
+  const roomLight = new THREE.PointLight(0xffe0b8, 0, 7.5, 1.6);
   roomLight.position.set(0.3, EAVE - 0.2, 0);
   g.add(roomLight);
-  const screenLight = new THREE.PointLight(0x9fc8b0, 0, 3.2, 1.8);
-  screenLight.position.set(1.25, dTop + 0.5, -0.45);
-  g.add(screenLight);
 
   // ---------------- Antennenmast ----------------
   const mast = new THREE.Group();
@@ -462,7 +460,7 @@ export function buildCabin() {
 
   return {
     group: g,
-    screenTex, atlas, actx, screenMat, glassMat, roomLight, screenLight, bulbMat, lampBulbMat, beacon, ledRed, ledGreen, dispMat,
+    screenTex, atlas, actx, screenMat, glassMat, roomLight, bulbMat, lampBulbMat, beacon, ledRed, ledGreen, dispMat,
     // Positionen (lokal) für Interaktionen, Kollision und Böden
     spots: {
       radio: new THREE.Vector3(radioX, dTop + 0.18, radioZ + 0.25),

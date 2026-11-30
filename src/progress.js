@@ -311,7 +311,7 @@ export class Progress {
       { text: "Fotografiere Spuren [2] und melde 5 Beweispunkte per Funkgerät im Bauwagen.", done: this.reported >= 5 },
       { text: "Erlege ein Reh oder Wildschwein, nimm das Fleisch [E] und lege es als Köder aus [5].", done: this.meatPlaced },
       { text: "Beobachte nachts die Monitore im Bauwagen, bis eine Wildkamera den Hohlen erwischt.", done: this.camCreature },
-      { text: "Finde die Höhle des Hohlen im Nordosten.", done: !!G.clues?.lair?.discovered },
+      { text: `Finde die Höhle des Hohlen im ${CFG.LAIR.dir}.`, done: !!G.clues?.lair?.discovered },
       {
         text: this.heli ? "Halte am Landeplatz südlich vom Feuer durch, bis der Hubschrauber landet!"
           : this.extractReady ? "Erlege den Hohlen – oder fordere per Funkgerät [H] die Abholung an."
