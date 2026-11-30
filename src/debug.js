@@ -1,6 +1,5 @@
 // Entwickler-Hilfe: rendert feste Kontrollansichten in ein einziges Rasterbild (spart viele Screenshots).
 // Aufruf in der Konsole: await G.debugSheet()  -> zeigt ein Overlay; Klick schließt es.
-import * as THREE from "three";
 import { G } from "./state.js";
 
 /** Kontrollansichten: Name, Position (x, z), Augenhöhe, Blickziel (x, y-Versatz, z), Uhrzeit */

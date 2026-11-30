@@ -2,7 +2,6 @@
 import * as THREE from "three";
 import { CFG, G } from "../state.js";
 import { HEIGHTS, heightAt } from "../terrain.js";
-import { ATMO } from "./atmo.js";
 import { mulberry32 } from "../util.js";
 
 /** kachelbare Normal-Map aus überlagerten Sinuswellen */

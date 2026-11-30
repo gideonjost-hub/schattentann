@@ -420,7 +420,12 @@ export class Hud {
       "Der Generator neben dem Bauwagen versorgt Licht und Monitore – Benzin aus der Kiste nachfüllen.",
       "Klopfe [8] an zwei verschiedenen Orten: Die Antworten erscheinen als Linien auf der Karte. Wo sie sich kreuzen, ist es.",
       "Kratzbäume liefern Haarproben, Fußabdrücke mit Gips (aus der Kiste) einen Abdruck – beides zählt als Beweis.",
+      "Hochsitze (Karte: □) stehen an Lichtungen. Oben kommen Wölfe nicht an dich heran – mit dem Zielfernrohr [RMB] siehst du weit. Rüttelt es am Sitz: schießen!",
+      "Getroffen blutet es eine Weile. Die Blutspur [E] verrät die Richtung – und eine Probe zählt als Beweis.",
+      "Regen wäscht alte Spuren weg, frische stehen scharf im Schlamm. Im Nebel sieht es dich schlechter – und du es.",
+      "Gehst du nachts weit weg, kann es ins leere Camp kommen. Ein herausgerissenes Kabel flickst du am Generator [E].",
     );
+    if (G.story?.found.size) tips.push("Albrecht schrieb: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.");
     const imgs = (arr) => arr.map((p) => `<figure><img src="${p.url}"><figcaption>${p.label}</figcaption></figure>`).join("") || "<p class='none'>Keine Aufnahmen.</p>";
     j.innerHTML = `
       <div class="jcol">
@@ -464,7 +469,14 @@ export class Hud {
       death: ["Der Wald hat dich geholt.", "Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang."],
     }[kind] || ["", ""];
     $("endTitle").textContent = T[0];
+    // Albrechts Schicksal: je nachdem, wie viel man herausgefunden hat
+    const st = G.story;
+    const pages = st?.found.size ?? 0;
+    if (st?.remainsFound) T[1] += " Albrechts Hut hast du mitgenommen. Seine Familie wird endlich wissen, was geschah.";
+    else if (pages >= 4) T[1] += " Was mit Albrecht geschehen ist, ahnst du aus seinen Seiten. Gefunden hast du ihn nicht.";
+    const diff = G.D?.name ? ` · Schwierigkeit: ${G.D.name}` : "";
     $("endText").innerHTML = T[1]
-      + `<br><br><span class="stats">Tage: ${G.day} · Beweise: ${G.evidence} · Fotos: ${s.photos} · Schüsse: ${s.shots} (Treffer ${s.hits}) · Sichtungen: ${s.sightings}</span>`;
+      + `<br><br><span class="stats">Tage: ${G.day} · Beweise: ${G.evidence} · Fotos: ${s.photos} · Schüsse: ${s.shots} (Treffer ${s.hits}) · Sichtungen: ${s.sightings}`
+      + `<br>Albrechts Seiten: ${pages}/7${G.hunt?.nestBurned ? " · Nest verbrannt" : ""}${diff}</span>`;
   }
 }

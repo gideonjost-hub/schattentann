@@ -109,6 +109,7 @@ G.end = (win, kind = win ? "kill" : "death") => {
   if (G.over) return;
   G.over = true;
   G.win = win;
+  G.hud.setScope(0); // Zielfernrohr-Blende weg
   deleteSave(); // Spiel vorbei: kein Fortsetzen
   setTimeout(() => {
     document.exitPointerLock?.();

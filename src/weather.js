@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { G } from "./state.js";
 import { floorAt } from "./world.js";
-import { clamp, lerp } from "./util.js";
+import { lerp } from "./util.js";
 
 export const KINDS = {
   klar: { fog: 0, rain: 0, cloud: 0, dark: 0, name: "klar" },

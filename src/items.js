@@ -1,10 +1,10 @@
 // Inventar, Werkzeuge, platzierbare Objekte (Wildkamera, Falle, Köder), Fackeln
 import * as THREE from "three";
-import { CFG, G, nightFactor } from "./state.js";
+import { G, nightFactor } from "./state.js";
 import { Input } from "./input.js";
 import { heightAt } from "./terrain.js";
 import { lineBlocked, groundAt } from "./world.js";
-import { clamp, lerp, fmtTime, angleDiff, smoothstep } from "./util.js";
+import { clamp, lerp, fmtTime, smoothstep } from "./util.js";
 import { buildArm, GRIPS } from "./hands.js";
 
 export const SLOTS = [

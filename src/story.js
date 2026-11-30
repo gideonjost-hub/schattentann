@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { CFG, G } from "./state.js";
 import { heightAt, slopeAt, inLake } from "./terrain.js";
-import { addCollider, CLEARINGS } from "./world.js";
+import { addCollider, removeCollider, CLEARINGS } from "./world.js";
 import { mulberry32 } from "./util.js";
 
 const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
@@ -137,6 +137,8 @@ export class Story {
   reset(seed) {
     for (const o of this.objects) this.scene.remove(o);
     this.objects = [];
+    for (const c of this.colliders || []) removeCollider(c);
+    this.colliders = [];
     CLEARINGS.length = 0;
     G.world?.grass?.refresh?.();
     this.found = new Set();
@@ -167,7 +169,7 @@ export class Story {
       this.scene.add(m);
       this.objects.push(m);
       this.markers.push({ i, m });
-      addCollider({ x: s.x, z: s.z, r: 0.08, h: 1.9, kind: "pole" });
+      this.colliders.push(addCollider({ x: s.x, z: s.z, r: 0.08, h: 1.9, kind: "pole" }));
       CLEARINGS.push({ x: s.x, z: s.z, r: 1.6 });
     });
     // Lager

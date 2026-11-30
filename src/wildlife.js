@@ -329,7 +329,9 @@ export class Wildlife {
   // ---------------- Wölfe ----------------
   updateWolf(a, dt, pd, night) {
     const p = G.player;
-    const scared = a.hp < 16 || night < 0.35 || G.items.nearFlare(a.pos, 11) || (p.inCamp && (G.camp?.fuel ?? 1) > 0);
+    // Hochsitz: nach einer Weile vergeblichen Umkreisens ziehen sie ab
+    a.treedT = p.elevated && pd < 25 ? (a.treedT || 0) + dt : 0;
+    const scared = a.hp < 16 || night < 0.35 || G.items.nearFlare(a.pos, 11) || (p.inCamp && (G.camp?.fuel ?? 1) > 0) || a.treedT > 25;
     if (scared && a.state !== "flee") { a.state = "flee"; a.t = 10; G.audio.whine(a.pos); }
     if (a.state === "flee") {
       this.fleeFrom(a, p.pos, 8, dt);

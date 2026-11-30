@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CFG, G } from "./state.js";
 import { heightAt, normalAt, inLake } from "./terrain.js";
 import { lineBlocked } from "./world.js";
-import { rand, compassName, mulberry32 } from "./util.js";
+import { compassName, mulberry32 } from "./util.js";
 
 const MAX_PRINTS = 500;
 

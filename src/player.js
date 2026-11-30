@@ -285,7 +285,8 @@ export class Player {
     const x = this.pos.x, z = this.pos.z;
     if (depth > 0.1) return "water";
     const fl = floorAt(x, z, this.pos.y + 0.5);
-    if (fl > heightAt(x, z) + 0.05) return G.world.inCabin?.(x, z) ? "wood" : "metal";
+    // Bauwagen + Hochsitz = Holzbretter, die niedrige Gittertreppe = Metall
+    if (fl > heightAt(x, z) + 0.05) return G.world.inCabin?.(x, z) || fl - heightAt(x, z) > 1 ? "wood" : "metal";
     if (roadDist(x, z) < 2.5) return "gravel";
     return forestDensity(x, z) > 0.55 ? "leaves" : "grass";
   }

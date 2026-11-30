@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { G, CFG } from "./state.js";
 import { Input } from "./input.js";
-import { fmtTime, clamp } from "./util.js";
+import { fmtTime } from "./util.js";
 import { heightAt } from "./terrain.js";
 import { makeHalo } from "./render/halo.js";
 

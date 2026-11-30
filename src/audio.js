@@ -253,7 +253,8 @@ export class AudioSys {
       for (const k of ["amb", "sfx"]) this.buses[k].world.frequency.setTargetAtTime(inside ? 900 : 20000, t, 0.15);
       this.revG.gain.setTargetAtTime(inside ? 0.15 : 0.55, t, 0.2);
     }
-    this.updateLoops(t);
+    this.loopT = (this.loopT || 0) - dt;
+    if (this.loopT <= 0) { this.loopT = 0.12; this.updateLoops(t); }
 
     const pp = G.player.pos;
     const randPos = (r0, r1) => {
@@ -285,6 +286,11 @@ export class AudioSys {
   setRain(k, storm = false) {
     if (!this.ok) return;
     const ctx = this.ctx, t = this.now;
+    // nur nachführen, wenn sich etwas merklich ändert (spart Automations-Ereignisse)
+    const inside = !!G.player?.inCabin;
+    const key = Math.round(k * 50) + (storm ? 1000 : 0) + (inside ? 5000 : 0);
+    if (key === this.rainKey && this.rainG) return;
+    this.rainKey = key;
     if (!this.rainG) {
       this.rainG = ctx.createGain();
       this.rainG.gain.value = 0;
@@ -304,7 +310,6 @@ export class AudioSys {
       lfo.start();
       r.connect(this.filt("bandpass", 1400, 0.6)).connect(am).connect(this.roofG).connect(this.buses.amb.dry);
     }
-    const inside = !!G.player?.inCabin;
     this.rainG.gain.setTargetAtTime(k * (storm ? 0.11 : 0.08), t, 0.8);
     this.roofG.gain.setTargetAtTime(inside ? k * 0.09 : 0, t, 0.3);
   }

@@ -35,6 +35,15 @@ export function addCollider(c) {
   return c;
 }
 
+/** Kollider wieder entfernen (z. B. wenn Albrechts Strecke neu verteilt wird) */
+export function removeCollider(c) {
+  const cx = cellOf(c.x), cz = cellOf(c.z);
+  if (cx < 0 || cz < 0 || cx >= GN || cz >= GN) return;
+  const cell = grid[cz * GN + cx];
+  const i = cell.indexOf(c);
+  if (i >= 0) cell.splice(i, 1);
+}
+
 export function queryColliders(x, z, rad, fn) {
   const r = Math.ceil(rad / CELL);
   const cx = cellOf(x), cz = cellOf(z);
