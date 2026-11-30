@@ -154,6 +154,9 @@ export class Post {
     const low = 1 - Math.min(1, Math.max(0, elev) * 1.4);
     let k = Math.max(0, (facing - 0.1) / 0.9);
     k *= Math.min(1, Math.max(0, (elev + 0.02) / 0.08));
+    // Sonne weit außerhalb des Bildes: sonst tasten die Strahlen nur Wolkenkanten ab -> Streifen wie Regen
+    const off = Math.max(Math.abs(u.sunPos.value.x - 0.5), Math.abs(u.sunPos.value.y - 0.5)) - 0.5;
+    k *= 1 - Math.min(1, Math.max(0, off / 0.45));
     u.intensity.value = Math.min(1.1, k * (0.5 + low * 0.6 + sky.mist * 0.4));
     u.rayColor.value.copy(sky.light.color);
 
