@@ -18,6 +18,7 @@ import { Monitor } from "./monitor.js";
 import { Camp } from "./camp.js";
 import { Hunt } from "./hunt.js";
 import { Weather } from "./weather.js";
+import { Story } from "./story.js";
 import { AudioSys } from "./audio.js";
 import { Hud } from "./hud.js";
 import { RouteDebug } from "./routes.js";
@@ -59,6 +60,7 @@ G.monitor = new Monitor();
 G.camp = new Camp(scene);
 G.hunt = new Hunt(scene);
 G.weather = new Weather(scene);
+G.story = new Story(scene);
 Input.init(renderer.domElement);
 const post = new Post(renderer, scene, camera);
 G.routes = new RouteDebug(scene); // Routen-Modus: ?routen oder F9
@@ -140,6 +142,7 @@ $("startBtn").addEventListener("click", () => {
   // neue Welt: Spuren, Kadaver, Kratzbäume jedes Mal anders verteilt
   G.seed = 1 + Math.floor(Math.random() * 2 ** 30);
   G.clues.reset(G.seed);
+  G.story.reset(G.seed);
   G.setDifficulty(diffSel.value);
   beginPlay();
   setTimeout(() => G.hud.note("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", 8), 600);
@@ -272,6 +275,7 @@ function frame(now) {
     G.camp.update(dt);
     G.hunt.update(dt, G.clock);
     G.weather.update(dt, camera.position);
+    G.story.update(dt, G.clock);
     G.clues.update(dt);
     G.audio.update(dt, camera);
     G.hud.update(dt);

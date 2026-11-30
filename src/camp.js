@@ -31,6 +31,8 @@ export class Camp {
     this.genOn = true;
     this.warned = {};
     this.logDay = new Map();
+    this.cableCut = false; // Kreatur hat das Generatorkabel herausgerissen
+    this.raidNews = []; // Schäden, die man bei der Rückkehr entdeckt
 
     // Generator neben dem Bauwagen
     const C = CFG.CAMP;
@@ -51,6 +53,7 @@ export class Camp {
 
     const firePos = new THREE.Vector3(C.x, heightAt(C.x, C.z) + 0.6, C.z);
     const pilePos = new THREE.Vector3(C.x + 6.5, heightAt(C.x + 6.5, C.z + 1.5) + 0.5, C.z + 1.5);
+    this.pilePos = pilePos;
     const genPos = g.position.clone().setY(g.position.y + 0.7);
     const W = G.world.interactables;
     W.push({ id: "fire", pos: firePos, label: () => this.fireLabel(), use: () => this.feedFire() });
@@ -58,7 +61,7 @@ export class Camp {
     W.push({ id: "gen", pos: genPos, label: () => this.genLabel(), use: () => this.useGen() });
   }
 
-  power() { return this.genOn && this.gas > 0; }
+  power() { return this.genOn && this.gas > 0 && !this.cableCut; }
   needsPower() { return nightFactor() > 0.3 || G.overlay === "monitor"; }
 
   // ---------- Feuer ----------
@@ -123,12 +126,19 @@ export class Camp {
 
   // ---------- Generator ----------
   genLabel() {
+    if (this.cableCut) return "Generator: Kabel herausgerissen – flicken";
     const g = Math.round(this.gas);
     if (this.cans > 0 && this.gas < 75) return `Generator: Benzin nachfüllen (Tank ${g} %, Kanister: ${this.cans})`;
     return `Generator ${this.genOn ? "ausschalten" : "einschalten"} (Tank ${g} %)`;
   }
 
   useGen() {
+    if (this.cableCut) {
+      this.cableCut = false;
+      G.audio.place?.("trap");
+      G.hud.note("Kabel notdürftig geflickt. Der Generator läuft wieder.", 5);
+      return;
+    }
     if (this.cans > 0 && this.gas < 75) {
       this.cans--;
       this.gas = Math.min(100, this.gas + CAN_FILL);
@@ -142,7 +152,21 @@ export class Camp {
   }
 
   // ---------- pro Frame ----------
+  /** Kreatur war im Camp (creature.sRaid) */
+  sabotage(kind, pos) {
+    const near = Math.hypot(G.player.pos.x - pos.x, G.player.pos.z - pos.z) < 90;
+    if (kind === "cable") { this.cableCut = true; this.raidNews.push("das Generatorkabel ist herausgerissen"); G.audio.crash?.(pos); }
+    if (kind === "pile") { this.pile = 0; this.raidNews.push("der Holzstapel ist umgeworfen und verstreut"); G.audio.snap?.(pos, 1); G.audio.thump?.(pos, 1); }
+    if (kind === "fire") { this.fuel = 0; this.raidNews.push("das Lagerfeuer ist ausgetreten"); G.audio.crackle?.(pos, 2); }
+    if (near) G.hud.note("Vom Camp her: Krachen, dann Stille. Es ist im Camp!", 7, true);
+  }
+
   update(dt) {
+    // Rückkehr ins Camp: was hat es angerichtet?
+    if (this.raidNews.length && Math.hypot(G.player.pos.x - CFG.CAMP.x, G.player.pos.z - CFG.CAMP.z) < 22) {
+      G.hud.note("Es war im Camp, während du weg warst: " + this.raidNews.join(", ") + ". Riesige Abdrücke zwischen den Zelten.", 10, true);
+      this.raidNews = [];
+    }
     const wasLit = this.fuel > 0;
     // Regen lässt das Feuer schneller herunterbrennen (+35 %, mehr wäre per Bot-Test nicht mehr zu schaffen); Schwierigkeit skaliert den Verbrauch
     const burn = FIRE_BURN * (1 + (G.weather?.k.rain ?? 0) * 0.35) * (G.D?.fire ?? 1);
@@ -166,6 +190,7 @@ export class Camp {
     const a = [];
     if (this.fuel <= 0) a.push("Lagerfeuer aus – Camp nicht sicher!");
     else if (this.fuel < 25) a.push(`Lagerfeuer ${Math.round(this.fuel)} % – Holz nachlegen`);
+    if (this.cableCut) a.push("Generator: Kabel herausgerissen");
     if (this.genOn && this.gas <= 0) a.push("Generator: kein Benzin");
     else if (this.genOn && this.gas < 20) a.push(`Generator: Benzin ${Math.round(this.gas)} %`);
     return a;

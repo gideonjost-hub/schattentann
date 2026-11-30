@@ -488,6 +488,76 @@ export class Creature {
     return this.phase < 3 && (G.camp?.fuel ?? 1) > 0;
   }
 
+  // ---------------- Nachahmung (ab Phase 2) ----------------
+  /** Rufe mit Menschenstimme, Klopfen aus der falschen Richtung */
+  mimic(pd) {
+    const p = G.player.pos;
+    const r = Math.random();
+    if (r < 0.55 && pd < 170) {
+      const kind = this.phase >= 3 && chance(0.4) ? "name" : chance(0.5) ? "hallo" : "hilfe";
+      G.audio.mimicVoice(this.pos.clone().setY(this.pos.y + 2.2), kind);
+      this.mimicCount = (this.mimicCount || 0) + 1;
+      if (this.mimicCount === 1) setTimeout(() => G.hud.note("Eine Stimme. Ein Mensch? Hier draußen, mitten in der Nacht …", 7, true), 1400);
+      else if (kind === "name" && !this.nameNoted) { this.nameNoted = true; setTimeout(() => G.hud.note("Es ruft – mit einer Stimme, die fast wie deine klingt.", 7, true), 1400); }
+      if (chance(0.5)) this.setState("stalk", { timer: rand(20, 35), offset: rand(-0.9, 0.9), dist: 40 });
+    } else {
+      // Klopfen von einem Ort, an dem es NICHT ist – führt die Peilung in die Irre
+      const a = Math.random() * Math.PI * 2, d = rand(70, 130);
+      const fake = new THREE.Vector3(p.x + Math.sin(a) * d, heightAt(p.x, p.z) + 3, p.z + Math.cos(a) * d);
+      G.audio.knock(fake, 2 + Math.floor(Math.random() * 3), 1.0, 0, true);
+    }
+  }
+
+  /** Spieler macht einen Schritt: beim Anschleichen geht es im Takt mit (nur hören, nicht sehen) */
+  mimicStep() {
+    if (!this.alive || this.phase < 1 || this.state !== "stalk") return;
+    const pd = this.distanceToPlayer();
+    if (pd < 12 || pd > 48 || !chance(0.65)) return;
+    const pos = this.pos.clone().setY(this.pos.y + 0.2);
+    setTimeout(() => G.audio.footstepAt(pos, "leaves", 0.7), rand(160, 300));
+    if (!this.stepNoted && pd < 40) { this.stepNoted = true; setTimeout(() => G.hud.note("Hinter dir … Schritte. Im selben Takt wie deine.", 6, true), 900); }
+  }
+
+  /** Geisterfunk: nachts rauscht das Funkgerät im Bauwagen – niemand hat gerufen */
+  ghostRadio(dt) {
+    if (this.phase < 2 || nightFactor() < 0.6 || !G.camp?.power()) return;
+    const radio = G.world.interactables.find((i) => i.id === "radio");
+    if (!radio || radio.pos.distanceTo(G.player.pos) > 25) return;
+    this.ghostT = (this.ghostT ?? rand(40, 90)) - dt;
+    if (this.ghostT > 0) return;
+    this.ghostT = rand(150, 300);
+    G.audio.ghostRadio(radio.pos);
+    if (!this.ghostNoted) { this.ghostNoted = true; setTimeout(() => G.hud.note("Das Funkgerät rauscht. „Hier … Talbach …“ – aber Talbach hat nicht gerufen.", 8, true), 2200); }
+  }
+
+  // ---------------- Überfall aufs Camp ----------------
+  /** Nachts, wenn du weit weg bist (oder das Camp nicht mehr schützt): Kabel, Holzstapel oder Feuer */
+  maybeRaid(dt, night) {
+    if (this.phase < 2 || night < 0.55 || G.clock - (this.lastRaid ?? -999) < 600) return false;
+    const pd = Math.hypot(G.player.pos.x - CFG.CAMP.x, G.player.pos.z - CFG.CAMP.z);
+    if (pd < 60) return false; // nur das leere Camp – bist du da, gilt der Angriff dir
+    if (pd < 110 && this.campSafe()) return false;
+    if (!chance(dt * 0.012)) return false;
+    const camp = G.camp;
+    const opts = [];
+    if (!camp.cableCut && camp.genOn) opts.push(["cable", camp.gen.position]);
+    if (camp.pile > 0) opts.push(["pile", camp.pilePos]);
+    if (camp.fuel > 0 && (this.phase >= 3 || camp.fuel < 40)) opts.push(["fire", new THREE.Vector3(CFG.CAMP.x + 1.5, 0, CFG.CAMP.z + 1.5)]);
+    if (!opts.length) return false;
+    const [kind, at] = pick(opts);
+    this.setState("raid", { kind, x: at.x, z: at.z });
+    return true;
+  }
+
+  sRaid(dt) {
+    const d = this.moveTo(this.data.x, this.data.z, 4.5, dt, false);
+    if (d < 2.2) {
+      this.lastRaid = G.clock;
+      G.camp.sabotage(this.data.kind, this.pos);
+      this.setState("leave");
+    } else if (this.stateTime > 90) this.setState("roam");
+  }
+
   // ---------------- Reaktionen ----------------
   hearNoise(pos, radius, kind) {
     if (!this.alive) return;
@@ -609,6 +679,7 @@ export class Creature {
     this.animate(dt);
     this.updateRocks(dt);
     this.ambience(dt);
+    if (this.alive) this.ghostRadio(dt);
     // Blutspur: je stärker die Wunde, desto dichter die Tropfen; versiegt nach ~3 Minuten
     if (this.bleed > 0 && this.alive) {
       this.bleed = Math.max(0, this.bleed - dt / 180);
@@ -668,6 +739,7 @@ export class Creature {
 
     const S = this.state;
     if (S === "rest") return this.sRest(dt, pd, night);
+    if (S === "raid") return this.sRaid(dt);
     if (S === "roam") return this.sRoam(dt, pd, night);
     if (S === "stalk") return this.sStalk(dt, pd);
     if (S === "freeze") {
@@ -827,6 +899,8 @@ export class Creature {
       return;
     }
 
+    // leeres Camp heimsuchen
+    if (this.maybeRaid(dt, night)) return;
     // Köder?
     if (G.clock - this.lastAte > 120) {
       const bait = G.placed.find((o) => o.type === "bait" && !o.eaten && Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z) < 280);
@@ -847,7 +921,8 @@ export class Creature {
     if (this.eventTimer <= 0) {
       this.eventTimer = [75, 55, 40, 30][this.phase] * rand(0.7, 1.3);
       if (pd > 300) return;
-      const r = Math.random();
+      if (this.phase >= 2 && chance(0.3)) return this.mimic(pd); // ab Phase 2: es ahmt nach
+      const r = Math.random(); // sonst wie bisher: heulen, klopfen, anschleichen
       if (r < 0.22) G.audio.howl(this.pos, rand(0.85, 1.1));
       else if (r < 0.36) G.audio.knock(this.pos.clone().setY(this.pos.y + 2), 2 + Math.floor(Math.random() * 3), 1.0, 0, true);
       else this.setState("stalk", { timer: rand(25, 50), offset: rand(-0.9, 0.9), dist: 45 });

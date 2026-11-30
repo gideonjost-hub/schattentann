@@ -217,6 +217,7 @@ export class Player {
       if (this.stepAcc > stride) {
         this.stepAcc = 0;
         G.audio.footstep(this.surface(depth), wantSprint ? 1 : this.crouch ? 0.35 : 0.65);
+        G.creature?.mimicStep?.(); // es geht im Takt mit …
       }
     }
     this.noise = wantSprint && hspeed > 3 ? 1 : this.crouch ? 0.1 : hspeed > 0.5 ? 0.35 : 0.05;

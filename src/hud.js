@@ -158,6 +158,12 @@ export class Hud {
     setTimeout(() => { cb(); setTimeout(() => (f.style.opacity = 0), 600); }, 1300);
   }
 
+  /** beliebigen Text im Notizbuch-Fenster zeigen ([E] schließt) */
+  showText(html) {
+    $("paperText").innerHTML = html;
+    this.openOverlay("read");
+  }
+
   showNote() {
     G.readHut = true;
     $("paperText").innerHTML = NOTEBOOK;
@@ -306,6 +312,26 @@ export class Hud {
         label("Höhle?", x + 14, y + 14, "#5a1a10");
       }
     }
+    // Albrechts Spur: gefundene Seiten, Lager, Bereich der nächsten Seite
+    const st = G.story;
+    if (st) {
+      for (const i of st.found) {
+        const p = st.pagePos(i);
+        [x, y] = P(p.x, p.z);
+        c.fillStyle = "#e8e0c8"; c.fillRect(x - 3, y - 4, 6, 8);
+        c.strokeStyle = "#b02a1e"; c.strokeRect(x - 3, y - 4, 6, 8);
+      }
+      if (st.campFound) { [x, y] = P(st.campPos.x, st.campPos.z); label("Albrechts Lager", x, y - 8, "#4a3a22"); }
+      const nh = st.nextHint();
+      if (nh) {
+        [x, y] = P(nh.x, nh.z);
+        // Kreis bewusst versetzt: nur ungefährer Bereich
+        const ox = Math.sin(nh.i * 2.3) * 12, oy = Math.cos(nh.i * 1.7) * 12;
+        c.strokeStyle = "rgba(176,42,30,0.6)"; c.setLineDash([3, 4]);
+        c.beginPath(); c.arc(x + ox, y + oy, 28, 0, 7); c.stroke(); c.setLineDash([]);
+        label("Seite?", x + ox, y + oy + 4, "#8a2a1a");
+      }
+    }
     // Hinweise
     for (const m of G.clues.mapMarkers()) {
       if (m.type === "lair") continue;
@@ -401,6 +427,7 @@ export class Hud {
         <h2>Tagebuch</h2>
         <div class="goal"><b>Ziel:</b> ${G.progress?.current()?.text ?? goal}</div>
         ${G.progress?.journalHTML() ?? ""}
+        ${this.storyHTML()}
         <h3>Beweise – ${G.evidence} Punkte</h3>
         <ul class="ev">${ev}</ul>
         <h3>Notizen</h3>
@@ -411,6 +438,20 @@ export class Hud {
         <h3>Wildkameras</h3><div class="grid">${imgs(G.camShots)}</div>
         <h3>Fotos</h3><div class="grid">${imgs(G.photos)}</div>
       </div>`;
+  }
+
+  /** Albrechts Tagebuch: Notizbuch aus der Hütte + gefundene Seiten */
+  storyHTML() {
+    const st = G.story;
+    if (!G.readHut && !st?.found.size) return "";
+    let h = `<h3>Albrechts Tagebuch – ${st?.found.size ?? 0}/7 Seiten</h3><div class="story">`;
+    if (G.readHut) h += "<p><i>Das Notizbuch aus der Hütte endet am 16. Okt. mitten im Satz. Die letzten Seiten fehlen – herausgerissen.</i></p>";
+    for (const i of [...(st?.found ?? [])].sort((a, b) => a - b)) {
+      const p = st.pages[i];
+      h += `<p><b>${p.date}</b> ${p.text.split("\n").filter(Boolean).join(" ")}</p>`;
+    }
+    if (st && st.found.size < 7) h += "<p class='hint'>Weitere Seiten liegen an seiner Strecke nach Nordosten – Pfähle mit rot-weißem Absperrband.</p>";
+    return h + "</div>";
   }
 
   showEnd(win, kind = win ? "kill" : "death") {

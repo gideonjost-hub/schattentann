@@ -9,7 +9,7 @@ const NAMES = { creature: "Der Hohle", deer: "Reh", wolf: "Wolf", boar: "Wildsch
 const STATE_DE = {
   rest: "ruht", roam: "streift", stalk: "schleicht an", freeze: "erstarrt", charge: "ANGRIFF", throw: "wirft",
   leave: "zieht ab", flee: "flieht", investigate: "untersucht", bait: "zum Köder", hunt: "jagt Reh", feed: "frisst",
-  sabotage: "Wildkamera", trapped: "in Falle", dead: "tot", idle: "steht", walk: "geht", approach: "nähert sich",
+  sabotage: "Wildkamera", raid: "Überfall Camp", trapped: "in Falle", dead: "tot", idle: "steht", walk: "geht", approach: "nähert sich",
   circle: "kreist", lunge: "springt an",
 };
 

@@ -48,6 +48,7 @@ function snapshot() {
     },
     weather: G.weather ? { kind: G.weather.kind, next: G.weather.next } : null,
     hunt: G.hunt ? { nestBurned: G.hunt.nestBurned, sampled: [...G.hunt.sampled] } : null,
+    story: G.story ? { found: [...G.story.found], camp: G.story.campFound, remains: G.story.remainsFound } : null,
     player: { x: pl.pos.x, z: pl.pos.z, yaw: pl.yaw, pitch: pl.pitch, health: pl.health, stamina: pl.stamina, battery: pl.battery },
     items: { counts: it.counts, pelts: it.pelts, mag: it.mag, reserve: it.reserve, camNum: it.camNum, creaturePhotos: it.creaturePhotos, sel: it.sel },
     placed: G.placed.map((o) => ({
@@ -77,6 +78,7 @@ function snapshot() {
     },
     camp: {
       fuel: cp.fuel, wood: cp.wood, pile: cp.pile, pileDay: cp.pileDay, gas: cp.gas, cans: cp.cans, genOn: cp.genOn,
+      cableCut: !!cp.cableCut, raidNews: cp.raidNews || [],
       logDay: [...cp.logDay.entries()],
     },
   };
@@ -128,6 +130,13 @@ export function loadGame() {
   // gleiche Welt wie beim Speichern (Spuren-Verteilung), Schwierigkeit
   G.seed = d.g.seed ?? 777;
   if (G.clues.seedValue !== G.seed) G.clues.reset(G.seed);
+  if (G.story) {
+    G.story.reset(G.seed);
+    if (d.story) {
+      for (const i of d.story.found) { G.story.found.add(i); const m = G.story.markers.find((k) => k.i === i); if (m) m.m.userData.page.visible = false; }
+      G.story.campFound = !!d.story.camp; G.story.remainsFound = !!d.story.remains;
+    }
+  }
   G.setDifficulty?.(d.g.diff ?? "jaeger", false);
   if (d.weather && G.weather) { G.weather.kind = d.weather.kind; G.weather.next = d.weather.next; }
   if (d.hunt && G.hunt) { G.hunt.sampled = new Set(d.hunt.sampled || []); if (d.hunt.nestBurned) G.hunt.burnNest(true); }
@@ -156,7 +165,7 @@ export function loadGame() {
   if (PR.heliAt !== null && PR.heliAt !== undefined) pr.requestExtraction(Math.max(PR.heliAt, G.time + 0.1));
 
   const cp = G.camp, CP = d.camp;
-  Object.assign(cp, { fuel: CP.fuel, wood: CP.wood, pile: CP.pile, pileDay: CP.pileDay, gas: CP.gas, cans: CP.cans, genOn: CP.genOn });
+  Object.assign(cp, { fuel: CP.fuel, wood: CP.wood, pile: CP.pile, pileDay: CP.pileDay, gas: CP.gas, cans: CP.cans, genOn: CP.genOn, cableCut: !!CP.cableCut, raidNews: CP.raidNews || [] });
   cp.logDay = new Map(CP.logDay);
   return true;
 }

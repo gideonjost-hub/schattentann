@@ -1,0 +1,265 @@
+// Albrechts Spur: Der Revierförster ist nie ins Tal gegangen. Er hat Seiten aus seinem Notizbuch gerissen und an
+// seiner Strecke Richtung Höhle hinterlassen (Pfähle mit rot-weißem Absperrband). Die Seiten erzählen, wie es ihn mit
+// nachgeahmten Stimmen gelockt hat. Dazu sein verlassenes Lager und – im Unterschlupf – was von ihm übrig ist.
+import * as THREE from "three";
+import { CFG, G } from "./state.js";
+import { heightAt, slopeAt, inLake } from "./terrain.js";
+import { addCollider, CLEARINGS } from "./world.js";
+import { mulberry32 } from "./util.js";
+
+const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
+
+/** Seiten 1–7 (17.–23. Oktober). Seite 4 liegt im Lager, Seite 7 im Unterschlupf. */
+export const PAGES = [
+  { date: "17. Okt.", text: "Ich bin nicht ins Tal gegangen. Heute Nacht hat jemand um Hilfe gerufen, draußen im Wald. Eine Frauenstimme, ganz deutlich. Ich bin mit der Lampe hin. Da war niemand – nur Abdrücke, größer als meine. Ich reiße die Seiten aus und lasse sie an meiner Strecke, falls mich jemand sucht. Die Stellen markiere ich mit Absperrband." },
+  { date: "18. Okt.", text: "Die Rufe kommen jede Nacht, immer aus einer anderen Richtung. Einmal klang es wie das Klopfen, mit dem ich es gerufen habe – aber falsch. Zu schnell. Wie ein Kind, das etwas nachmacht, das es nicht versteht." },
+  { date: "19. Okt.", text: "Es hat meine Schritte nachgemacht. Ich bleibe stehen – es bleibt stehen. Ich gehe weiter – es geht weiter. Vierzig Meter hinter mir, im Dunkeln. Ich habe mich nicht umgedreht. Ich weiß nicht, ob das richtig war." },
+  { date: "20. Okt.", text: "Lager am Hang. Das Funkgerät rauscht nachts, obwohl ich es ausgeschaltet habe. Eine Stimme sagt „Hier Talbach“. Talbach meldet sich nie nach zehn Uhr. Ich habe nicht geantwortet." },
+  { date: "21. Okt.", text: "Es war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch. Es will, dass ich weiß, dass es da war. Ich gehe weiter nach Osten." },
+  { date: "22. Okt.", text: "Ich habe das Nest gesehen. Unter den Felsen am Fuß der Berge. Dort schläft es, dort heilen seine Wunden. Wer das Nest anzündet, nimmt ihm den einzigen Ort, an dem es sicher ist. Ich habe noch zwei Fackeln." },
+  { date: "23. Okt.", text: "Es hat meinen Namen gerufen. Mit meiner Stimme. Ich stand am Eingang und habe mich selbst aus der Dunkelheit rufen hören.\n\nWenn du das liest: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.\n\n– K. A." },
+];
+
+/** Pfahl mit Absperrband und angenagelter Seite */
+function markerModel() {
+  const g = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.9, 6), lam(0x6a5236));
+  post.position.y = 0.95;
+  g.add(post);
+  // rot-weißes Band: abwechselnde Streifen, zwei lose Enden
+  const red = lam(0xc42a1e), white = lam(0xe8e4d8);
+  const ribbons = [];
+  red.side = white.side = THREE.DoubleSide;
+  red.emissive = new THREE.Color(0x3a0806); // Band leuchtet im Lampenlicht etwas nach
+  for (let k = 0; k < 3; k++) {
+    const r = new THREE.Group();
+    for (let i = 0; i < 8; i++) {
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.06), i % 2 ? white : red);
+      s.position.set(0.06 + i * 0.1, -i * 0.025, 0);
+      r.add(s);
+    }
+    r.position.set(0.03, 1.82 - k * 0.07, 0);
+    r.rotation.set(0, k * 2.1, -0.5 - k * 0.25);
+    g.add(r);
+    ribbons.push(r);
+  }
+  const page = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.28), lam(0xe8e0c8, { side: THREE.DoubleSide, emissive: 0x4a463c })); // Papier: auch von hinten/im Schatten hell
+  page.position.set(0, 1.25, 0.05);
+  page.rotation.z = 0.08;
+  g.add(page);
+  g.userData = { ribbons, page };
+  g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  return g;
+}
+
+/** Albrechts verlassenes Lager: eingefallenes Zelt, kalte Feuerstelle, Rucksack, Laterne */
+function campModel() {
+  const g = new THREE.Group();
+  const tent = new THREE.Mesh(new THREE.ConeGeometry(1.1, 1.0, 4, 1, true), lam(0x4f5a38, { side: THREE.DoubleSide }));
+  tent.position.set(0, 0.35, 0);
+  tent.rotation.set(0.5, 0.4, 0.3); // umgeknickt
+  tent.scale.set(1.2, 0.8, 1.6);
+  g.add(tent);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), lam(0x55524c));
+    st.position.set(2.2 + Math.cos(a) * 0.45, 0.06, 0.6 + Math.sin(a) * 0.45);
+    g.add(st);
+  }
+  const ash = new THREE.Mesh(new THREE.CircleGeometry(0.4, 10).rotateX(-Math.PI / 2), lam(0x22201c));
+  ash.position.set(2.2, 0.02, 0.6);
+  g.add(ash);
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.25), lam(0x5a4a2a));
+  pack.position.set(1.4, 0.2, -0.6);
+  pack.rotation.set(0.9, 0.3, 0);
+  g.add(pack);
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.03, 0.3), lam(0x4a3c22));
+  flap.position.set(1.55, 0.05, -0.35);
+  g.add(flap);
+  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.22, 8), lam(0x3a3a34));
+  lantern.position.set(2.7, 0.08, -0.1);
+  lantern.rotation.z = Math.PI / 2;
+  g.add(lantern);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 8), lam(0xa8b0b0));
+  glass.position.set(2.55, 0.03, 0.05);
+  glass.rotation.set(1.2, 0, 0.4);
+  g.add(glass);
+  g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  return g;
+}
+
+/** Überreste im Unterschlupf: Hut, zerrissene Jacke, Stiefel, Gewehr */
+function remainsModel() {
+  const g = new THREE.Group();
+  const green = lam(0x3e4a32), dark = lam(0x2a2620), leather = lam(0x3a2a1c);
+  const hat = new THREE.Group();
+  hat.add(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.015, 14), green));
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.1, 12), green);
+  crown.position.y = 0.055;
+  hat.add(crown);
+  hat.position.set(0, 0.03, 0);
+  hat.rotation.set(0.25, 0, 0.15);
+  g.add(hat);
+  const jacket = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 0.7), green);
+  jacket.position.set(0.7, 0.03, 0.4);
+  jacket.rotation.y = 0.6;
+  g.add(jacket);
+  for (const [x, z, r] of [[-0.5, 0.6, 0.3], [-0.7, 0.2, 1.4]]) {
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.3), leather);
+    boot.position.set(x, 0.1, z);
+    boot.rotation.set(r > 1 ? Math.PI / 2 : 0, r, 0);
+    g.add(boot);
+  }
+  const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1.0), dark);
+  rifle.position.set(0.2, 0.03, -0.6);
+  rifle.rotation.y = 1.1;
+  g.add(rifle);
+  const page = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.2).rotateX(-Math.PI / 2), lam(0xd8d0b8, { side: THREE.DoubleSide }));
+  page.position.set(0.35, 0.065, 0.35);
+  page.rotation.y = 0.4;
+  g.add(page);
+  g.traverse((m) => { if (m.isMesh) m.receiveShadow = true; });
+  return g;
+}
+
+export class Story {
+  constructor(scene) {
+    this.scene = scene;
+    this.pages = PAGES;
+    this.found = new Set(); // gefundene Seiten (Index)
+    this.campFound = false;
+    this.remainsFound = false;
+    this.objects = [];
+    this.reset(777);
+  }
+
+  /** Strecke von der Hütte zur Höhle, je nach Welt-Startwert etwas anders */
+  reset(seed) {
+    for (const o of this.objects) this.scene.remove(o);
+    this.objects = [];
+    CLEARINGS.length = 0;
+    G.world?.grass?.refresh?.();
+    this.found = new Set();
+    this.campFound = false;
+    this.remainsFound = false;
+    const rnd = mulberry32(seed * 7 + 13);
+    const H = CFG.HUT, L = CFG.LAIR;
+    const dx = L.x - H.x, dz = L.z - H.z, len = Math.hypot(dx, dz);
+    const nx = -dz / len, nz = dx / len; // quer zur Strecke
+    const spot = (t, side) => {
+      for (let k = 0; k < 40; k++) {
+        const s = side + (rnd() - 0.5) * 30 * (k / 20 + 0.5);
+        const x = H.x + dx * t + nx * s, z = H.z + dz * t + nz * s;
+        if (inLake(x, z, 3) || slopeAt(x, z) > 0.6 || heightAt(x, z) > 55) continue;
+        return { x, z };
+      }
+      return { x: H.x + dx * t, z: H.z + dz * t };
+    };
+    // Seiten 0..5 entlang der Strecke (Seite 3 = Lager), Seite 6 im Unterschlupf
+    const ts = [0.1, 0.25, 0.4, 0.55, 0.7, 0.84];
+    this.spots = ts.map((t) => spot(t, (rnd() - 0.5) * 70));
+    this.markers = [];
+    this.spots.forEach((s, i) => {
+      if (i === 3) return; // im Lager
+      const m = markerModel();
+      m.position.set(s.x, heightAt(s.x, s.z), s.z);
+      m.rotation.y = rnd() * 6.28;
+      this.scene.add(m);
+      this.objects.push(m);
+      this.markers.push({ i, m });
+      addCollider({ x: s.x, z: s.z, r: 0.08, h: 1.9, kind: "pole" });
+      CLEARINGS.push({ x: s.x, z: s.z, r: 1.6 });
+    });
+    // Lager
+    const c = this.spots[3];
+    const camp = campModel();
+    camp.position.set(c.x, heightAt(c.x, c.z), c.z);
+    camp.rotation.y = rnd() * 6.28;
+    this.scene.add(camp);
+    this.objects.push(camp);
+    this.campPos = new THREE.Vector3(c.x, heightAt(c.x, c.z) + 0.3, c.z);
+    CLEARINGS.push({ x: c.x + 1, z: c.z, r: 5 });
+    // auch das Lager ist mit Band markiert
+    const cm = markerModel();
+    cm.userData.page.visible = false;
+    cm.position.set(c.x - 1.6, heightAt(c.x - 1.6, c.z + 1.4), c.z + 1.4);
+    this.scene.add(cm);
+    this.objects.push(cm);
+    this.markers.push({ i: -1, m: cm });
+    camp.updateMatrixWorld(true);
+    this.campPagePos = new THREE.Vector3(1.4, 0.45, -0.6).applyMatrix4(camp.matrixWorld);
+    // Überreste im Unterschlupf (neben dem Nest)
+    const rx = L.x - 2.6, rz = L.z + 1.8;
+    const rem = remainsModel();
+    rem.position.set(rx, heightAt(rx, rz), rz);
+    rem.rotation.y = 0.7;
+    this.scene.add(rem);
+    this.objects.push(rem);
+    this.remainsPos = new THREE.Vector3(rx, heightAt(rx, rz) + 0.3, rz);
+  }
+
+  /** Weltposition der Seite i */
+  pagePos(i) {
+    if (i === 3) return this.campPagePos;
+    if (i === 6) return this.remainsPos;
+    const s = this.spots[i];
+    return new THREE.Vector3(s.x, heightAt(s.x, s.z) + 1.25, s.z);
+  }
+
+  takePage(i) {
+    if (this.found.has(i)) return this.read(i);
+    this.found.add(i);
+    G.audio.click?.();
+    const m = this.markers.find((k) => k.i === i);
+    if (m) m.m.userData.page.visible = false;
+    this.read(i);
+    const n = this.found.size;
+    G.hud.note(n < PAGES.length ? `Albrechts Tagebuch: ${n}/${PAGES.length} Seiten. Die Seiten liegen an seiner Strecke Richtung Nordosten – achte auf rot-weißes Band.` : "Du hast alle Seiten gefunden. Jetzt weißt du, was mit Albrecht geschehen ist.", 8);
+  }
+
+  read(i) {
+    const p = PAGES[i];
+    G.hud.showText(`<h2>Albrechts Tagebuch – Seite ${i + 1}</h2><p><b>${p.date}</b> ${p.text.replace(/\n\n/g, "</p><p>")}</p>`);
+  }
+
+  interactables() {
+    const out = [];
+    const pp = G.player.pos;
+    for (let i = 0; i < PAGES.length; i++) {
+      const pos = this.pagePos(i);
+      if (Math.abs(pos.x - pp.x) > 4 || Math.abs(pos.z - pp.z) > 4) continue;
+      out.push({ pos, label: this.found.has(i) ? `Albrechts Seite ${i + 1} nochmal lesen` : "Eine Tagebuchseite – lesen [E]", use: () => this.takePage(i) });
+    }
+    if (!this.campFound && this.campPos.distanceTo(pp) < 5) {
+      out.push({ pos: this.campPos, label: "Verlassenes Lager untersuchen", use: () => {
+        this.campFound = true;
+        G.addEvidence("Albrechts verlassenes Lager", 2);
+        G.hud.note("Ein eingefallenes Zelt, die Feuerstelle kalt, der Rucksack aufgerissen. Albrechts Lager. Etwas hat hier gewütet.", 8);
+      } });
+    }
+    if (!this.remainsFound && this.remainsPos.distanceTo(pp) < 3.5) {
+      out.push({ pos: this.remainsPos, label: "Ein grüner Hut …", use: () => {
+        this.remainsFound = true;
+        G.addEvidence("Albrechts Überreste im Unterschlupf", 3);
+        G.hud.note("Sein Hut. Seine Jacke, zerrissen. Seine Stiefel. Albrecht ist nie ins Tal gekommen.", 9, true);
+      } });
+    }
+    return out;
+  }
+
+  /** Karten-Hinweis: grober Bereich der nächsten noch nicht gefundenen Seite */
+  nextHint() {
+    if (!G.readHut) return null;
+    for (let i = 0; i < 6; i++) if (!this.found.has(i)) { const p = this.pagePos(i); return { x: p.x, z: p.z, i }; }
+    return null;
+  }
+
+  update(dt, t) {
+    // Absperrband flattert im Wind
+    for (const { m } of this.markers) {
+      const r = m.userData.ribbons;
+      r[0].rotation.y = Math.sin(t * 3.1 + m.position.x) * 0.5;
+      r[1].rotation.y = 0.8 + Math.sin(t * 2.7 + m.position.z) * 0.6;
+    }
+  }
+}

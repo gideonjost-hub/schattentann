@@ -572,6 +572,68 @@ export class AudioSys {
     this.noise(t + dur + 0.05, 0.25).connect(this.filt("bandpass", 2200, 0.7)).connect(this.env(t + dur + 0.05, 0.005, 0.05, 0.2)).connect(this.flat(0));
   }
 
+  /** Nachgeahmte Menschenstimme aus dem Wald: "hallo" (fragend, steigend) oder "hilfe" (fallend).
+   *  Zwei Silben aus Formanten – fast richtig, aber zu tief und zu gleichmäßig: unheimlich. */
+  mimicVoice(pos, kind = "hallo") {
+    if (!this.ok) return;
+    const t = this.now;
+    const out = this.at(pos, 40, 0.7, 0.45); // trägt weit durch den Wald
+    // Silben: [Dauer, Grundton-Start, -Ende, F1, F2, Behauchung]
+    const syl = kind === "hilfe"
+      ? [[0.22, 190, 175, 400, 2100, 0.6], [0.34, 170, 120, 500, 1700, 0.2]]
+      : kind === "name"
+        ? [[0.18, 140, 135, 650, 1100, 0.1], [0.38, 135, 165, 550, 1500, 0.05]]
+        : [[0.16, 150, 160, 750, 1200, 0.7], [0.42, 150, 205, 500, 900, 0.05]];
+    let st = t + rand(0, 0.2);
+    for (const [d, f0, f1, F1, F2, br] of syl) {
+      const o = this.osc("sawtooth", f0 * 0.82, st, d); // etwas zu tief
+      o.frequency.linearRampToValueAtTime(f1 * 0.82, st + d);
+      const vib = this.osc("sine", 4.5, st, d);
+      const vg = this.ctx.createGain();
+      vg.gain.value = 3;
+      vib.connect(vg).connect(o.frequency);
+      const g = this.env(st, 0.03, 0.26, d * 0.55, d * 0.35);
+      o.connect(this.filt("bandpass", F1, 6)).connect(g);
+      o.connect(this.filt("bandpass", F2, 8)).connect(g);
+      g.connect(this.filt("lowpass", 2600)).connect(out);
+      if (br > 0) this.noise(st, 0.08).connect(this.filt("bandpass", 1600, 1)).connect(this.env(st, 0.01, 0.05 * br, 0.07)).connect(out);
+      st += d + 0.06;
+    }
+  }
+
+  /** Schritt an einer Weltposition (die Kreatur macht deine Schritte nach) */
+  footstepAt(pos, surface = "leaves", vol = 0.6) {
+    if (!this.ok) return;
+    const t = this.now;
+    const out = this.at(pos, 5, 1.1, 0.15);
+    this.noise(t, 0.07).connect(this.filt("lowpass", 650)).connect(this.env(t, 0.005, 0.22 * vol, 0.07)).connect(out);
+    const n = surface === "leaves" ? 5 : 2;
+    for (let i = 0; i < n; i++) {
+      const st = t + rand(0, 0.1);
+      this.noise(st, 0.015).connect(this.filt("bandpass", rand(2200, 4800), 1.2)).connect(this.env(st, 0.001, 0.1 * vol, 0.015)).connect(out);
+    }
+  }
+
+  /** Geister-Funkspruch: Rauschsperre, verzerrte Stimme – obwohl niemand ruft */
+  ghostRadio(pos) {
+    if (!this.ok) return;
+    const t = this.now;
+    const out = this.at(pos, 3, 1.4, 0.1);
+    this.noise(t, 0.4).connect(this.filt("bandpass", 2200, 0.7)).connect(this.env(t, 0.01, 0.08, 0.3, 0.05)).connect(out);
+    // "Hier ... Talbach" – drei Silben, abgehackt, zu langsam
+    let st = t + 0.5;
+    for (const [d, f, F1, F2] of [[0.2, 120, 400, 2200], [0.25, 112, 700, 1200], [0.35, 100, 650, 1050]]) {
+      const o = this.osc("sawtooth", f, st, d);
+      o.frequency.linearRampToValueAtTime(f * 0.9, st + d);
+      const g = this.env(st, 0.02, 0.12, d * 0.6, d * 0.3);
+      o.connect(this.filt("bandpass", F1, 5)).connect(g);
+      o.connect(this.filt("bandpass", F2, 6)).connect(g);
+      g.connect(this.filt("bandpass", 1500, 0.9)).connect(out);
+      st += d + rand(0.15, 0.4);
+    }
+    this.noise(st, 0.3).connect(this.filt("bandpass", 2200, 0.7)).connect(this.env(st, 0.005, 0.07, 0.25)).connect(out);
+  }
+
   /** Kreatur schlägt gegen den Bauwagen: dumpfer Holzschlag, klappernde Bretter */
   woodBang(pos) {
     if (!this.ok) return;

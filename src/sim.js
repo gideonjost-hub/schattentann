@@ -48,6 +48,7 @@ export async function runSim(opts = {}) {
   // jede Runde eine neue Welt (wie im echten Spiel) und der gewünschte Schwierigkeitsgrad
   G.seed = opts.seed ?? 1 + Math.floor(Math.random() * 2 ** 30);
   G.clues.reset(G.seed);
+  G.story?.reset(G.seed);
   G.setDifficulty?.(opts.diff || "jaeger");
   G.running = true;
   G.paused = false;
@@ -188,7 +189,7 @@ export async function runSim(opts = {}) {
     while (camp.wood < 4 && camp.pile > 0) { camp.takePile(); M.woodPile++; }
     if (camp.fuel < 70 && camp.wood > 0) camp.feedFire();
     if (camp.gas < 40 && camp.cans > 0) camp.useGen();
-    if (!camp.genOn) camp.useGen();
+    if (!camp.genOn || camp.cableCut) camp.useGen();
   }
 
   function nearestLogWithWood() {

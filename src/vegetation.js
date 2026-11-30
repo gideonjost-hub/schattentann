@@ -5,7 +5,7 @@ import { heightAt, forestDensity, roadDist, inLake, slopeAt, normalAt } from "./
 import { patchFoliage, smoothAlpha } from "./render/atmo.js";
 import { pineBranchTexture, leafClusterTexture, barkTexture, fernTexture, leafLitterTexture } from "./render/textures.js";
 import { mulberry32, lerp, smoothstep } from "./util.js";
-import { floorAt } from "./world.js"; // zirkulär, aber erst zur Laufzeit benutzt
+import { floorAt, inClearing } from "./world.js"; // zirkulär, aber erst zur Laufzeit benutzt
 
 const HALF = CFG.HALF;
 const CH = 50; // Chunk-Größe für LOD
@@ -398,6 +398,13 @@ export class Grass {
     }
   }
 
+  /** alle Zellen neu füllen (z. B. nach neuen Freiflächen) */
+  refresh() {
+    this.map.clear();
+    this.center = null;
+    for (const s of this.slots) { s.key = null; s.grass.visible = s.ferns.visible = s.leaves.visible = false; }
+  }
+
   fill(slot, ci, cj) {
     const C = this.cell;
     const rnd = mulberry32(((ci * 73856093) ^ (cj * 19349663)) >>> 0);
@@ -419,6 +426,7 @@ export class Grass {
       const dc = Math.hypot(x - CFG.CAMP.x, z - CFG.CAMP.z);
       if (dc < 9 && r1 < 0.85) continue;
       if (dc < 20 && floorAt(x, z) > -1e9) continue; // nicht durch den Bauwagenboden wachsen
+      if (inClearing(x, z)) continue;
       if (y > 58 || slopeAt(x, z) > 0.9) continue;
       const fd = forestDensity(x, z);
       const open = 1 - fd;
@@ -445,6 +453,7 @@ export class Grass {
       if (rnd() > fd * 1.1 - 0.2) continue;
       if (inLake(x, z, 0.3) || roadDist(x, z) < 2.5) continue;
       if (Math.hypot(x - CFG.CAMP.x, z - CFG.CAMP.z) < 20 && floorAt(x, z) > -1e9) continue;
+      if (inClearing(x, z)) continue;
       const y = heightAt(x, z);
       if (y > 55) continue;
       _p.set(x, y, z);

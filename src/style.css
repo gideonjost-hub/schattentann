@@ -71,6 +71,7 @@ button:hover { background: #e8e0cc; color: #111; }
 .diff { margin: 6px auto 14px; font-size: 12px; letter-spacing: 1px; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; max-width: 560px; }
 .diff select { background: rgba(0,0,0,.5); color: #e8e0cc; border: 1px solid rgba(232,224,204,.35); font-family: inherit; padding: 3px 6px; }
 #diffDesc { width: 100%; text-align: center; opacity: 0.6; font-size: 11px; }
+.story p { font-size: 12px; line-height: 1.5; margin: 0 0 8px; }
 #continueBtn { margin-bottom: 10px; display: block; margin-left: auto; margin-right: auto; }
 #continueBtn small { display: block; font-size: 11px; letter-spacing: 1px; opacity: 0.6; margin-top: 4px; }
 #saveIcon { position: absolute; bottom: 18px; right: 22px; font-size: 11px; letter-spacing: 3px; opacity: 0; transition: opacity 0.5s; }

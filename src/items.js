@@ -868,6 +868,7 @@ export class Items {
     for (const c of G.wildlife.interactables?.() || []) consider(c.pos, c.label, c.use, 3);
     for (const c of G.camp?.interactables() || []) consider(c.pos, c.label, c.use, 3.2);
     for (const c of G.hunt?.interactables() || []) consider(c.pos, c.label, c.use, c.range || 3);
+    for (const c of G.story?.interactables() || []) consider(c.pos, c.label, c.use, 3);
     G.hud.setPrompt(best && canAct ? best.label : null);
     if (best && canAct && Input.hit("KeyE")) best.use();
   }

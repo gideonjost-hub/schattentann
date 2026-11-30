@@ -50,6 +50,9 @@ export function queryColliders(x, z, rad, fn) {
 
 // ---------- Wände (Segmente) und begehbare Böden (Bauwagen) ----------
 export const WALLS = [];
+/** Freiflächen ohne Gras/Farn (z. B. Albrechts Lager, Markierungspfähle) */
+export const CLEARINGS = [];
+export const inClearing = (x, z) => CLEARINGS.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r);
 export const FLOORS = [];
 /** Wand von a nach b (Weltkoordinaten), Höhe y0..y1, halbe Dicke t */
 export function addWall(ax, az, bx, bz, y0, y1, t = 0.05) {
