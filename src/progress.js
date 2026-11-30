@@ -362,7 +362,9 @@ export class Progress {
       const news = this.unreported() >= 3 ? `<div class="obj-alert">${this.unreported()} Beweispunkte noch nicht gemeldet</div>` : "";
       const camp = (G.camp?.hudAlerts() || []).map((a) => `<div class="obj-alert">${a}</div>`).join("");
       const heli = this.heli && this.heli.state === "waiting" ? `<div class="obj-alert">Hubschrauber gegen ${fmtTime(this.heli.at)}</div>` : "";
-      this.objEl.innerHTML = (c ? `<div class="obj-title">AUFGABE</div><div class="obj-text">${c.text}</div>` : "") + heli + ready + news + camp;
+      const st = G.story;
+      const story = G.readHut && st && st.found.size < 7 ? `<div class="obj-sub">Albrechts Spur: ${st.found.size}/7 Seiten · Kompass „S“</div>` : "";
+      this.objEl.innerHTML = (c ? `<div class="obj-title">AUFGABE</div><div class="obj-text">${c.text}</div>` : "") + story + heli + ready + news + camp;
       if (G.overlay === "radio") this.renderRadio();
     }
   }

@@ -23,6 +23,13 @@ export const DIFFS = {
   albtraum: { name: "Albtraum", desc: "Es trifft härter, hält mehr aus und wird früher wütend. Das Feuer frisst Holz.", dmg: 1.35, hp: 1.25, fire: 1.2, phase: -3, cool: 0.75 },
 };
 
+/** Spieler-Einstellungen (Start-/Pausemenü), gespeichert in localStorage */
+export const SETTINGS = { sens: 1, fov: 72, invertY: false };
+try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem("schattentann.settings") || "{}")); } catch {}
+export function saveSettings() {
+  try { localStorage.setItem("schattentann.settings", JSON.stringify(SETTINGS)); } catch {}
+}
+
 export const G = {
   // Systeme (werden in main.js gesetzt)
   scene: null,

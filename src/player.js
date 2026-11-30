@@ -1,6 +1,6 @@
 // Ego-Spieler: Bewegung, Ausdauer, Leben, Taschenlampe
 import * as THREE from "three";
-import { CFG, G } from "./state.js";
+import { CFG, G, SETTINGS } from "./state.js";
 import { Input } from "./input.js";
 import { heightAt, waterDepth, roadDist, forestDensity } from "./terrain.js";
 import { resolveCircle, lineBlocked, groundAt, floorAt } from "./world.js";
@@ -93,8 +93,10 @@ export class Player {
     // bei offener Karte darf man weiterlaufen und sich umsehen
     const look = G.overlay == null || G.overlay === "map";
     if (look) {
-      this.yaw -= Input.mdx * this.sens * (this.camera.fov / 72);
-      this.pitch -= Input.mdy * this.sens * (this.camera.fov / 72);
+      // Empfindlichkeit aus den Einstellungen; beim Zoomen (Zielfernrohr) feiner
+      const k = this.sens * SETTINGS.sens * (this.camera.fov / SETTINGS.fov);
+      this.yaw -= Input.mdx * k;
+      this.pitch -= Input.mdy * k * (SETTINGS.invertY ? -1 : 1);
       this.pitch = clamp(this.pitch, -1.45, 1.45);
     }
 

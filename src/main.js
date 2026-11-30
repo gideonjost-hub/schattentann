@@ -3,7 +3,7 @@ import { ATMO } from "./render/atmo.js"; // zuerst: ersetzt Nebel-Shader
 import { Post, QUALITY } from "./render/post.js";
 import { heightAt } from "./terrain.js";
 import * as THREE from "three";
-import { CFG, G, nightFactor, DIFFS } from "./state.js";
+import { CFG, G, nightFactor, DIFFS, SETTINGS, saveSettings } from "./state.js";
 import { Input } from "./input.js";
 import { buildWorld } from "./world.js";
 import { Sky } from "./sky.js";
@@ -165,7 +165,7 @@ if (info) {
   });
 }
 $("pause").addEventListener("click", (e) => {
-  if (e.target.closest(".volume")) return; // Regler bedienen, ohne fortzusetzen
+  if (e.target.closest(".volume")) return; // Regler/Knöpfe bedienen, ohne fortzusetzen
   Input.lock();
 });
 
@@ -203,6 +203,50 @@ for (const box of document.querySelectorAll(".volume")) {
   qs.value = qualityName;
   qs.addEventListener("change", () => applyQuality(qs.value));
   box.append(ql, qs, document.createElement("span"));
+
+  // Steuerung: Mausempfindlichkeit, Sichtfeld, Y umkehren
+  const slider = (name, min, max, step, get, set, fmt) => {
+    const l = document.createElement("label");
+    l.textContent = name;
+    const i = document.createElement("input");
+    Object.assign(i, { type: "range", min, max, step, value: get() });
+    i.className = "set-" + name;
+    const o = document.createElement("output");
+    o.textContent = fmt(get());
+    i.addEventListener("input", () => {
+      set(+i.value);
+      saveSettings();
+      document.querySelectorAll(".set-" + name).forEach((x) => { x.value = i.value; x.nextSibling.textContent = fmt(+i.value); });
+    });
+    box.append(l, i, o);
+  };
+  slider("Maus", 0.2, 2.5, 0.05, () => SETTINGS.sens, (v) => (SETTINGS.sens = v), (v) => Math.round(v * 100) + "%");
+  slider("Sichtfeld", 60, 95, 1, () => SETTINGS.fov, (v) => (SETTINGS.fov = v), (v) => v + "°");
+  const check = (name, cls, get, set) => {
+    const l = document.createElement("label");
+    l.textContent = name;
+    const c = document.createElement("input");
+    c.type = "checkbox";
+    c.className = cls;
+    c.checked = get();
+    c.addEventListener("change", () => { set(c.checked); document.querySelectorAll("." + cls).forEach((x) => (x.checked = c.checked)); });
+    box.append(l, c, document.createElement("span"));
+  };
+  check("Maus Y umkehren", "set-invert", () => SETTINGS.invertY, (v) => { SETTINGS.invertY = v; saveSettings(); });
+  // Entwicklermodus: Kreatur + Tiere durch Wände und auf der Karte, KI-Infokasten, Test-Knöpfe
+  check("Entwicklermodus (F9)", "devToggle", () => G.routes.on, (v) => G.routes.toggle(v));
+  if (box.closest("#pause")) {
+    const dev = document.createElement("div");
+    dev.className = "devTools" + (G.routes.on ? "" : " hidden");
+    const acts = [["h1", "+1 h"], ["h6", "+6 h"], ["night", "Nacht"], ["weather", "Wetter ›"], ["summon", "Kreatur herholen"], ["phase", "Wut +1"], ["heal", "Heilen"], ["evidence", "+5 Beweise"]];
+    for (const [a, t] of acts) {
+      const b = document.createElement("button");
+      b.textContent = t;
+      b.addEventListener("click", () => G.routes.action(a));
+      dev.append(b);
+    }
+    box.append(dev);
+  }
 }
 $("restart").addEventListener("click", () => location.reload());
 

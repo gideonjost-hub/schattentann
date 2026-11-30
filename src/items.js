@@ -1,6 +1,6 @@
 // Inventar, Werkzeuge, platzierbare Objekte (Wildkamera, Falle, Köder), Fackeln
 import * as THREE from "three";
-import { G, nightFactor } from "./state.js";
+import { G, nightFactor, SETTINGS } from "./state.js";
 import { Input } from "./input.js";
 import { heightAt } from "./terrain.js";
 import { lineBlocked, groundAt } from "./world.js";
@@ -309,6 +309,7 @@ export class Items {
 
   select(i) {
     if (i === this.sel || i < 0 || i >= SLOTS.length) return;
+    this.lastSel = this.sel; // [Q] springt zurück
     this.sel = i;
     this.swap = 1;
     this.aiming = false;
@@ -373,6 +374,7 @@ export class Items {
     if (canAct) {
       for (let i = 0; i < SLOTS.length; i++) if (Input.hit("Digit" + (i + 1))) this.select(i);
       if (Input.wheel) this.select((this.sel + Input.wheel + SLOTS.length) % SLOTS.length);
+      if (Input.hit("KeyQ")) this.select(this.lastSel ?? (this.sel === 0 ? 1 : 0)); // schnell zur vorigen Ausrüstung
     }
     this.cool = Math.max(0, this.cool - dt);
     this.swap = Math.max(0, this.swap - dt * 4);
@@ -384,14 +386,14 @@ export class Items {
     const lmbHeld = canAct && Input.mouse.has(0);
 
     this.aiming = false;
-    G.player.fovTarget = 72;
+    G.player.fovTarget = SETTINGS.fov;
     G.hud.setBinocular(false);
     const wasScoped = this.scoped;
 
     if (id === "rifle") {
       this.aiming = rmb && this.reloading <= 0;
       this.updateScope(dt);
-      if (this.aiming) G.player.fovTarget = this.scoped ? 12 : 50;
+      if (this.aiming) G.player.fovTarget = this.scoped ? 12 : SETTINGS.fov * 0.7;
       if (this.reloading > 0) {
         this.reloading -= dt;
         if (this.reloading <= 0) {
@@ -405,7 +407,8 @@ export class Items {
         G.audio.reload(Math.min(5 - this.mag, this.reserve));
       } else if (lmbHit && this.cool <= 0) {
         if (this.mag > 0) this.fire();
-        else { G.audio.dryFire(); this.cool = 0.3; }
+        else if (this.reserve > 0) { this.reloading = 2.0; G.audio.reload(Math.min(5, this.reserve)); } // leer: automatisch nachladen
+        else { G.audio.dryFire(); this.cool = 0.3; G.hud.note("Keine Munition mehr. Nachschub an der Kiste im Camp.", 4); }
       }
     } else if (id === "camera") {
       if (lmbHit && this.cool <= 0) this.takePhoto();

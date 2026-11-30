@@ -56,6 +56,9 @@ export class Hud {
   }
 
   note(text, secs = 5, important = false) {
+    // Verlauf fürs Tagebuch (gleiche Meldung direkt hintereinander nur einmal)
+    this.noteLog ??= [];
+    if (this.noteLog[0]?.text !== text) { this.noteLog.unshift({ text, day: G.day, time: G.time, important }); this.noteLog.length = Math.min(this.noteLog.length, 40); }
     const d = document.createElement("div");
     d.className = "note" + (important ? " important" : "");
     d.textContent = text;
@@ -246,6 +249,26 @@ export class Hud {
       if (nd % 45 === 0) c.fillText(compassName(nd), x, 15);
       else c.fillRect(x - 0.5, 8, 1, 6);
     }
+    // Kompass-Marken: nächster Hochsitz (H, braun), Gegend der nächsten Tagebuchseite (S, rot), Landeplatz (L)
+    const marks = [];
+    const pp = G.player.pos;
+    let st = null, sd = 220;
+    for (const s of G.hunt?.stands || []) { const d = Math.hypot(s.top.x - pp.x, s.top.z - pp.z); if (d < sd && d > 8) { sd = d; st = s; } }
+    if (st) marks.push([st.top.x, st.top.z, "#8a6a40", "H"]);
+    const nh = G.story?.nextHint();
+    if (nh && Math.hypot(nh.x - pp.x, nh.z - pp.z) > 15) marks.push([nh.x, nh.z, "#c0392b", "S"]);
+    if (G.progress?.heli) marks.push([G.progress.heli.lz.x, G.progress.heli.lz.z, "#ff5030", "L"]);
+    c.font = "bold 10px 'Courier New', monospace";
+    for (const [mx, mz, col, txt] of marks) {
+      let rel = ((Math.atan2(mx - pp.x, -(mz - pp.z)) * 180) / Math.PI + 360) % 360 - bearing;
+      rel = ((rel + 540) % 360) - 180;
+      if (Math.abs(rel) >= span / 2) continue;
+      const x = W / 2 + (rel / span) * W;
+      c.globalAlpha = 0.85;
+      c.fillStyle = col;
+      c.fillText(txt, x, 25);
+    }
+    c.globalAlpha = 1;
     // Richtung zum Camp
     const dx = CFG.CAMP.x - G.player.pos.x, dz = CFG.CAMP.z - G.player.pos.z;
     if (Math.hypot(dx, dz) > 25) {
@@ -435,6 +458,8 @@ export class Hud {
         ${this.storyHTML()}
         <h3>Beweise – ${G.evidence} Punkte</h3>
         <ul class="ev">${ev}</ul>
+        <h3>Letzte Meldungen</h3>
+        <ul class="log">${(this.noteLog || []).slice(0, 14).map((n) => `<li class="${n.important ? "imp" : ""}"><i>T${n.day} ${fmtTime(n.time)}</i> ${n.text}</li>`).join("") || "<li class='none'>Noch nichts.</li>"}</ul>
         <h3>Notizen</h3>
         <ul class="tips">${tips.map((t) => `<li>${t}</li>`).join("")}</ul>
         <p class="hint">[Tab] schließen · Mausrad scrollen</p>

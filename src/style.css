@@ -56,13 +56,14 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 
 .overlay { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center;
   background: rgba(0,0,0,0.6); }
-.screen { background: radial-gradient(ellipse at center, rgba(10,14,12,0.55), rgba(0,0,0,0.92)); pointer-events: auto; z-index: 30; }
+.screen { background: radial-gradient(ellipse at center, rgba(10,14,12,0.55), rgba(0,0,0,0.92)); pointer-events: auto; z-index: 30;
+  overflow-y: auto; align-items: safe center; } /* kleine Fenster: scrollen statt abschneiden */
 .title { max-width: 720px; text-align: center; padding: 30px; }
 .title h1 { font-size: 64px; letter-spacing: 14px; font-weight: normal; color: #e8e0cc;
   text-shadow: 0 0 30px rgba(180,200,160,0.25); margin-bottom: 8px; }
 .title .sub { font-size: 16px; opacity: 0.7; letter-spacing: 3px; margin-bottom: 26px; }
 .title .story { font-size: 15px; line-height: 1.6; opacity: 0.88; margin-bottom: 26px; }
-.controls { font-size: 12px; line-height: 1.9; opacity: 0.7; margin-bottom: 28px; }
+.controls { font-size: 12px; line-height: 1.8; opacity: 0.7; margin-bottom: 18px; }
 .controls b { color: #fff; font-weight: normal; border-bottom: 1px solid #666; }
 button { font-family: inherit; font-size: 16px; letter-spacing: 4px; padding: 12px 34px; background: transparent;
   color: #e8e0cc; border: 1px solid #e8e0cc; cursor: pointer; text-transform: uppercase; }
@@ -71,16 +72,22 @@ button:hover { background: #e8e0cc; color: #111; }
 .diff { margin: 6px auto 14px; font-size: 12px; letter-spacing: 1px; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; max-width: 560px; }
 .diff select { background: rgba(0,0,0,.5); color: #e8e0cc; border: 1px solid rgba(232,224,204,.35); font-family: inherit; padding: 3px 6px; }
 #diffDesc { width: 100%; text-align: center; opacity: 0.6; font-size: 11px; }
+.log li { font-size: 11px; opacity: 0.8; margin-bottom: 3px; list-style: none; }
+.log li.imp { opacity: 1; color: #f0c070; }
+.log li i { opacity: 0.55; margin-right: 6px; }
 .story p { font-size: 12px; line-height: 1.5; margin: 0 0 8px; }
 #continueBtn { margin-bottom: 10px; display: block; margin-left: auto; margin-right: auto; }
 #continueBtn small { display: block; font-size: 11px; letter-spacing: 1px; opacity: 0.6; margin-top: 4px; }
 #saveIcon { position: absolute; bottom: 18px; right: 22px; font-size: 11px; letter-spacing: 3px; opacity: 0; transition: opacity 0.5s; }
 #saveIcon.show { opacity: 0.6; }
 
-.volume { display: grid; width: fit-content; grid-template-columns: auto 200px 44px; gap: 8px 14px; align-items: center;
+.volume { display: grid; width: fit-content; grid-template-columns: auto 130px 40px auto 130px 40px; gap: 7px 12px; align-items: center;
   font-size: 12px; letter-spacing: 1px; margin: 0 auto 26px; padding: 12px 18px;
   background: rgba(0,0,0,0.35); border: 1px solid rgba(232,224,204,0.15); text-align: left; }
 .volume label { opacity: 0.75; }
+.volume input[type=checkbox] { justify-self: start; accent-color: #c8a060; }
+.devTools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; max-width: 420px; margin-top: 4px; }
+.devTools button { font-size: 11px; letter-spacing: 1px; padding: 4px 9px; }
 .volume select { font-family: inherit; font-size: 12px; background: #15120d; color: #e8e0cc;
   border: 1px solid rgba(232,224,204,0.3); padding: 3px 6px; cursor: pointer; }
 #grain, #vignette { display: none; } /* jetzt im Nachbearbeitungs-Shader */
@@ -89,6 +96,7 @@ button:hover { background: #e8e0cc; color: #111; }
 #objective { position: absolute; top: 58px; right: 22px; width: 300px; text-align: right; font-size: 12px; line-height: 1.45; }
 #objective .obj-title { font-size: 10px; letter-spacing: 3px; opacity: 0.55; }
 #objective .obj-text { background: rgba(10,8,5,0.45); padding: 5px 8px; border-right: 2px solid #c8a060; display: inline-block; }
+#objective .obj-sub { margin-top: 5px; font-size: 11px; color: #d8c8a0; opacity: 0.8; }
 #objective .obj-alert { margin-top: 5px; color: #f0c070; font-size: 11px; }
 .tasks { list-style: none; font-size: 12px; line-height: 1.7; }
 .tasks li.done { opacity: 0.45; text-decoration: line-through; }
