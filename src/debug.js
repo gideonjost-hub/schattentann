@@ -1,5 +1,6 @@
 // Entwickler-Hilfe: rendert feste Kontrollansichten in ein einziges Rasterbild (spart viele Screenshots).
 // Aufruf in der Konsole: await G.debugSheet()  -> zeigt ein Overlay; Klick schließt es.
+import * as THREE from "three";
 import { G } from "./state.js";
 
 /** Kontrollansichten: Name, Position (x, z), Augenhöhe, Blickziel (x, y-Versatz, z), Uhrzeit */
@@ -143,6 +144,105 @@ export async function debugAnimals(list = ANIMAL_VIEWS, phase = 0.3, cols = 4, W
   }
   for (const m of hidden) m.visible = true;
   cam.position.copy(saved.pos); cam.quaternion.copy(saved.quat);
+  Object.assign(G, { running: saved.running, paused: saved.paused, time: saved.time });
+  G.items.vm.visible = saved.vm;
+  const img = document.createElement("img");
+  img.src = sheet.toDataURL("image/jpeg", 0.88);
+  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9999";
+  img.onclick = () => img.remove();
+  document.body.appendChild(img);
+  return img;
+}
+
+/**
+ * Kontrollbild des Hohlen: Haltungen, Gangarten, Angriff, Tod und Nahaufnahmen (Gesicht, Hand).
+ * Aufruf: await G.debugCreature()   – nimmt die echte Kreatur kurz aus der Welt und stellt sie danach zurück.
+ * [Name, Einstellung(c), Ansicht, Tageszeit]
+ */
+export const CREATURE_VIEWS = [
+  ["Steht", (c) => { c.state = "roam"; c.curSpeed = 0; }, "front3"],
+  ["Gesicht", (c) => { c.state = "stalk"; c.curSpeed = 0; }, "face"],
+  ["Hand", (c) => { c.state = "roam"; c.curSpeed = 0; }, "hand"],
+  ["Gehen", (c) => { c.state = "roam"; c.curSpeed = 2.4; c.walkPhase = 0.9; }, "side"],
+  ["Anschleichen", (c) => { c.state = "stalk"; c.curSpeed = 1.6; c.walkPhase = 2.2; }, "side"],
+  ["Sprint", (c) => { c.state = "charge"; c.curSpeed = 9.5; c.walkPhase = 0.7; }, "side"],
+  ["Brüllen", (c) => { c.state = "charge"; c.curSpeed = 0; c.roarT = 1.0; }, "front3"],
+  ["Ausholen", (c) => { c.state = "charge"; c.curSpeed = 3; c.windup = 1; }, "front3"],
+  ["Schlag", (c) => { c.state = "leave"; c.curSpeed = 0; c.attackT = 0.16; }, "front3"],
+  ["Wurf", (c) => { c.state = "throw"; c.curSpeed = 0; c.stateTime = 0.9; c.armRaise = 0.85; }, "side"],
+  ["Tod 1,2 s", (c) => { c.alive = false; c.deathT = 1.2; }, "side"],
+  ["Tod liegt", (c) => { c.alive = false; c.deathT = 6; }, "front3"],
+  ["Nacht", (c) => { c.state = "stalk"; c.curSpeed = 0; }, "front3", 23],
+];
+
+export async function debugCreature(list = CREATURE_VIEWS, cols = 4, W = 400, H = 300) {
+  const c = G.creature;
+  const { camera: cam, renderer, post, sky, world } = G;
+  const sheet = document.createElement("canvas");
+  sheet.width = W * cols; sheet.height = H * Math.ceil(list.length / cols);
+  const ctx = sheet.getContext("2d");
+  const keep = ["state", "curSpeed", "walkPhase", "armRaise", "alive", "deathT", "heading", "hunch", "stateTime", "roarT", "attackT", "windup", "eat"];
+  const saved = { running: G.running, paused: G.paused, time: G.time, vm: G.items.vm.visible, cpos: cam.position.clone(), quat: cam.quaternion.clone(), pos: c.pos.clone(), ppos: G.player.pos.clone(), c: Object.fromEntries(keep.map((k) => [k, c[k]])) };
+  G.running = true; G.paused = true; G.items.vm.visible = false;
+  // freie Stelle auf der Wiese suchen: kein Baum im Umkreis von 10 m (sonst stehen Kameras in Stämmen)
+  let X = -150, Z = 60;
+  const trees = world.treeColliders || [];
+  for (let k = 0; k < 400; k++) {
+    const x = -150 + ((k * 37) % 61) - 30, z = 60 + ((k * 53) % 61) - 30;
+    if (!trees.some((t) => Math.hypot(t.x - x, t.z - z) < 10) && G.heightAt(x + 3, z) - G.heightAt(x - 3, z) < 0.6) { X = x; Z = z; break; }
+  }
+  const hidden = [];
+  for (const s of world.grass?.slots || []) for (const m of Object.values(s)) if (m?.isObject3D && m.visible) { m.visible = false; hidden.push(m); }
+  const v = (o) => o.getWorldPosition(new THREE.Vector3());
+  for (let i = 0; i < list.length; i++) {
+    const [label, setup, view, time = 13] = list[i];
+    G.time = time;
+    Object.assign(c, { alive: true, deathT: 0, heading: Math.PI, armRaise: 0, roarT: 0, attackT: null, windup: 0, eat: 0, stateTime: 0 });
+    c.pos.set(X, G.heightAt(X, Z), Z);
+    G.player.pos.set(X, G.heightAt(X, Z + 12), Z + 12); // Spieler vor der Kreatur (sie dreht den Kopf zu ihm)
+    setup(c);
+    // Haltung einschwingen lassen (Glättungen), Gang-Phase festhalten
+    const wp = c.walkPhase, sp = c.curSpeed, at = c.attackT, rt = c.roarT, wu = c.windup, ar = c.armRaise;
+    for (let k = 0; k < 40; k++) {
+      Object.assign(c, { walkPhase: wp, curSpeed: sp, attackT: at, roarT: rt, windup: wu, armRaise: ar });
+      if (c.alive) c.animate(1 / 30); else { const d = c.deathT; c.deathAnim(0); c.deathT = d; c.animate(1 / 30); }
+    }
+    Object.assign(c, { walkPhase: wp, curSpeed: 0 });
+    c.animate(0);
+    const y = c.pos.y;
+    // Kamera im Körper-Raum der Kreatur (Blick nach -z), Kreatur schaut zur Sonne (Süden)
+    const L = (x, yy, z) => c.root.localToWorld(new THREE.Vector3(x, yy, z));
+    const hl = c.root.worldToLocal(v(c.headMarker)), hd = c.root.worldToLocal(v(c.armR.hand));
+    const [pv, lv] = {
+      front3: [L(2.6, 2.3, -4.4), L(0, 1.55, 0)],
+      side: [L(-6.0, 1.7, -0.6), L(0, 1.45, -0.2)],
+      face: [L(hl.x + 0.3, hl.y + 0.05, hl.z - 1.0), L(hl.x, hl.y, hl.z)],
+      hand: [L(hd.x + 0.8, hd.y + 0.3, hd.z - 0.8), L(hd.x, hd.y - 0.1, hd.z)],
+    }[view];
+    const p = pv.toArray(), look = lv.toArray();
+    for (let k = 0; k < 3; k++) {
+      cam.position.set(...p);
+      cam.lookAt(...look);
+      cam.updateMatrixWorld(true);
+      world.update(0.016, 1, cam.position);
+      for (const m of hidden) m.visible = false;
+      sky.update(G.time, cam.position, y);
+      post.update(1, sky, time > 20 ? 1 : 0);
+      G.sky.light.shadow.needsUpdate = true;
+      post.render();
+      if (k < 2) await new Promise((r) => setTimeout(r, 16));
+    }
+    ctx.drawImage(renderer.domElement, (i % cols) * W, Math.floor(i / cols) * H, W, H);
+    ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect((i % cols) * W, Math.floor(i / cols) * H, 150, 20);
+    ctx.fillStyle = "#fff"; ctx.font = "13px monospace";
+    ctx.fillText(label, (i % cols) * W + 5, Math.floor(i / cols) * H + 14);
+  }
+  for (const m of hidden) m.visible = true;
+  Object.assign(c, saved.c);
+  c.pos.copy(saved.pos);
+  G.player.pos.copy(saved.ppos);
+  c.animate(0);
+  cam.position.copy(saved.cpos); cam.quaternion.copy(saved.quat);
   Object.assign(G, { running: saved.running, paused: saved.paused, time: saved.time });
   G.items.vm.visible = saved.vm;
   const img = document.createElement("img");

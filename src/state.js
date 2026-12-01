@@ -31,7 +31,7 @@ export const DIFFS = {
 };
 
 /** Spieler-Einstellungen (Start-/Pausemenü), gespeichert in localStorage */
-export const SETTINGS = { sens: 1, fov: 72, invertY: false };
+export const SETTINGS = { sens: 1, fov: 72, invertY: false, captions: false };
 try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem("schattentann.settings") || "{}")); } catch {}
 export function saveSettings() {
   try { localStorage.setItem("schattentann.settings", JSON.stringify(SETTINGS)); } catch {}

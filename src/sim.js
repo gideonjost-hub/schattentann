@@ -375,10 +375,7 @@ export async function runSim(opts = {}) {
     for (let i = 0; i < 400 && !ended && G.time < tEnd; i++) {
       const dt = DT;
       G.clock += dt;
-      const prevT = G.time;
-      G.time += dt / CFG.SECONDS_PER_HOUR;
-      if (prevT % 24 < 21 && G.time % 24 >= 21) G.nights++;
-      if (prevT % 24 < 6 && G.time % 24 >= 6) G.day++;
+      G.advanceTime(dt); // dieselbe Uhr wie im Spiel (Nacht-/Tageszähler, Meldungen landen im Bot-Protokoll)
       skyT -= dt;
       if (skyT <= 0) { skyT = 2; G.sky.update(G.time, G.camera.position, heightAt(p.pos.x, p.pos.z)); }
 
@@ -396,6 +393,7 @@ export async function runSim(opts = {}) {
       cl.update(dt);
       G.weather?.tick(dt);
       G.hunt?.update(dt, G.clock);
+      G.story?.update(dt, G.clock);
 
       // Messung
       if (wasLit && camp.fuel <= 0) M.fireOut++;

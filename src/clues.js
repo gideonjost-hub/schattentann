@@ -402,7 +402,8 @@ export class Clues {
     };
     for (let i = 0; i < 4; i++) { const [x, z] = randomSpot(110); this.addCarcass(x, z); }
     for (let i = 0; i < 6; i++) { const [x, z] = randomSpot(90); this.addSticks(x, z); }
-    const trees = G.world.treeColliders.filter((t) => t.kind !== "dead" && t.h > 5);
+    // nur erreichbare Bäume (wie randomSpot): nicht im Randwald auf den steilen Grenzhügeln
+    const trees = G.world.treeColliders.filter((t) => t.kind !== "dead" && t.h > 5 && Math.abs(t.x) < 340 && Math.abs(t.z) < 340 && heightAt(t.x, t.z) < 50);
     for (let i = 0; i < 10; i++) {
       const t = trees[Math.floor(rnd() * trees.length)];
       if (Math.hypot(t.x - CFG.CAMP.x, t.z - CFG.CAMP.z) > 70) this.addScratch(t);

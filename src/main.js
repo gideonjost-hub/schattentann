@@ -3,7 +3,7 @@ import { ATMO } from "./render/atmo.js"; // zuerst: ersetzt Nebel-Shader
 import { Post, QUALITY } from "./render/post.js";
 import { heightAt } from "./terrain.js";
 import * as THREE from "three";
-import { CFG, G, nightFactor, DIFFS, SETTINGS, saveSettings } from "./state.js";
+import { CFG, G, nightFactor, DIFFS } from "./state.js";
 import { Input } from "./input.js";
 import { buildWorld } from "./world.js";
 import { Sky } from "./sky.js";
@@ -21,9 +21,10 @@ import { Weather } from "./weather.js";
 import { Story } from "./story.js";
 import { AudioSys } from "./audio.js";
 import { Hud } from "./hud.js";
+import { Captions } from "./captions.js";
 import { RouteDebug } from "./routes.js";
-import { saveInfo, loadGame, deleteSave, saveGame, AutoSave } from "./save.js";
-import { fmtTime } from "./util.js";
+import { deleteSave, saveGame, AutoSave } from "./save.js";
+import { initMenus } from "./menu.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -47,6 +48,7 @@ G.clock = 0;
 // ---------- Systeme ----------
 G.audio = new AudioSys();
 G.hud = new Hud();
+G.captions = new Captions(G.audio); // Untertitel für Geräusche (Einstellung)
 G.world = buildWorld(scene);
 G.sky = new Sky(scene);
 G.player = new Player(camera, scene);
@@ -117,14 +119,7 @@ G.end = (win, kind = win ? "kill" : "death") => {
   }, win ? (kind === "escape" ? 2500 : 0) : 1800);
 };
 
-// ---------- Start / Pause ----------
-function beginPlay() {
-  G.audio.start();
-  Input.lock();
-  $("start").classList.add("hidden");
-  $("hud").classList.remove("hidden");
-  G.running = true;
-}
+// ---------- Welt & Schwierigkeit (für Menü, Spielstand, Bots, Prüfungen) ----------
 /** Welt aus dem Startwert: Höhlenplatz, Nest, Spuren, Albrechts Strecke. fresh = neues Spiel (Kreatur in die Höhle) */
 G.applySeed = (seed, fresh = false) => {
   G.seed = seed;
@@ -146,163 +141,9 @@ G.setDifficulty = (key, fresh = true) => {
   G.creature.maxHp = Math.round(320 * G.D.hp);
   if (fresh) G.creature.hp = G.creature.maxHp;
 };
-const diffSel = $("diffSel");
-diffSel.value = localStorage.getItem("schattentann.diff") || "jaeger";
-const showDiff = () => ($("diffDesc").textContent = DIFFS[diffSel.value]?.desc || "");
-diffSel.addEventListener("change", () => { localStorage.setItem("schattentann.diff", diffSel.value); showDiff(); });
-showDiff();
 
-/** Neues Spiel auf Speicherplatz slot */
-function newGame(slot) {
-  G.saveSlot = slot;
-  deleteSave(slot);
-  // neue Welt: Höhle, Spuren, Kadaver, Kratzbäume jedes Mal anders verteilt
-  G.applySeed(1 + Math.floor(Math.random() * 2 ** 30), true);
-  G.setDifficulty(diffSel.value);
-  beginPlay();
-  setTimeout(() => saveGame(), 1500); // Platz sofort belegen
-  setTimeout(() => G.hud.note("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", 8), 600);
-  setTimeout(() => G.hud.note("An der Kiste im Camp [E] gibt es Nachschub. Die Straße führt zur Försterhütte.", 8), 3500);
-  setTimeout(() => G.hud.note("Untersuche Spuren [E] und fotografiere sie [2] – das sind deine Beweise.", 8), 7000);
-}
-
-/** Startmenü: 4 Speicherplätze – Fortsetzen / Löschen bzw. Neues Spiel */
-function buildSlots() {
-  const box = $("slots");
-  box.innerHTML = "";
-  for (let slot = 1; slot <= 4; slot++) { // 4 Speicherplätze (wie SAVE_SLOTS in save.js)
-    const info = saveInfo(slot);
-    const row = document.createElement("div");
-    row.className = "slot-row" + (info ? "" : " empty");
-    const txt = document.createElement("div");
-    txt.className = "slot-txt";
-    if (info) {
-      const when = new Date(info.savedAt).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-      txt.innerHTML = `<b>Spielstand ${slot}</b> · Tag ${info.day}, ${fmtTime(info.time)} · ${info.evidence} Beweise · ${DIFFS[info.diff]?.name ?? "Jäger"} · Albrecht ${info.pages}/7<small>gespeichert ${when}</small>`;
-    } else txt.innerHTML = `<b>Spielstand ${slot}</b> · leer`;
-    row.append(txt);
-    box.append(row);
-    const btn = (label, cls, fn) => { const b = document.createElement("button"); b.textContent = label; b.className = cls; b.addEventListener("click", fn); row.append(b); return b; };
-    if (info) {
-      btn("Fortsetzen", "slot-go", () => {
-        if (!loadGame(slot)) { buildSlots(); return; }
-        G.autosave.day = G.day;
-        beginPlay();
-        setTimeout(() => G.hud.note(`Spielstand ${slot}: Tag ${G.day}, ${fmtTime(G.time)}. Weiter geht's.`, 6), 600);
-      });
-      const del = btn("Löschen", "slot-del", () => {
-        if (!del.dataset.sure) { // Sicherheitsabfrage
-          del.dataset.sure = "1";
-          del.textContent = "Wirklich?";
-          setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = "Löschen"; } }, 3000);
-          return;
-        }
-        deleteSave(slot);
-        buildSlots();
-      });
-    } else btn("Neues Spiel", "slot-go", () => newGame(slot));
-  }
-}
-buildSlots();
-
-$("pause").addEventListener("click", (e) => {
-  if (e.target.closest(".volume") || e.target.closest(".pause-btns")) return; // Regler/Knöpfe bedienen, ohne fortzusetzen
-  Input.lock();
-});
-
-// ---------- Lautstärkeregler (Start- und Pausebildschirm) ----------
-const VOL = [["master", "Gesamt"], ["amb", "Ambiente"], ["sfx", "Effekte"]];
-const volInputs = { master: [], amb: [], sfx: [] };
-for (const box of document.querySelectorAll(".volume")) {
-  for (const [key, name] of VOL) {
-    const label = document.createElement("label");
-    label.textContent = name;
-    const input = document.createElement("input");
-    input.type = "range";
-    input.min = 0;
-    input.max = 100;
-    input.value = Math.round(G.audio.vol[key] * 100);
-    const out = document.createElement("output");
-    out.textContent = input.value + "%";
-    input.addEventListener("input", () => {
-      G.audio.setVolume(key, input.value / 100);
-      for (const [i, o] of volInputs[key]) { i.value = input.value; o.textContent = input.value + "%"; }
-    });
-    volInputs[key].push([input, out]);
-    box.append(label, input, out);
-  }
-  const ql = document.createElement("label");
-  ql.textContent = "Grafik";
-  const qs = document.createElement("select");
-  qs.className = "qsel";
-  for (const n of Object.keys(QUALITY)) {
-    const o = document.createElement("option");
-    o.value = n;
-    o.textContent = n[0].toUpperCase() + n.slice(1);
-    qs.append(o);
-  }
-  qs.value = qualityName;
-  qs.addEventListener("change", () => applyQuality(qs.value));
-  box.append(ql, qs, document.createElement("span"));
-
-  // Steuerung: Mausempfindlichkeit, Sichtfeld, Y umkehren
-  const slider = (name, min, max, step, get, set, fmt) => {
-    const l = document.createElement("label");
-    l.textContent = name;
-    const i = document.createElement("input");
-    Object.assign(i, { type: "range", min, max, step, value: get() });
-    i.className = "set-" + name;
-    const o = document.createElement("output");
-    o.textContent = fmt(get());
-    i.addEventListener("input", () => {
-      set(+i.value);
-      saveSettings();
-      document.querySelectorAll(".set-" + name).forEach((x) => { x.value = i.value; x.nextSibling.textContent = fmt(+i.value); });
-    });
-    box.append(l, i, o);
-  };
-  slider("Maus", 0.2, 2.5, 0.05, () => SETTINGS.sens, (v) => (SETTINGS.sens = v), (v) => Math.round(v * 100) + "%");
-  slider("Sichtfeld", 60, 95, 1, () => SETTINGS.fov, (v) => (SETTINGS.fov = v), (v) => v + "°");
-  const check = (name, cls, get, set) => {
-    const l = document.createElement("label");
-    l.textContent = name;
-    const c = document.createElement("input");
-    c.type = "checkbox";
-    c.className = cls;
-    c.checked = get();
-    c.addEventListener("change", () => { set(c.checked); document.querySelectorAll("." + cls).forEach((x) => (x.checked = c.checked)); });
-    box.append(l, c, document.createElement("span"));
-  };
-  check("Maus Y umkehren", "set-invert", () => SETTINGS.invertY, (v) => { SETTINGS.invertY = v; saveSettings(); });
-  // Entwicklermodus: Kreatur + Tiere durch Wände und auf der Karte, KI-Infokasten, Test-Knöpfe
-  check("Entwicklermodus (F9)", "devToggle", () => G.routes.on, (v) => G.routes.toggle(v));
-  if (box.closest("#pause")) {
-    const dev = document.createElement("div");
-    dev.className = "devTools" + (G.routes.on ? "" : " hidden");
-    const acts = [["h1", "+1 h"], ["h6", "+6 h"], ["night", "Nacht"], ["weather", "Wetter ›"], ["summon", "Kreatur herholen"], ["phase", "Wut +1"], ["heal", "Heilen"], ["evidence", "+5 Beweise"]];
-    for (const [a, t] of acts) {
-      const b = document.createElement("button");
-      b.textContent = t;
-      b.addEventListener("click", () => G.routes.action(a));
-      dev.append(b);
-    }
-    box.append(dev);
-  }
-}
-$("restart").addEventListener("click", () => location.reload());
-// Pause: speichern und zurück ins Startmenü (Seite neu laden = frische Welt für den nächsten Spielstand)
-$("toMenu").addEventListener("click", () => { saveGame(); location.reload(); });
-
-Input.onLockChange = (locked) => {
-  if (!G.running || G.over) return;
-  G.paused = !locked;
-  if (!locked) saveGame(); // Pause = Spielstand sichern
-  // Esc hebt die Maussperre auf: offene Fenster (Monitor, Funk, Notizbuch, Tagebuch) schließen,
-  // sonst liegen sie über dem Pause-Bildschirm und schlucken den Klick zum Fortsetzen
-  if (!locked && G.overlay && G.overlay !== "map") G.hud.closeOverlay();
-  $("pause").classList.toggle("hidden", locked);
-  if (locked) G.audio.ctx?.resume();
-};
+// ---------- Menüs (menu.js): Start, Speicherplätze, Pause, Einstellungen ----------
+initMenus({ applyQuality, getQuality: () => qualityName });
 
 addEventListener("resize", () => {
   if (innerWidth < 2 || innerHeight < 2) return; // ausgeblendetes Fenster
@@ -313,7 +154,8 @@ addEventListener("resize", () => {
 });
 
 // ---------- Zeit ----------
-function advanceTime(dt) {
+/** Spielzeit weiterzählen: neue Nacht um 21 Uhr, neuer Tag um 6 Uhr (auch von den Bots genutzt) */
+G.advanceTime = function advanceTime(dt) {
   const prev = G.time;
   G.time += dt / CFG.SECONDS_PER_HOUR;
   const pt = prev % 24, nt = G.time % 24;
@@ -373,7 +215,7 @@ function frame(now) {
 
   if (G.running && !G.paused && !G.over) {
     G.clock += dt;
-    advanceTime(dt);
+    G.advanceTime(dt);
     const overlayBefore = G.overlay;
     G.player.update(dt);
     G.items.update(dt);
@@ -430,5 +272,7 @@ G.input = Input; // Tests: z. B. G.input.mouse.add(2) = rechte Maustaste gedrüc
 G.debugSheet = (...a) => import("./debug.js").then((m) => m.debugSheet(...a)); // Kontrollansichten als Raster
 G.debugHands = () => import("./debug.js").then((m) => m.debugHands()); // Ego-Ansicht: Hand-/Waffenzustände
 G.debugAnimals = (...a) => import("./debug.js").then((m) => m.debugAnimals(...a)); // Wildtiere: Haltungen & Gangarten
+G.debugCreature = (...a) => import("./debug.js").then((m) => m.debugCreature(...a)); // der Hohle: Haltungen, Angriff, Tod, Nahaufnahmen
 G.heightAt = heightAt;
 G.sim = (o) => import("./sim.js").then((m) => m.runSim(o)); // Balancing-Bots im Zeitraffer (danach neu laden)
+G.selftest = (o) => import("./selftest.js").then((m) => m.runSelftest(o)); // automatische Prüfungen im Startmenü (danach neu laden)

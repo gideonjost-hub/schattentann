@@ -66,7 +66,7 @@ Du hast ein Camp am Waldrand, ein Gewehr, eine Kamera und drei Wildkameras.
 | **Wildtiere** | Rehe (Ricke, Bock, Kitz), Wildschweine (Bache, Keiler, Frischlinge), Wolfsrudel, Krähen als Warnsignal – mit Skelett-Animation, Fell und Fährten. |
 | **Geschichte** | Albrechts herausgerissene Tagebuchseiten liegen an seiner Strecke zur Höhle – sie erzählen, wie es ihn gelockt hat. |
 | **Welt** | Jedes Spiel anders: Höhle, Spuren und Albrechts Strecke werden neu verteilt. Tag-Nacht-Wechsel, vier Wetterlagen. |
-| **Komfort** | 4 Speicherplätze mit Autosave, 3 Schwierigkeitsgrade, eigene Kartenmarkierungen, Grafikstufen, Mausempfindlichkeit, Sichtfeld. |
+| **Komfort** | 4 Speicherplätze mit Autosave, 3 Schwierigkeitsgrade, eigene Kartenmarkierungen, Untertitel für Geräusche (mit Richtung), Grafikstufen, Mausempfindlichkeit, Sichtfeld. |
 
 </details>
 
@@ -116,6 +116,8 @@ Dann **http://localhost:3000** im Browser öffnen. Kopfhörer empfohlen.
 
 - **F9 / Entwicklermodus**: Kreatur und Tiere durch Wände und auf der Karte, KI-Zustände, FPS und Zeichenaufrufe, Test-Knöpfe im Pausemenü (Zeit, Wetter, Kreatur herholen …)
 - **Balancing-Bots**: `await G.sim({ strategy: "entdecker", days: 5, diff: "jaeger" })` in der Konsole spielt im Zeitraffer gegen die echten Systeme
+- **Selbsttest**: `await G.selftest()` im Startmenü prüft Hunderte Welten (nichts im Wasser oder außer Reichweite), Spielstand-Rundlauf, Menüs
+- **Kontrollbilder**: `G.debugCreature()`, `G.debugAnimals()`, `G.debugSheet()` rendern Haltungen bzw. feste Ansichten als ein Rasterbild
 - Projektnotizen mit allen Details: [`CLAUDE.md`](CLAUDE.md)
 
 <br clear="right">
@@ -125,7 +127,8 @@ Dann **http://localhost:3000** im Browser öffnen. Kopfhörer empfohlen.
 
 | Datei | Inhalt |
 |---|---|
-| `src/main.js` | Einstieg, Spielschleife, Menüs, Einstellungen |
+| `src/main.js` | Einstieg, Spielschleife, Welt aus Startwert |
+| `src/menu.js` | Startmenü, Speicherplätze, Pause, Einstellungen |
 | `src/creature.js` | Der Hohle: Modell, Animation, KI, Nachahmung |
 | `src/world.js` | Gelände, Camp, Försterhütte, Höhle, Kollision, Karte |
 | `src/items.js` | Ausrüstung, Zielfernrohr, Wildkameras |
@@ -140,6 +143,8 @@ Dann **http://localhost:3000** im Browser öffnen. Kopfhörer empfohlen.
 | `src/camp.js` | Lagerfeuer, Holz, Generator |
 | `src/clues.js` | Spuren und Beweise |
 | `src/save.js` | Speicherplätze |
+| `src/captions.js` | Untertitel für Geräusche |
+| `src/selftest.js` | automatische Prüfungen |
 | `src/sim.js` | Balancing-Bots |
 | `src/routes.js` | Entwicklermodus |
 | `src/render/` | Shader, Nachbearbeitung, Texturen, Wasser |
