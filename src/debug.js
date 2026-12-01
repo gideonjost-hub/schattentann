@@ -184,6 +184,8 @@ export async function debugCreature(list = CREATURE_VIEWS, cols = 4, W = 400, H 
   const keep = ["state", "curSpeed", "walkPhase", "armRaise", "alive", "deathT", "heading", "hunch", "stateTime", "roarT", "attackT", "windup", "eat"];
   const saved = { running: G.running, paused: G.paused, time: G.time, vm: G.items.vm.visible, cpos: cam.position.clone(), quat: cam.quaternion.clone(), pos: c.pos.clone(), ppos: G.player.pos.clone(), c: Object.fromEntries(keep.map((k) => [k, c[k]])) };
   G.running = true; G.paused = true; G.items.vm.visible = false;
+  const wasVisible = c.root.visible;
+  c.root.visible = true; // im Startbildschirm ist sie meist versteckt
   // freie Stelle auf der Wiese suchen: kein Baum im Umkreis von 10 m (sonst stehen Kameras in Stämmen)
   let X = -150, Z = 60;
   const trees = world.treeColliders || [];
@@ -241,6 +243,7 @@ export async function debugCreature(list = CREATURE_VIEWS, cols = 4, W = 400, H 
   Object.assign(c, saved.c);
   c.pos.copy(saved.pos);
   G.player.pos.copy(saved.ppos);
+  c.root.visible = wasVisible;
   c.animate(0);
   cam.position.copy(saved.cpos); cam.quaternion.copy(saved.quat);
   Object.assign(G, { running: saved.running, paused: saved.paused, time: saved.time });

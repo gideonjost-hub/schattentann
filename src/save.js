@@ -102,9 +102,10 @@ export function saveGame() {
 }
 
 /** Spielstand auf die frisch aufgebaute Welt anwenden (vor dem Start) */
-export function loadGame(slot) {
+export function loadGame(slot, before) {
   const d = read(slot);
   if (!d || d.v !== VERSION) return false;
+  before?.(); // z. B. Titel-Szene beenden, bevor der Stand angewendet wird
   G.saveSlot = slot;
 
   Object.assign(G, {

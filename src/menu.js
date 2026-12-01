@@ -1,5 +1,5 @@
 // Menüs: Startbildschirm (Speicherplätze, Schwierigkeit), Pause, Einstellungen (Lautstärke, Grafik, Steuerung)
-import { G, DIFFS, SETTINGS, saveSettings } from "./state.js";
+import { CFG, G, DIFFS, SETTINGS, saveSettings } from "./state.js";
 import { QUALITY } from "./render/post.js";
 import { Input } from "./input.js";
 import { saveInfo, loadGame, deleteSave, saveGame } from "./save.js";
@@ -18,6 +18,8 @@ function beginPlay() {
 
 /** Neues Spiel auf Speicherplatz slot */
 function newGame(slot, diff) {
+  G.title?.stop(); // vor applySeed: gibt Spieler/Kreatur zurück
+  G.time = CFG.START_TIME;
   G.saveSlot = slot;
   deleteSave(slot);
   // neue Welt: Höhle, Spuren, Kadaver, Kratzbäume jedes Mal anders verteilt
@@ -32,7 +34,7 @@ function newGame(slot, diff) {
 
 /** Fortsetzen von Speicherplatz slot; false = Spielstand unlesbar */
 function continueGame(slot) {
-  if (!loadGame(slot)) return false;
+  if (!loadGame(slot, () => G.title?.stop())) return false;
   G.autosave.day = G.day;
   beginPlay();
   setTimeout(() => G.hud.note(`Spielstand ${slot}: Tag ${G.day}, ${fmtTime(G.time)}. Weiter geht's.`, 6), 600);
@@ -130,6 +132,9 @@ function buildSettings(box, volInputs, { applyQuality, getQuality }) {
 
 /** Alle Menüs verdrahten. opts: { applyQuality(name), getQuality() } */
 export function initMenus(opts) {
+  // Titel Buchstabe für Buchstabe einblenden (CSS-Verzögerung je Buchstabe)
+  const logo = document.querySelector("#start .logo");
+  if (logo) logo.innerHTML = [...logo.textContent].map((ch, i) => `<span style="--i:${i}">${ch}</span>`).join("");
   const diffSel = $("diffSel");
   diffSel.value = localStorage.getItem("schattentann.diff") || "jaeger";
   const showDiff = () => ($("diffDesc").textContent = DIFFS[diffSel.value]?.desc || "");

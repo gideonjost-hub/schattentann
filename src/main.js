@@ -23,6 +23,7 @@ import { AudioSys } from "./audio.js";
 import { Hud } from "./hud.js";
 import { Captions } from "./captions.js";
 import { RouteDebug } from "./routes.js";
+import { TitleScene } from "./titlescreen.js";
 import { deleteSave, saveGame, AutoSave } from "./save.js";
 import { initMenus } from "./menu.js";
 
@@ -68,6 +69,7 @@ const post = new Post(renderer, scene, camera);
 G.routes = new RouteDebug(scene); // Routen-Modus: ?routen oder F9
 G.post = post;
 G.autosave = new AutoSave();
+G.title = new TitleScene(); // Startbildschirm: Dämmerung, Nebel, etwas zwischen den Bäumen
 G.save = saveGame;
 
 // ---------- Grafikstufe ----------
@@ -238,10 +240,7 @@ function frame(now) {
     G.creature.update(dt);
     G.player.update(dt);
   } else if (!G.running) {
-    // Startbildschirm: langsamer Kameraschwenk über das Camp
-    const t = now * 0.00005;
-    camera.position.set(CFG.CAMP.x + Math.sin(t) * 24, G.player.pos.y + 9, CFG.CAMP.z + Math.cos(t) * 24);
-    camera.lookAt(CFG.CAMP.x, G.player.pos.y + 2, CFG.CAMP.z);
+    G.title.update(dt, camera); // Startbildschirm-Szene (titlescreen.js)
   }
   const tSec = now / 1000;
   ATMO.uTime.value = tSec;

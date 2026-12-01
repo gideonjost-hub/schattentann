@@ -172,3 +172,35 @@ button:hover { background: #e8e0cc; color: #111; }
   box-shadow: 0 10px 40px #000; transform: rotate(-0.6deg); font-family: "Segoe Print", "Bradley Hand", cursive, serif; }
 .paper h2 { font-size: 17px; margin-bottom: 12px; font-family: "Courier New", monospace; }
 .paper p { margin-bottom: 8px; }
+
+/* ---------- Titelbildschirm: Szene rechts sichtbar, Menü links, Titel baut sich auf ---------- */
+.title-screen { background: linear-gradient(90deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.72) 30%, rgba(0,0,0,0.25) 55%, rgba(0,0,0,0) 72%);
+  justify-content: flex-start; }
+.title-screen .title { text-align: left; margin-left: 6vw; max-width: 580px; padding: 40px 0; }
+.title-screen .logo { font-size: 62px; letter-spacing: 16px; margin-bottom: 6px; white-space: nowrap;
+  text-shadow: 0 0 28px rgba(170,190,150,0.22); animation: logoBreath 7s ease-in-out 5s infinite; }
+.logo span { display: inline-block; opacity: 0; filter: blur(10px); animation: letterIn 2.6s ease-out forwards;
+  animation-delay: calc(1.4s + var(--i) * 0.16s); }
+@keyframes letterIn { 0% { opacity: 0; filter: blur(10px); transform: translateY(8px); }
+  55% { opacity: 0.85; } 100% { opacity: 1; filter: blur(0); transform: none; } }
+@keyframes logoBreath { 0%, 100% { text-shadow: 0 0 28px rgba(170,190,150,0.22); } 50% { text-shadow: 0 0 40px rgba(170,190,150,0.38); } }
+.title-screen .sub { margin-bottom: 30px; font-style: italic; }
+.title-screen .story { font-size: 14px; opacity: 0.72; margin-bottom: 22px; max-width: 460px; }
+.reveal { opacity: 0; animation: fadeIn 1.8s ease forwards 4.2s; }
+.reveal.r2 { animation-delay: 5.2s; }
+@keyframes fadeIn { to { opacity: 1; } }
+.intro-black { position: fixed; inset: 0; background: #000; pointer-events: none; z-index: -1; animation: introOut 4.5s ease forwards; }
+@keyframes introOut { 0%, 30% { opacity: 1; } 100% { opacity: 0; } }
+.title-screen #slots { margin-bottom: 14px; }
+.title-screen .slot-row { background: rgba(0,0,0,0.25); border-color: rgba(232,224,204,0.12); }
+.title-screen .slot-row:hover { background: rgba(0,0,0,0.45); border-color: rgba(232,224,204,0.3); }
+.title-screen .diff { justify-content: flex-start; margin: 6px 0 14px; }
+.title-screen #diffDesc { text-align: left; }
+.fold { margin: 4px 0; }
+.fold summary { cursor: pointer; font-size: 12px; letter-spacing: 3px; text-transform: uppercase; opacity: 0.55; padding: 6px 0; list-style: none; }
+.fold summary::before { content: "▸ "; opacity: 0.6; }
+.fold[open] summary::before { content: "▾ "; }
+.fold summary:hover { opacity: 0.9; }
+.fold .volume { margin: 8px 0 10px; }
+.fold .controls { text-align: left; margin: 6px 0 10px; }
+.title-screen .tip { margin-top: 14px; }

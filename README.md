@@ -143,6 +143,7 @@ Dann **http://localhost:3000** im Browser öffnen. Kopfhörer empfohlen.
 | `src/camp.js` | Lagerfeuer, Holz, Generator |
 | `src/clues.js` | Spuren und Beweise |
 | `src/save.js` | Speicherplätze |
+| `src/titlescreen.js` | Startbildschirm-Szene |
 | `src/captions.js` | Untertitel für Geräusche |
 | `src/selftest.js` | automatische Prüfungen |
 | `src/sim.js` | Balancing-Bots |

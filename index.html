@@ -48,30 +48,34 @@
       <div class="hint">[E] schließen</div>
     </div>
 
-    <div id="start" class="overlay screen">
+    <div id="start" class="overlay screen title-screen">
+      <div class="intro-black"></div>
       <div class="title">
-        <h1>SCHATTENTANN</h1>
-        <p class="sub">Etwas geht zwischen den Tannen.</p>
-        <p class="story">
-          Herbst. Der Revierförster Albrecht ist seit zwei Wochen verschwunden.
-          Im Tal erzählt man von gerissenen Rehen, von Klopfen in der Nacht und von Abdrücken,
-          die kein Bär hinterlässt. Du hast ein Camp am Waldrand, ein Gewehr, eine Kamera und
-          drei Wildkameras.<br /><br />
-          <b>Finde Beweise. Dann finde es.</b>
-        </p>
-        <div id="slots"></div>
-        <div class="diff"><label>Schwierigkeit (neues Spiel)</label>
-          <select id="diffSel"><option value="wanderer">Wanderer</option><option value="jaeger">Jäger</option><option value="albtraum">Albtraum</option></select>
-          <span id="diffDesc"></span></div>
-        <div class="volume"></div>
-        <div class="controls">
-          <div><b>WASD</b> laufen · <b>Shift</b> sprinten · <b>C</b> ducken · <b>Leertaste</b> springen</div>
-          <div><b>Maus</b> umsehen · <b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen</div>
-          <div><b>1–9 / Mausrad</b> Ausrüstung · <b>Q</b> vorige · <b>F</b> Taschenlampe · <b>E</b> untersuchen / aufheben</div>
-          <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht (später) · <b>P</b> Markierung · <b>Esc</b> Pause · <b>F9</b> Entwickler</div>
-          <div>Im Bauwagen (begehbar): <b>Funkgerät</b> (Beweise melden → Nachschub) · <b>Kamera-Monitore</b> (Wildkameras live) · <b>Pritsche</b></div>
+        <h1 class="logo">SCHATTENTANN</h1>
+        <p class="sub reveal">Etwas geht zwischen den Tannen.</p>
+        <div class="reveal r2">
+          <p class="story">
+            Herbst. Der Revierförster Albrecht ist seit zwei Wochen verschwunden.
+            Im Tal erzählt man von gerissenen Rehen, von Klopfen in der Nacht und von Abdrücken,
+            die kein Bär hinterlässt.<br />
+            <b>Finde Beweise. Dann finde es.</b>
+          </p>
+          <div id="slots"></div>
+          <div class="diff"><label>Schwierigkeit (neues Spiel)</label>
+            <select id="diffSel"><option value="wanderer">Wanderer</option><option value="jaeger">Jäger</option><option value="albtraum">Albtraum</option></select>
+            <span id="diffDesc"></span></div>
+          <details class="fold"><summary>Einstellungen</summary><div class="volume"></div></details>
+          <details class="fold"><summary>Steuerung</summary>
+            <div class="controls">
+              <div><b>WASD</b> laufen · <b>Shift</b> sprinten · <b>C</b> ducken · <b>Leertaste</b> springen</div>
+              <div><b>Maus</b> umsehen · <b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen</div>
+              <div><b>1–9 / Mausrad</b> Ausrüstung · <b>Q</b> vorige · <b>F</b> Taschenlampe · <b>E</b> untersuchen / aufheben</div>
+              <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht (später) · <b>P</b> Markierung · <b>Esc</b> Pause · <b>F9</b> Entwickler</div>
+              <div>Im Bauwagen (begehbar): <b>Funkgerät</b> (Beweise melden → Nachschub) · <b>Kamera-Monitore</b> (Wildkameras live) · <b>Pritsche</b></div>
+            </div>
+          </details>
+          <p class="tip">Kopfhörer empfohlen.</p>
         </div>
-        <p class="tip">Kopfhörer empfohlen.</p>
       </div>
     </div>
 
