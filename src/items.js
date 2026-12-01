@@ -473,7 +473,6 @@ export class Items {
     this.cool = 1.15;
     G.stats.shots++;
     G.player.recoil = this.scoped ? 0.7 : 1;
-    this.shotT = G.clock; // Repetiergeräusch folgt (audio.boltCycle)
     G.audio.boltCycle?.(0.3);
     G.player.shake = Math.max(G.player.shake, 0.35);
     this.muzzleLight.color.setHex(0xffc27a);

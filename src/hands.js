@@ -1,6 +1,7 @@
 // Detaillierte Ego-Hände: Halbfinger-Lederhandschuhe, Strickbund, Jackenärmel mit Falten.
 // Jede Hand wird in einer festen Griffhaltung gebaut und zu EINEM Mesh (Vertexfarben) verschmolzen.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tube, ellipsoid } from "./render/shapes.js";
 import { hash3, smoothstep, lerp } from "./util.js";
 
@@ -258,7 +259,7 @@ export function buildArm(spec) {
   buildSleeve(sleeveParts, wrist.clone().addScaledVector(toElbow, 0.04), spec.elbow, spec.side * 1.7 + spec.at.z * 9);
   const sleeveGeo = sleeveParts.merge();
 
-  const g = mergeColored([handGeo, sleeveGeo]);
+  const g = mergeGeometries([handGeo, sleeveGeo]);
   const mesh = new THREE.Mesh(g, MAT);
   mesh.castShadow = mesh.receiveShadow = false;
   // Zeigefinger an einem Gelenk am Knöchel: finger.rotation.x < 0 beugt ihn zur Handfläche
@@ -271,24 +272,6 @@ export function buildArm(spec) {
   arm.add(mesh, pivot);
   arm.userData.finger = finger;
   return arm;
-}
-
-function mergeColored(geos) {
-  const pos = [], nor = [], col = [], idx = [];
-  for (const g of geos) {
-    const base = pos.length / 3;
-    pos.push(...g.attributes.position.array);
-    nor.push(...g.attributes.normal.array);
-    col.push(...g.attributes.color.array);
-    for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeBoundingSphere();
-  return g;
 }
 
 /** Griffhaltungen */

@@ -56,8 +56,6 @@ export class Player {
     this.aura = new THREE.PointLight(0x9fb2d8, 0, 9, 2);
     camera.add(this.aura);
     scene.add(camera);
-
-    this.forward = new THREE.Vector3();
   }
 
   get headPos() {

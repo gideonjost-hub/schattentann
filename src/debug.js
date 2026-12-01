@@ -3,6 +3,23 @@
 import * as THREE from "three";
 import { G } from "./state.js";
 
+/** Rasterbild als Vollbild-Overlay zeigen (Klick schließt) */
+function showSheet(sheet) {
+  const img = document.createElement("img");
+  img.src = sheet.toDataURL("image/jpeg", 0.88);
+  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9999";
+  img.onclick = () => img.remove();
+  document.body.appendChild(img);
+  return img;
+}
+
+/** Gras ausblenden (verdeckt sonst Tiere/Kreatur); gibt die versteckten Meshes zurück */
+function hideGrass(world) {
+  const hidden = [];
+  for (const s of world.grass?.slots || []) for (const m of Object.values(s)) if (m?.isObject3D && m.visible) { m.visible = false; hidden.push(m); }
+  return hidden;
+}
+
 /** Kontrollansichten: Name, Position (x, z), Augenhöhe, Blickziel (x, y-Versatz, z), Uhrzeit */
 export const VIEWS = [
   { name: "Camp", x: -60, z: 182, h: 1.7, tx: -60, ty: 0.5, tz: 165, time: 15.5 },
@@ -58,12 +75,7 @@ export async function debugSheet(views = VIEWS, cols = 3, w = 400, h = 300) {
   G.paused = saved.paused;
   G.running = saved.running;
   G.items.vm.visible = saved.vm;
-  const img = document.createElement("img");
-  img.src = sheet.toDataURL("image/jpeg", 0.85);
-  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9999";
-  img.onclick = () => img.remove();
-  document.body.appendChild(img);
-  return img;
+  return showSheet(sheet);
 }
 
 /**
@@ -95,8 +107,7 @@ export async function debugAnimals(list = ANIMAL_VIEWS, phase = 0.3, cols = 4, W
   const saved = { running: G.running, paused: G.paused, time: G.time, vm: G.items.vm.visible, pos: cam.position.clone(), quat: cam.quaternion.clone() };
   G.running = true; G.paused = true; G.time = 13; G.items.vm.visible = false;
   const X = -132, Z = 18; // auf dem Weg (kaum Gras)
-  const hidden = [];
-  for (const s of world.grass?.slots || []) for (const m of Object.values(s)) if (m?.isObject3D && m.visible) { m.visible = false; hidden.push(m); }
+  const hidden = hideGrass(world);
   for (let i = 0; i < list.length; i++) {
     const [label, kind, v, o, view, scale = 1] = list[i];
     const rig = new AnimalRig(kind, v);
@@ -146,12 +157,7 @@ export async function debugAnimals(list = ANIMAL_VIEWS, phase = 0.3, cols = 4, W
   cam.position.copy(saved.pos); cam.quaternion.copy(saved.quat);
   Object.assign(G, { running: saved.running, paused: saved.paused, time: saved.time });
   G.items.vm.visible = saved.vm;
-  const img = document.createElement("img");
-  img.src = sheet.toDataURL("image/jpeg", 0.88);
-  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9999";
-  img.onclick = () => img.remove();
-  document.body.appendChild(img);
-  return img;
+  return showSheet(sheet);
 }
 
 /**
@@ -193,8 +199,7 @@ export async function debugCreature(list = CREATURE_VIEWS, cols = 4, W = 400, H 
     const x = -150 + ((k * 37) % 61) - 30, z = 60 + ((k * 53) % 61) - 30;
     if (!trees.some((t) => Math.hypot(t.x - x, t.z - z) < 10) && G.heightAt(x + 3, z) - G.heightAt(x - 3, z) < 0.6) { X = x; Z = z; break; }
   }
-  const hidden = [];
-  for (const s of world.grass?.slots || []) for (const m of Object.values(s)) if (m?.isObject3D && m.visible) { m.visible = false; hidden.push(m); }
+  const hidden = hideGrass(world);
   const v = (o) => o.getWorldPosition(new THREE.Vector3());
   for (let i = 0; i < list.length; i++) {
     const [label, setup, view, time = 13] = list[i];
@@ -248,12 +253,7 @@ export async function debugCreature(list = CREATURE_VIEWS, cols = 4, W = 400, H 
   cam.position.copy(saved.cpos); cam.quaternion.copy(saved.quat);
   Object.assign(G, { running: saved.running, paused: saved.paused, time: saved.time });
   G.items.vm.visible = saved.vm;
-  const img = document.createElement("img");
-  img.src = sheet.toDataURL("image/jpeg", 0.88);
-  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9999";
-  img.onclick = () => img.remove();
-  document.body.appendChild(img);
-  return img;
+  return showSheet(sheet);
 }
 
 /** Kontrollbild der Ego-Ansicht: Hand-/Waffenzustände + Camp-Details (Pickup, Kiste). Aufruf: await G.debugHands() */
@@ -263,8 +263,8 @@ export async function debugHands() {
   const sheet = document.createElement("canvas");
   sheet.width = W * 4; sheet.height = H * 2;
   const ctx = sheet.getContext("2d");
-  const saved = { running: G.running, paused: G.paused, time: G.time, sel: IT.sel };
-  G.running = true; G.paused = true; G.time = 13;
+  const saved = { running: G.running, paused: G.paused, time: G.time, sel: IT.sel, vm: IT.vm.visible };
+  G.running = true; G.paused = true; G.time = 13; IT.vm.visible = true; // im Startbildschirm ausgeblendet
   const label = (t, i) => {
     ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect((i % 4) * W, Math.floor(i / 4) * H, 170, 20);
     ctx.fillStyle = "#fff"; ctx.font = "13px monospace"; ctx.fillText(t, (i % 4) * W + 5, Math.floor(i / 4) * H + 14);
@@ -313,10 +313,6 @@ export async function debugHands() {
   IT.vm.visible = true;
   IT.select(saved.sel);
   Object.assign(G, { running: saved.running, paused: saved.paused, time: saved.time });
-  const img = document.createElement("img");
-  img.src = sheet.toDataURL("image/jpeg", 0.85);
-  img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000;z-index:9999";
-  img.onclick = () => img.remove();
-  document.body.appendChild(img);
-  return img;
+  IT.vm.visible = saved.vm;
+  return showSheet(sheet);
 }

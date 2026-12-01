@@ -65,7 +65,6 @@ export const G = {
   camShots: [], // {url, label}
   placed: [], // platzierte Objekte (Wildkamera, Falle, Köder)
   flares: [],
-  noiseEvents: [],
   crateReadyDay: 1,
   readHut: false,
   stats: { shots: 0, hits: 0, photos: 0, sightings: 0 },
@@ -80,8 +79,4 @@ export function nightFactor() {
   const ss = (a, b, x) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
   if (t >= 12) return ss(19.0, 22.0, t);
   return 1 - ss(4.5, 6.5, t);
-}
-
-export function isNight() {
-  return nightFactor() > 0.55;
 }

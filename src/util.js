@@ -5,11 +5,8 @@ export const smoothstep = (e0, e1, x) => {
   return t * t * (3 - 2 * t);
 };
 export const rand = (a = 0, b = 1) => a + Math.random() * (b - a);
-export const randInt = (a, b) => Math.floor(rand(a, b + 1));
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export const chance = (p) => Math.random() < p;
-export const dist2D = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
-
 /** kürzester Winkelabstand a -> b */
 export const angleDiff = (a, b) => {
   let d = b - a;

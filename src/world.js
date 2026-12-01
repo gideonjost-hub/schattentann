@@ -242,29 +242,6 @@ function rockGeometry(seed) {
   return g;
 }
 
-function grassGeometry() {
-  const pos = [], col = [], nrm = [];
-  const base = new THREE.Color(0x2a3416), tip = new THREE.Color(0x8a8a48);
-  const rnd = mulberry32(5);
-  for (let b = 0; b < 6; b++) {
-    const a = rnd() * Math.PI * 2;
-    const r = rnd() * 0.18;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const w = 0.05 + rnd() * 0.04;
-    const h = 0.3 + rnd() * 0.45;
-    const la = rnd() * Math.PI * 2, lean = rnd() * 0.18;
-    const px = Math.cos(a + 1.57) * w, pz = Math.sin(a + 1.57) * w;
-    pos.push(x - px, 0, z - pz, x + px, 0, z + pz, x + Math.cos(la) * lean, h, z + Math.sin(la) * lean);
-    for (let k = 0; k < 3; k++) nrm.push(0, 1, 0);
-    col.push(base.r, base.g, base.b, base.r, base.g, base.b, tip.r, tip.g, tip.b);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  return g;
-}
-
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(),
   _s = new THREE.Vector3(), _e = new THREE.Euler();
 

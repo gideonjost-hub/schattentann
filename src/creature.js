@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CFG, G, nightFactor } from "./state.js";
 import { heightAt, waterDepth } from "./terrain.js";
 import { resolveCircle, lineBlocked, queryColliders } from "./world.js";
-import { clamp, lerp, rand, chance, angleDiff, hash3, pick, mulberry32 } from "./util.js";
+import { clamp, lerp, smoothstep, rand, chance, angleDiff, hash3, pick, mulberry32 } from "./util.js";
 import { patchFoliage } from "./render/atmo.js";
 import { tube, ellipsoid } from "./render/shapes.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1253,7 +1253,7 @@ export class Creature {
       this.windup = Math.max(0, w - dt * 2.5);
       const a = this.attackT;
       const sw = a == null ? 0 : a < 0.32 ? 1 : 1 - (a - 0.32) / 0.58; // Gewicht des Hiebs
-      const swK = a == null ? 0 : (() => { const k = clamp(a / 0.26, 0, 1); return k * k * (3 - 2 * k); })(); // Verlauf des Hiebs
+      const swK = a == null ? 0 : smoothstep(0, 0.26, a); // Verlauf des Hiebs
       const eating = this.eat > 0;
       const throwing = st === "throw" && !this.data.thrown;
       const pickup = throwing && this.armRaise < 0.35 ? Math.sin((this.armRaise / 0.35) * Math.PI) : 0;
@@ -1350,7 +1350,7 @@ export class Creature {
   deathAnim(dt) {
     this.deathT += dt;
     const T = this.deathT;
-    const ss = (a, b) => { const k = clamp((T - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+    const ss = (a, b) => smoothstep(a, b, T);
     const recoil = ss(0, 0.22) * (1 - ss(0.45, 1.0));
     const kneel = ss(0.4, 1.2);
     const fall = ss(1.25, 2.1);

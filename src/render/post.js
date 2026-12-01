@@ -5,6 +5,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { clamp } from "../util.js";
 
 const GodRaysShader = {
   uniforms: {
@@ -151,12 +152,12 @@ export class Post {
     sunW.project(cam);
     u.sunPos.value.set(sunW.x * 0.5 + 0.5, sunW.y * 0.5 + 0.5);
     const elev = sky.sunDir.y;
-    const low = 1 - Math.min(1, Math.max(0, elev) * 1.4);
+    const low = 1 - clamp(elev * 1.4, 0, 1);
     let k = Math.max(0, (facing - 0.1) / 0.9);
-    k *= Math.min(1, Math.max(0, (elev + 0.02) / 0.08));
+    k *= clamp((elev + 0.02) / 0.08, 0, 1);
     // Sonne weit außerhalb des Bildes: sonst tasten die Strahlen nur Wolkenkanten ab -> Streifen wie Regen
     const off = Math.max(Math.abs(u.sunPos.value.x - 0.5), Math.abs(u.sunPos.value.y - 0.5)) - 0.5;
-    k *= 1 - Math.min(1, Math.max(0, off / 0.45));
+    k *= 1 - clamp(off / 0.45, 0, 1);
     u.intensity.value = Math.min(1.1, k * (0.5 + low * 0.6 + sky.mist * 0.4));
     u.rayColor.value.copy(sky.light.color);
 

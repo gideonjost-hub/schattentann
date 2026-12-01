@@ -1,7 +1,7 @@
 // Hochauflösende, kachelbare Boden-Texturen (512²), pixelweise erzeugt.
 // RGB = Farb-/Helligkeits-Multiplikator um 0.5, A = Höhe (für das Relief im Shader).
 import * as THREE from "three";
-import { mulberry32 } from "../util.js";
+import { mulberry32, smoothstep as sm, lerp as mix } from "../util.js";
 
 const N = 512;
 
@@ -31,8 +31,6 @@ function fbm(seed, base, oct) {
   };
 }
 
-const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const mix = (a, b, t) => a + (b - a) * t;
 const rgba = (c, a = 1) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
 const grey = (v, a = 1) => rgba([v, v, v], a);
 
