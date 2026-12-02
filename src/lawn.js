@@ -72,6 +72,7 @@ export class Lawn {
       const mesh = new THREE.InstancedMesh(this.geo, this.mat, per);
       mesh.receiveShadow = true;
       mesh.castShadow = false;
+      mesh.layers.set(1); // nicht im Seespiegel
       mesh.visible = false;
       mesh.count = 0;
       this.scene.add(mesh);

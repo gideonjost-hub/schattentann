@@ -5,10 +5,12 @@ import { heightAt, forestDensity, roadDist, inLake, slopeAt, normalAt } from "./
 import { patchFoliage, smoothAlpha } from "./render/atmo.js";
 import { pineBranchTexture, leafClusterTexture, barkTexture, fernTexture, leafLitterTexture } from "./render/textures.js";
 import { mulberry32, lerp, smoothstep } from "./util.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { floorAt, inClearing } from "./world.js"; // zirkulär, aber erst zur Laufzeit benutzt
 
 const HALF = CFG.HALF;
 const CH = 50; // Chunk-Größe für LOD
+const SUPER = 3; // ferne Bäume: 3×3 Chunks (150 m) in einem Aufruf, solange keiner davon nah ist
 
 // ------------------------------------------------------------------
 // Geometrie-Bausteine
@@ -188,6 +190,8 @@ export function buildTrees(scene, pines, oaks, far) {
     map: leafClusterTexture(), alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true,
   }), { wind: 0.02, windStart: 2.0, flutter: 0.12, translucency: 0.9 });
   const farPineMat = patchFoliage(far.mat.clone(), { wind: 0.01, windStart: 1.5, flutter: 0, translucency: 0.3 });
+  // ferner Laubbaum: Stamm + Krone in EINER Geometrie (ein Aufruf statt zwei; Stamm nimmt die Laubfarbe leicht an)
+  const farOakGeo = mergeGeometries([far.oakTrunkGeo, far.oakCrownGeo].map((g) => (g.index ? g.toNonIndexed() : g)));
 
   const geo = {
     pineFol: pineFoliageGeometry(),
@@ -207,6 +211,7 @@ export function buildTrees(scene, pines, oaks, far) {
 
   const white = (it) => it.trunkColor || new THREE.Color(1, 1, 1);
   const tint = (it) => it.color;
+  const farPineCol = (it) => it.color.clone().multiplyScalar(0.85);
   const chunks = [];
   for (const [k, b] of buckets) {
     const [i, j] = k.split(",").map(Number);
@@ -220,13 +225,27 @@ export function buildTrees(scene, pines, oaks, far) {
     );
     // fern
     ch.far.push(
-      instanced(scene, far.pineGeo, farPineMat, b.pines, (it) => it.color.clone().multiplyScalar(0.85), { cast: true }),
-      instanced(scene, far.oakTrunkGeo, far.mat, b.oaks, white, { cast: true }),
-      instanced(scene, far.oakCrownGeo, far.mat, b.oaks, tint, { cast: true }),
+      instanced(scene, far.pineGeo, farPineMat, b.pines, farPineCol, { cast: true }),
+      instanced(scene, farOakGeo, far.mat, b.oaks, tint, { cast: true }),
     );
     ch.near = ch.near.filter(Boolean);
     ch.far = ch.far.filter(Boolean);
+    ch.b = b;
     chunks.push(ch);
+  }
+  // Großblöcke für die Ferne (werfen keinen Schatten: liegen immer außerhalb der Schattenkarte)
+  const supers = new Map();
+  for (const ch of chunks) {
+    const si = Math.floor((ch.x + HALF) / (CH * SUPER)), sj = Math.floor((ch.z + HALF) / (CH * SUPER));
+    const k = si + "," + sj;
+    if (!supers.has(k)) supers.set(k, { x: (si + 0.5) * CH * SUPER - HALF, z: (sj + 0.5) * CH * SUPER - HALF, subs: [], far: [], on: null });
+    supers.get(k).subs.push(ch);
+  }
+  for (const S of supers.values()) {
+    const P = S.subs.flatMap((c) => c.b.pines), O = S.subs.flatMap((c) => c.b.oaks);
+    S.far = [instanced(scene, far.pineGeo, farPineMat, P, farPineCol, { cast: false }), instanced(scene, farOakGeo, far.mat, O, tint, { cast: false })].filter(Boolean);
+    for (const m of S.far) m.visible = false;
+    for (const c of S.subs) delete c.b;
   }
 
   const setVis = (ch, s) => {
@@ -240,14 +259,22 @@ export function buildTrees(scene, pines, oaks, far) {
     chunks,
     /** pro Frame: Detailstufe je Chunk umschalten */
     update(cam, nearDist) {
-      for (const ch of chunks) {
-        const d = Math.hypot(ch.x - cam.x, ch.z - cam.z);
-        const cur = ch.state;
-        let s;
-        if (d < nearDist - (cur === "near" ? -10 : 10)) s = "near";
-        else if (d < 520) s = "far";
-        else s = "off";
-        setVis(ch, s);
+      const half = (CH * SUPER) / 2;
+      for (const S of supers.values()) {
+        // nächster Punkt des Großblocks: ist er sicher außerhalb der Nah-Zone, zeichnet der Großblock alles
+        const dx = Math.max(Math.abs(S.x - cam.x) - half, 0), dz = Math.max(Math.abs(S.z - cam.z) - half, 0);
+        const big = Math.hypot(dx, dz) > nearDist + 15 + (S.on ? 0 : 10) && Math.hypot(S.x - cam.x, S.z - cam.z) < 560;
+        if (big !== S.on) { S.on = big; for (const m of S.far) m.visible = big; }
+        for (const ch of S.subs) {
+          if (big) { setVis(ch, "off"); continue; }
+          const d = Math.hypot(ch.x - cam.x, ch.z - cam.z);
+          const cur = ch.state;
+          let s;
+          if (d < nearDist - (cur === "near" ? -10 : 10)) s = "near";
+          else if (d < 520) s = "far";
+          else s = "off";
+          setVis(ch, s);
+        }
       }
     },
   };
@@ -391,6 +418,7 @@ export class Grass {
         m.receiveShadow = true;
         m.castShadow = false;
         m.frustumCulled = true;
+        m.layers.set(1); // Ebene 1 = nur Hauptbild/Fotokamera, nicht im Seespiegel (render/water.js)
         m.visible = false;
         this.scene.add(m);
       }

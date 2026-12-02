@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { CFG, G } from "./state.js";
 import { heightAt, slopeAt, inLake, forestDensity } from "./terrain.js";
 import { addCollider, removeCollider, CLEARINGS } from "./world.js";
+import { mergeStatic } from "./render/batch.js";
 import { mulberry32 } from "./util.js";
 
 const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
@@ -49,6 +50,7 @@ function markerModel() {
   g.add(page);
   g.userData = { ribbons, page };
   g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  for (const r of ribbons) mergeStatic(r); // je Band 8 Streifen → 2 Meshes (Bänder flattern als Ganzes)
   return g;
 }
 
@@ -85,6 +87,7 @@ function campModel() {
   glass.rotation.set(1.2, 0, 0.4);
   g.add(glass);
   g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  mergeStatic(g);
   return g;
 }
 
@@ -119,6 +122,7 @@ function remainsModel() {
   page.rotation.y = 0.4;
   g.add(page);
   g.traverse((m) => { if (m.isMesh) m.receiveShadow = true; });
+  mergeStatic(g, [page]);
   return g;
 }
 
@@ -272,6 +276,9 @@ export class Story {
   }
 
   update(dt, t) {
+    // Kleinteile weit weg nicht zeichnen (im Dunst unsichtbar, kosten aber Aufrufe)
+    const cp = G.player?.pos;
+    if (cp) for (const o of this.objects) o.visible = Math.hypot(o.position.x - cp.x, o.position.z - cp.z) < 300;
     // in der Nähe einer noch nicht gefundenen Seite: einmal darauf aufmerksam machen
     const pp = G.player.pos;
     for (const { i, m } of this.markers) {

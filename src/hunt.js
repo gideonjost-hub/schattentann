@@ -6,6 +6,7 @@ import { addWall, addFloor, addCollider, floorAt } from "./world.js";
 import { mulberry32, clamp } from "./util.js";
 import { makeHalo } from "./render/halo.js";
 import { plankTex } from "./cabin.js";
+import { mergeStatic } from "./render/batch.js";
 
 const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
 const STAND_H = 3.4; // Plattformhöhe über Grund
@@ -93,6 +94,7 @@ function standModel() {
   lad.position.set(0, 0, PLAT / 2 + 1.0);
   g.add(lad);
   g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  mergeStatic(g); // ~48 Teile → je Material ein Mesh
   return g;
 }
 

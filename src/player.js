@@ -255,6 +255,7 @@ export class Player {
     if (this.flashOn && this.battery < 15 && Math.random() < 0.08) fi *= Math.random() * 0.4;
     if (this.flicker > 0) { this.flicker -= dt; fi *= this.flicker > 0.25 || this.flicker < 0.08 ? 0.03 : 0.5; } // Aussetzer (scares.js)
     this.flash.intensity = fi;
+    this.flash.shadow.autoUpdate = fi > 0; // Schattenkarte nur bei brennender Lampe (sonst ~160 Aufrufe umsonst)
     const nf = 1 - G.sky.day;
     // Streulicht der Lampe im Nebel (Shader in render/atmo.js)
     this.flash.getWorldPosition(ATMO.flashPos.value);

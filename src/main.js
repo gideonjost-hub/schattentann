@@ -43,6 +43,7 @@ $("game").appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 1000);
+camera.layers.enable(1); // Ebene 1: Gras/Teppich (die Spiegelkamera des Sees sieht sie nicht)
 G.scene = scene;
 G.camera = camera;
 G.renderer = renderer;

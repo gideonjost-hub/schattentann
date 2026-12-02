@@ -164,7 +164,7 @@ export function buildWater(scene) {
   const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 0 });
   rt.texture.generateMipmaps = false;
   uniforms.tReflect.value = rt.texture;
-  const vcam = new THREE.PerspectiveCamera();
+  const vcam = new THREE.PerspectiveCamera(); // nur Ebene 0: Gras und Teppich (Ebene 1) spiegeln sich nicht – spart viele Aufrufe
   const N = new THREE.Vector3(0, 1, 0), P0 = new THREE.Vector3(L.x, CFG.WATER, L.z);
   const camPos = new THREE.Vector3(), view = new THREE.Vector3(), target = new THREE.Vector3(), lookAt = new THREE.Vector3();
   const rot = new THREE.Matrix4(), plane = new THREE.Plane(), clip = new THREE.Vector4(), oq = new THREE.Vector4();

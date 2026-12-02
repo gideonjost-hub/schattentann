@@ -8,6 +8,7 @@ import { smoothstep, hash3, mulberry32, clamp } from "./util.js";
 import { makeHalo } from "./render/halo.js";
 import { buildTrees, buildBushes, Grass, FallingLeaves } from "./vegetation.js";
 import { Lawn } from "./lawn.js";
+import { mergeStatic } from "./render/batch.js";
 import { patchTerrain, patchTriplanar, plankDetail } from "./render/ground.js";
 import { rockTex } from "./render/groundTex.js";
 import { buildWater } from "./render/water.js";
@@ -535,6 +536,7 @@ function buildCamp(scene, world) {
   fireHalo.position.y = 0.9;
   fire.add(fireHalo);
   placeGroup(scene, fire, C.x, C.z);
+  mergeStatic(fire); // Steine + Scheite (Flammen sind durchsichtig und bleiben einzeln)
   addCollider({ x: C.x, z: C.z, r: 0.8, h: 0.6, kind: "fire" });
 
   // Funken
@@ -558,6 +560,7 @@ function buildCamp(scene, world) {
   const beaconHalo = makeHalo(0xff3020, 1.6, 1.2);
   beaconHalo.position.copy(cab.beacon.position).add(cab.spots.mast);
   trailer.add(beaconHalo);
+  mergeStatic(trailer, [cab.beacon, cab.ledGreen, cab.ledRed]); // ~150 Teile → wenige Aufrufe; blinkende Lämpchen bleiben einzeln
   placeGroup(scene, trailer, C.x + 10, C.z - 3, -0.35);
   world.cabin = cab;
   cab.floorY = trailer.position.y + CABIN.FY;
@@ -614,22 +617,26 @@ function buildCamp(scene, world) {
   postLight.target.position.set(1.2, 0, 0);
   post.add(postLight, postLight.target);
   placeGroup(scene, post, C.x - 1, C.z - 6, 0.6);
+  mergeStatic(post);
   addCollider({ x: post.position.x, z: post.position.z, r: 0.2, h: 5, kind: "pole" });
 
   // Ausrüstungskiste
   const crate = buildCrate();
   placeGroup(scene, crate, C.x + 4, C.z + 5, 0.4);
+  mergeStatic(crate);
   addCollider({ x: crate.position.x, z: crate.position.z, r: 0.7, h: 0.8, kind: "crate" });
 
   // Zelt
   const tg = new THREE.Group();
   tg.add(buildTent());
   placeGroup(scene, tg, C.x - 8, C.z + 4, 0.3);
+  mergeStatic(tg);
   addCollider({ x: tg.position.x, z: tg.position.z, r: 1.4, h: 2, kind: "tent" });
 
   // Pickup
   const truck = buildPickup();
   placeGroup(scene, truck, C.x - 5, C.z - 10, 1.9);
+  mergeStatic(truck);
   rectColliders(truck, 4.8, 1.9, 0.6, 2);
 
   // Sitzstämme + Holzstapel
@@ -649,6 +656,7 @@ function buildCamp(scene, world) {
     pile.add(l);
   }
   placeGroup(scene, pile, C.x + 6.5, C.z + 1.5, 0.7);
+  mergeStatic(pile);
 
   world.interactables.push({
     id: "crate",
@@ -852,6 +860,7 @@ function buildHut(scene, world) {
   for (const y of [1.2, 1.7]) hut.add(box(1.2, 0.04, 0.3, plankM, 0.3, y, -D / 2 + 0.35));
   for (let i = 0; i < 5; i++) { const j = cyl(0.05, 0.05, 0.16, lam([0x8a6a3a, 0x4a5a3a, 0x6a3a2a][i % 3]), 7); j.position.set(-0.1 + i * 0.2, 1.3, -D / 2 + 0.35); hut.add(j); }
   placeGroup(scene, hut, H.x, H.z, 0);
+  mergeStatic(hut, [ammo]); // Munition verschwindet beim Nehmen
   CLEARINGS.push({ x: H.x, z: H.z, r: 3.6 }, { x: H.x, z: H.z + 3.2, r: 2.2 }); // kein Gras durch Dielen und Veranda
 
   // Wände als Segmente (Tür bleibt offen)
@@ -943,6 +952,7 @@ function buildLair(scene, world) {
   skull.position.set(Lr.x + 2.5, y0 + 0.12, Lr.z - 1);
   group.add(skull);
   scene.add(group);
+  mergeStatic(group); // Felsen, Knochen, Äste: alles fest
   return { entrance: { x: Lr.x + Math.sin(toCenter) * 9, z: Lr.z + Math.cos(toCenter) * 9 }, group, colliders };
 }
 

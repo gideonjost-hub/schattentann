@@ -294,6 +294,7 @@ export class Items {
     this.thrown = [];
     this.rt = new THREE.WebGLRenderTarget(256, 144);
     this.pcam = new THREE.PerspectiveCamera(62, 16 / 9, 0.1, 260);
+    this.pcam.layers.enable(1);
     this.updateModelVisibility();
   }
 

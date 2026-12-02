@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { CFG, G, nightFactor } from "./state.js";
 import { heightAt } from "./terrain.js";
 import { addCollider } from "./world.js";
+import { mergeStatic } from "./render/batch.js";
 
 const FIRE_BURN = 0.36;   // % pro Sekunde -> 100 % reichen ~4,6 Minuten (7 Spielstunden); eine Nacht braucht ~5 Scheite (Bot-Balancing)
 const WOOD_FIRE = 30;     // % pro Holzscheit
@@ -48,6 +49,7 @@ export class Camp {
     g.position.set(gx, heightAt(gx, gz), gz);
     g.rotation.y = -0.35;
     scene.add(g);
+    mergeStatic(g, [this.genLed]);
     this.gen = g;
     addCollider({ x: gx, z: gz, r: 0.6, h: 0.8, kind: "generator" });
 
