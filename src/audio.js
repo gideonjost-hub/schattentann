@@ -39,7 +39,12 @@ export class AudioSys {
     comp.connect(ctx.destination);
     this.master = ctx.createGain();
     this.master.gain.value = 0.9;
-    this.master.connect(comp);
+    // Benommenheit nach schweren Treffern: alles kurz dumpf (hurt)
+    this.daze = ctx.createBiquadFilter();
+    this.daze.type = "lowpass";
+    this.daze.frequency.value = 20000;
+    this.master.connect(this.daze).connect(comp);
+    this.comp = comp;
 
     // Hall
     this.reverb = ctx.createConvolver();
@@ -240,12 +245,13 @@ export class AudioSys {
     }
     const nf = nightFactor();
     const gust = 0.5 + 0.5 * Math.sin(t * 0.13) * Math.sin(t * 0.071 + 1);
-    this.windG.gain.setTargetAtTime(0.05 + gust * 0.12 + Math.max(0, cam.position.y - 40) * 0.003, t, 0.5);
+    const quiet = 1 - 0.92 * (this.hushV = clamp((this.hushV || 0) + (t < (this.hushUntil || 0) ? dt * 0.8 : -dt * 0.25), 0, 1));
+    this.windG.gain.setTargetAtTime((0.05 + gust * 0.12 + Math.max(0, cam.position.y - 40) * 0.003) * quiet, t, 0.5);
     this.windF.frequency.setTargetAtTime(280 + gust * 700, t, 0.5);
     // Blätter rauschen erst bei kräftigeren Böen
-    this.leafG.gain.setTargetAtTime(Math.max(0, gust - 0.45) * 0.05, t, 0.6);
-    this.cricketG.gain.setTargetAtTime(nf * 0.03, t, 1);
-    this.droneG.gain.setTargetAtTime(nf * 0.025 + this.hb * 0.05, t, 1);
+    this.leafG.gain.setTargetAtTime(Math.max(0, gust - 0.45) * 0.05 * quiet, t, 0.6);
+    this.cricketG.gain.setTargetAtTime(nf * 0.03 * quiet, t, 0.4);
+    this.droneG.gain.setTargetAtTime(nf * 0.025 * quiet + this.hb * 0.05, t, 1);
     // Im Bauwagen: Außenwelt dumpf, kaum Wald-Hall
     const inside = !!G.player?.inCabin;
     if (inside !== this.inside) {
@@ -261,8 +267,8 @@ export class AudioSys {
       const a = Math.random() * 6.28, r = rand(r0, r1);
       return { x: pp.x + Math.sin(a) * r, y: pp.y + rand(3, 12), z: pp.z + Math.cos(a) * r };
     };
-    if (chance(dt * 0.35 * (1 - nf))) this.bird(randPos(15, 50));
-    if (chance(dt * 0.02 * nf)) this.owl(randPos(40, 90));
+    if (chance(dt * 0.35 * (1 - nf) * quiet)) this.bird(randPos(15, 50));
+    if (chance(dt * 0.02 * nf * quiet)) this.owl(randPos(40, 90));
     const fd = Math.hypot(pp.x - CFG.CAMP.x, pp.z - CFG.CAMP.z);
     if (fd < 28 && chance(dt * 7)) this.crackle({ x: CFG.CAMP.x, y: pp.y + 0.5, z: CFG.CAMP.z });
     for (const f of G.flares) if (chance(dt * 8)) this.crackle(f.pos, 0.4, 3000);
@@ -280,6 +286,8 @@ export class AudioSys {
   }
 
   setHeartbeat(k) { this.hb += (k - this.hb) * 0.05; }
+  /** Stille vor einem Auftritt (scares.js): Wind, Grillen, Vögel verstummen; spätestens nach 30 s zurück */
+  hush(on) { if (this.ctx) this.hushUntil = on ? this.now + 30 : 0; }
 
   // ---------------- Wetter ----------------
   /** Regenstärke 0..1: draußen Rauschen (gedämpft im Wagen), im Bauwagen Trommeln aufs Dach */
@@ -662,9 +670,25 @@ export class AudioSys {
     this.growl(pos, 58, 1.2, 0.45, 14);
   }
 
-  hurt() {
+  /** Treffer: dumpfer Schlag + Keuchen; ab 20 Schaden Welt kurz dumpf und Ohrenklingeln */
+  hurt(amount = 10) {
     if (!this.ok) return;
     const t = this.now;
+    const gasp = this.noise(t, 0.4), bp = this.filt("bandpass", 750 + Math.random() * 300, 2.5);
+    bp.frequency.setValueAtTime(bp.frequency.value, t);
+    bp.frequency.exponentialRampToValueAtTime(420, t + 0.35);
+    gasp.connect(bp).connect(this.env(t + 0.04, 0.02, 0.5, 0.3)).connect(this.flat(0.05));
+    if (amount >= 20) {
+      const f = this.daze.frequency;
+      f.cancelScheduledValues(t);
+      f.setValueAtTime(650, t);
+      f.setTargetAtTime(20000, t + 0.5, 0.7);
+      const ring = this.osc("sine", 3700, t, 2.6), g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.035 * this.vol.master, t + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 2.5);
+      ring.connect(g).connect(this.comp); // am Tiefpass vorbei: das Klingeln ist im Kopf
+    }
     const o = this.osc("sine", 150, t, 0.3);
     o.frequency.exponentialRampToValueAtTime(70, t + 0.25);
     o.connect(this.env(t, 0.005, 0.5, 0.25)).connect(this.flat(0));

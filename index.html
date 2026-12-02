@@ -7,8 +7,27 @@
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
+    <!-- Ladebildschirm: steht, bevor ein Skript läuft; main.js blendet ihn nach dem ersten Bild aus -->
+    <div id="loading">
+      <div class="ld-title">SCHATTENTANN</div>
+      <div class="ld-bar"><i></i></div>
+      <div class="ld-text">Der Wald wächst …</div>
+      <div class="ld-tip" id="ldTip"></div>
+    </div>
+    <script>
+      document.getElementById("ldTip").textContent = [
+        "Das Lagerfeuer hält es fern. Solange es brennt.",
+        "Fußabdrücke verraten die Richtung. Folge ihnen bei Tageslicht.",
+        "Klopf nachts an einen Stamm – und hör genau hin.",
+        "Fotos sind Beweise. Nähe ist gefährlich.",
+        "Wenn der Wald still wird, ist es nicht weit.",
+        "Albrechts Seiten liegen an rot-weißem Absperrband.",
+      ][Math.floor(Math.random() * 6)];
+    </script>
     <div id="game"></div>
     <div id="damage"></div>
+    <canvas id="blood" width="480" height="270"></canvas>
+    <div id="hitDir"></div>
     <div id="flash"></div>
     <div id="binoMask"></div>
     <div id="fade"></div>
@@ -97,7 +116,9 @@
       <div class="title">
         <h1 id="endTitle"></h1>
         <p class="story" id="endText"></p>
+        <div id="endReview" class="review"></div>
         <button id="restart">Nochmal</button>
+        <button id="copyLog" class="ghost">Protokoll kopieren</button>
       </div>
     </div>
 

@@ -77,6 +77,8 @@ export async function runSelftest({ worlds = 120 } = {}) {
   G.clues.list[0].discovered = true; G.clues.list[1].documented = true;
   G.weather.kind = "nebel";
   G.creature.phase = 2; G.creature.hp = 150;
+  G.runlog.reset(); G.runlog.add("enc", "Test-Begegnung", { p: 12 }); G.runlog.sample(); G.runlog.st.dmg = 33;
+  G.events.reset(); G.events.task = { kind: "kamera", x: 40, z: -60, day: 3, done: false }; G.events.taskDay = 3; G.events.nightDone = 2;
   G.saveSlot = TEST_SLOT;
   G.running = true; // saveGame speichert nur laufende Spiele
   saveGame();
@@ -101,6 +103,7 @@ export async function runSelftest({ worlds = 120 } = {}) {
   if (a && b) cmp(a, b, "stand");
   check("Spielstand: speichern → laden → speichern identisch", !!a && !!b && !diffs.length, diffs.join(" | "));
   check("Spielstand: Welt (Startwert) bleibt", G.seed === 31337 && G.diff === "albtraum");
+  check("Spielstand: Protokoll + Auftrag kommen zurück", G.runlog.events[0]?.m === "Test-Begegnung" && G.runlog.st.dmg === 33 && G.events.task?.kind === "kamera" && G.events.nightDone === 2);
   check("Spielstand: Infozeile fürs Startmenü", saveInfo(TEST_SLOT)?.day === 3);
   deleteSave(TEST_SLOT);
   check("Spielstand: löschen", saveInfo(TEST_SLOT) === null);
@@ -111,7 +114,18 @@ export async function runSelftest({ worlds = 120 } = {}) {
   check("Menü: Einstellungen in Start + Pause", document.querySelectorAll(".volume .qsel").length === 2 && document.querySelectorAll(".set-captions").length === 2);
   check("Menü: Abläufe erreichbar (G.menu)", typeof G.menu?.newGame === "function" && typeof G.menu?.continueGame === "function");
 
-  // ---------- 5. Untertitel ----------
+  // ---------- 5. Aufträge (events.js) ----------
+  const badTask = [];
+  G.applySeed(2024, true);
+  for (let i = 0; i < 30; i++) {
+    G.events.newTask(["kadaver", "sichtung", "kamera"][i % 3]);
+    const T = G.events.task;
+    if (!T || !dry(T.x, T.z) || !onMap(T.x, T.z) || Math.hypot(T.x - CFG.CAMP.x, T.z - CFG.CAMP.z) < 140) badTask.push(T ? `${Math.round(T.x)},${Math.round(T.z)}` : "keiner");
+  }
+  check("Aufträge: 30 Orte an Land, auf der Karte, weg vom Camp", !badTask.length, few(badTask));
+  G.events.reset();
+
+  // ---------- 6. Untertitel ----------
   const missing = Object.keys(LABELS).filter((fn) => typeof G.audio[fn] !== "function");
   check("Untertitel: alle Geräusche gibt es im Ton-System", !missing.length, missing.join(", "));
 

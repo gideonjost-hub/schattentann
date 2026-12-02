@@ -26,6 +26,8 @@ import { RouteDebug } from "./routes.js";
 import { TitleScene } from "./titlescreen.js";
 import { deleteSave, saveGame, AutoSave } from "./save.js";
 import { initMenus } from "./menu.js";
+import { RunLog } from "./runlog.js";
+import { Events } from "./events.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -64,6 +66,7 @@ G.camp = new Camp(scene);
 G.hunt = new Hunt(scene);
 G.weather = new Weather(scene);
 G.story = new Story(scene);
+G.events = new Events(); // Funk-Tagesaufträge + Nachtereignisse
 Input.init(renderer.domElement);
 const post = new Post(renderer, scene, camera);
 G.routes = new RouteDebug(scene); // Routen-Modus: ?routen oder F9
@@ -120,6 +123,9 @@ G.end = (win, kind = win ? "kill" : "death") => {
     G.hud.showEnd(win, kind);
   }, win ? (kind === "escape" ? 2500 : 0) : 1800);
 };
+
+G.runlog = new RunLog(); // Spielprotokoll (runlog.js): hängt sich an note/damage/end usw.
+G.runlog.install();
 
 // ---------- Welt & Schwierigkeit (für Menü, Spielstand, Bots, Prüfungen) ----------
 /** Welt aus dem Startwert: Höhlenplatz, Nest, Spuren, Albrechts Strecke. fresh = neues Spiel (Kreatur in die Höhle) */
@@ -231,11 +237,13 @@ function frame(now) {
     G.hunt.update(dt, G.clock);
     G.weather.update(dt, camera.position);
     G.story.update(dt, G.clock);
+    G.events.update();
     G.clues.update(dt);
     G.audio.update(dt, camera);
     G.hud.update(dt);
     G.routes.update(dt);
     G.autosave.update(dt);
+    G.runlog.update(dt);
   } else if (G.over && G.running) {
     G.creature.update(dt);
     G.player.update(dt);
@@ -265,6 +273,13 @@ function frame(now) {
   Input.endFrame();
 }
 requestAnimationFrame(frame);
+// Ladebildschirm weg, sobald das erste Bild steht (Shader sind dann übersetzt); erst dann läuft das Titel-Intro an
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  document.body.classList.add("ready");
+  const l = document.getElementById("loading");
+  l.classList.add("done");
+  setTimeout(() => l.remove(), 1300);
+}));
 
 window.G = G; // zum Debuggen in der Konsole
 G.input = Input; // Tests: z. B. G.input.mouse.add(2) = rechte Maustaste gedrückt halten
@@ -274,4 +289,5 @@ G.debugAnimals = (...a) => import("./debug.js").then((m) => m.debugAnimals(...a)
 G.debugCreature = (...a) => import("./debug.js").then((m) => m.debugCreature(...a)); // der Hohle: Haltungen, Angriff, Tod, Nahaufnahmen
 G.heightAt = heightAt;
 G.sim = (o) => import("./sim.js").then((m) => m.runSim(o)); // Balancing-Bots im Zeitraffer (danach neu laden)
+G.scare = (kind) => import("./scares.js").then((m) => m.startScare(G.creature, kind)); // Auftritt testen: "fenster" | "quer" | "rand"
 G.selftest = (o) => import("./selftest.js").then((m) => m.runSelftest(o)); // automatische Prüfungen im Startmenü (danach neu laden)

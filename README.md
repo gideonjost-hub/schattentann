@@ -118,6 +118,8 @@ Dann **http://localhost:3000** im Browser öffnen. Kopfhörer empfohlen.
 - **Balancing-Bots**: `await G.sim({ strategy: "entdecker", days: 5, diff: "jaeger" })` in der Konsole spielt im Zeitraffer gegen die echten Systeme
 - **Selbsttest**: `await G.selftest()` im Startmenü prüft Hunderte Welten (nichts im Wasser oder außer Reichweite), Spielstand-Rundlauf, Menüs
 - **Kontrollbilder**: `G.debugCreature()`, `G.debugAnimals()`, `G.debugSheet()` rendern Haltungen bzw. feste Ansichten als ein Rasterbild
+- **Auftritte & Aufträge testen**: `G.scare("fenster" | "quer" | "rand")`, `G.events.newTask("kadaver" | "sichtung" | "kamera")`, `G.events.nightEvent("woelfe" | "nebel" | "schrei" | "kamera")`
+- **Spielprotokoll**: `G.runlog.summary()`, `G.runlog.runs()` (letzte 8 Runden); am Ende „Protokoll kopieren“
 - Projektnotizen mit allen Details: [`CLAUDE.md`](CLAUDE.md)
 
 <br clear="right">
@@ -129,7 +131,11 @@ Dann **http://localhost:3000** im Browser öffnen. Kopfhörer empfohlen.
 |---|---|
 | `src/main.js` | Einstieg, Spielschleife, Welt aus Startwert |
 | `src/menu.js` | Startmenü, Speicherplätze, Pause, Einstellungen |
-| `src/creature.js` | Der Hohle: Modell, Animation, KI, Nachahmung |
+| `src/creature.js` | Der Hohle: KI, Nachahmung |
+| `src/creatureBody.js` | Der Hohle: Modell, Fell, Animation |
+| `src/scares.js` | inszenierte Auftritte (Fenster, Lichtkegel, Lichtrand) |
+| `src/events.js` | Funk-Aufträge und Nachtereignisse |
+| `src/runlog.js` | Spielprotokoll und Rückblick am Ende |
 | `src/world.js` | Gelände, Camp, Försterhütte, Höhle, Kollision, Karte |
 | `src/items.js` | Ausrüstung, Zielfernrohr, Wildkameras |
 | `src/audio.js` | gesamter Ton, synthetisch |

@@ -72,8 +72,11 @@ export class Player {
     this.health -= amount;
     this.lastHurt = G.clock;
     this.shake = Math.min(1.2, this.shake + amount / 25);
-    G.hud.hurt(amount);
-    G.audio.hurt();
+    G.hud.hurt(amount, fromPos);
+    G.audio.hurt(amount);
+    // Zusammenzucken: Kopf ruckt hoch und kippt weg vom Angreifer
+    this.flinch = Math.min(1, (this.flinch || 0) + amount / 30);
+    this.flinchSide = fromPos ? Math.sign(Math.cos(this.yaw) * (fromPos.x - this.pos.x) - Math.sin(this.yaw) * (fromPos.z - this.pos.z)) || 1 : Math.random() < 0.5 ? -1 : 1;
     if (fromPos) {
       const dx = this.pos.x - fromPos.x, dz = this.pos.z - fromPos.z;
       const d = Math.hypot(dx, dz) || 1;
@@ -226,11 +229,13 @@ export class Player {
     this.shake = Math.max(0, this.shake - dt * 2.2);
     this.recoil = Math.max(0, this.recoil - dt * 4);
     const sh = this.shake * this.shake * 0.05;
+    this.flinch = Math.max(0, (this.flinch || 0) - dt * 2.6);
+    const fl = this.flinch * this.flinch;
     this.camera.position.set(this.pos.x + bx * rx, this.pos.y + this.eye + by + this.landDip, this.pos.z + bx * rz);
     this.camera.rotation.set(
-      this.pitch + this.recoil * 0.08 + (Math.random() - 0.5) * sh + (this.aimSwayY || 0),
+      this.pitch + this.recoil * 0.08 + fl * 0.1 + (Math.random() - 0.5) * sh + (this.aimSwayY || 0),
       this.yaw + (Math.random() - 0.5) * sh + (this.aimSwayX || 0),
-      (Math.random() - 0.5) * sh * 0.5
+      (Math.random() - 0.5) * sh * 0.5 + fl * (this.flinchSide || 1) * 0.09
     );
     this.camera.fov = lerp(this.camera.fov, this.fovTarget, Math.min(1, dt * 12));
     this.camera.updateProjectionMatrix();
@@ -248,6 +253,7 @@ export class Player {
     }
     let fi = this.flashOn ? 95 * this.flashNearFactor() : 0;
     if (this.flashOn && this.battery < 15 && Math.random() < 0.08) fi *= Math.random() * 0.4;
+    if (this.flicker > 0) { this.flicker -= dt; fi *= this.flicker > 0.25 || this.flicker < 0.08 ? 0.03 : 0.5; } // Aussetzer (scares.js)
     this.flash.intensity = fi;
     const nf = 1 - G.sky.day;
     // Streulicht der Lampe im Nebel (Shader in render/atmo.js)

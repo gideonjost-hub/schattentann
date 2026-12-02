@@ -52,6 +52,8 @@ function snapshot() {
       seed: G.clues.seedValue ?? G.seed, diff: G.diff, hutAmmo: !!G.hutAmmoTaken,
       marks: G.marks || [], markN: G.markN || 0,
     },
+    runlog: G.runlog?.toJSON(),
+    events: G.events?.toJSON(),
     weather: G.weather ? { kind: G.weather.kind, next: G.weather.next } : null,
     hunt: G.hunt ? { nestBurned: G.hunt.nestBurned, sampled: [...G.hunt.sampled] } : null,
     story: G.story ? { found: [...G.story.found], camp: G.story.campFound, remains: G.story.remainsFound } : null,
@@ -174,6 +176,8 @@ export function loadGame(slot, before) {
   const cp = G.camp, CP = d.camp;
   Object.assign(cp, { fuel: CP.fuel, wood: CP.wood, pile: CP.pile, pileDay: CP.pileDay, gas: CP.gas, cans: CP.cans, genOn: CP.genOn, cableCut: !!CP.cableCut, raidNews: CP.raidNews || [] });
   cp.logDay = new Map(CP.logDay);
+  G.runlog?.fromJSON(d.runlog);
+  G.events?.fromJSON(d.events);
   return true;
 }
 

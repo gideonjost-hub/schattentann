@@ -21,6 +21,8 @@ function newGame(slot, diff) {
   G.title?.stop(); // vor applySeed: gibt Spieler/Kreatur zurück
   G.time = CFG.START_TIME;
   G.saveSlot = slot;
+  G.runlog.reset();
+  G.events.reset();
   deleteSave(slot);
   // neue Welt: Höhle, Spuren, Kadaver, Kratzbäume jedes Mal anders verteilt
   G.applySeed(1 + Math.floor(Math.random() * 2 ** 30), true);
@@ -150,6 +152,9 @@ export function initMenus(opts) {
     Input.lock();
   });
   $("restart").addEventListener("click", () => location.reload());
+  $("copyLog").addEventListener("click", (e) => {
+    navigator.clipboard?.writeText(G.runlog.text()).then(() => (e.target.textContent = "Kopiert"), () => (e.target.textContent = "Nicht möglich"));
+  });
   // Pause: speichern und zurück ins Startmenü (Seite neu laden = frische Welt für den nächsten Spielstand)
   $("toMenu").addEventListener("click", () => { saveGame(); location.reload(); });
 

@@ -66,7 +66,41 @@ export class Hud {
     setTimeout(() => d.remove(), secs * 1000 + 1200);
   }
 
-  hurt(a) { this.dmg = Math.min(1, this.dmg + a / 40); }
+  /** Treffer: rote Ränder, Richtungsbogen zum Angreifer, ab 15 Schaden Blutspritzer am Bildrand */
+  hurt(a, from) {
+    this.dmg = Math.min(1, this.dmg + a / 40);
+    let ang = null;
+    if (from) {
+      const p = G.player, dx = from.x - p.pos.x, dz = from.z - p.pos.z;
+      const fx = -Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz, rx = Math.cos(p.yaw) * dx - Math.sin(p.yaw) * dz;
+      ang = Math.atan2(rx, fx); // 0 = vorn, + = rechts
+      $("hitDir").style.transform = `translate(-50%, -50%) rotate(${ang}rad)`;
+      this.dirV = 1;
+    }
+    if (a >= 15) this.splatter(a, ang);
+  }
+
+  splatter(a, ang) {
+    const cv = $("blood"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+    const n = 2 + Math.min(5, Math.floor(a / 10));
+    for (let i = 0; i < n; i++) {
+      // zur Seite des Angreifers, sonst zufälliger Rand
+      const side = ang == null ? Math.random() * Math.PI * 2 : ang - Math.PI / 2 + (Math.random() - 0.5) * 1.6;
+      const r = 0.42 + Math.random() * 0.12;
+      const x = W / 2 + Math.cos(side) * W * r, y = H / 2 + Math.sin(side) * H * r * 1.15;
+      const s = 10 + Math.random() * a * 0.7;
+      const grd = g.createRadialGradient(x, y, 0, x, y, s);
+      grd.addColorStop(0, "rgba(70,0,0,0.95)"); grd.addColorStop(0.6, "rgba(95,6,4,0.8)"); grd.addColorStop(1, "rgba(90,0,0,0)");
+      g.fillStyle = grd;
+      g.beginPath(); g.arc(x, y, s, 0, Math.PI * 2); g.fill();
+      for (let k = 0; k < 7; k++) { // Spritzer
+        const d = s * (0.8 + Math.random() * 1.4), w = Math.random() * 6.28;
+        g.fillStyle = "rgba(80,2,2,0.85)";
+        g.beginPath(); g.arc(x + Math.cos(w) * d, y + Math.sin(w) * d, 1 + Math.random() * 3.5, 0, Math.PI * 2); g.fill();
+      }
+    }
+    this.bloodV = Math.min(1, (this.bloodV || 0) + 0.6 + a / 60);
+  }
 
   /** Wildkamera-Aufnahme für ein paar Sekunden unten links einblenden (wie ein Funkbild) */
   showCamShot(url, caption) {
@@ -218,6 +252,16 @@ export class Hud {
     this.dmg = Math.max(0, this.dmg - dt * 0.6);
     const low = p.health < 30 ? 0.35 + Math.sin(G.clock * 4) * 0.1 : 0;
     this.put("dmg", Math.round(Math.max(this.dmg, low) * 50) / 50, (v) => (el.damage.style.opacity = v));
+    this.dirV = Math.max(0, (this.dirV || 0) - dt * 0.9);
+    this.put("hitDir", Math.round(this.dirV * 50) / 50, (v) => ($("hitDir").style.opacity = v));
+    if (this.bloodV > 0) {
+      this.bloodV = Math.max(0, this.bloodV - dt * 0.28); // trocknet langsam weg
+      this.put("blood", Math.round(Math.min(1, this.bloodV) * 50) / 50, (v) => {
+        const cv = $("blood");
+        cv.style.opacity = v;
+        if (v === 0) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+      });
+    }
     this.flashV = Math.max(0, this.flashV - dt * 4);
     this.put("flash", Math.round(this.flashV * 50) / 50, (v) => (el.flash.style.opacity = v));
     let cls;
@@ -256,6 +300,8 @@ export class Hud {
     if (nh && Math.hypot(nh.x - pp.x, nh.z - pp.z) > 15) marks.push([nh.x, nh.z, "#c0392b", "S"]);
     if (G.progress?.heli) marks.push([G.progress.heli.lz.x, G.progress.heli.lz.z, "#ff5030", "L"]);
     for (const m of G.marks || []) if (Math.hypot(m.x - pp.x, m.z - pp.z) > 6) marks.push([m.x, m.z, "#7fc8e8", "★" + m.n]);
+    const task = G.events?.mark();
+    if (task && Math.hypot(task.x - pp.x, task.z - pp.z) > 15) marks.push([task.x, task.z, "#e0a040", "!"]);
     c.font = "bold 10px 'Courier New', monospace";
     for (const [mx, mz, col, txt] of marks) {
       let rel = ((Math.atan2(mx - pp.x, -(mz - pp.z)) * 180) / Math.PI + 360) % 360 - bearing;
@@ -316,6 +362,15 @@ export class Hud {
       for (let k = 0; k < 10; k++) { const r = k % 2 ? 3 : 7, a = (k / 10) * Math.PI * 2 - Math.PI / 2; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
       c.fill();
       label(String(m.n), x, y - 9, "#1f5a78");
+    }
+    // Auftrag der Försterei (events.js): Ring um den ungefähren Ort
+    const task = G.events?.mark();
+    if (task) {
+      [x, y] = P(task.x, task.z);
+      c.strokeStyle = "#c07010"; c.lineWidth = 3;
+      c.beginPath(); c.arc(x, y, 12, 0, 7); c.stroke();
+      label("!", x, y + 4, "#c07010");
+      label("Auftrag", x, y - 16, "#4a2a00");
     }
     // Hochsitze (Blickrichtung als kurzer Strich)
     for (const s of G.hunt?.stands || []) {
@@ -508,7 +563,8 @@ export class Hud {
     else if (pages >= 4) T[1] += " Was mit Albrecht geschehen ist, ahnst du aus seinen Seiten. Gefunden hast du ihn nicht.";
     const diff = G.D?.name ? ` · Schwierigkeit: ${G.D.name}` : "";
     $("endText").innerHTML = T[1]
-      + `<br><br><span class="stats">Tage: ${G.day} · Beweise: ${G.evidence} · Fotos: ${s.photos} · Schüsse: ${s.shots} (Treffer ${s.hits}) · Sichtungen: ${s.sightings}`
+      + `<br><br><span class="stats">Fotos: ${s.photos} · Schüsse: ${s.shots} (Treffer ${s.hits}) · Sichtungen: ${s.sightings}`
       + `<br>Albrechts Seiten: ${pages}/7${G.hunt?.nestBurned ? " · Nest verbrannt" : ""}${diff}</span>`;
+    G.runlog?.renderReview($("endReview")); // Rückblick: Kacheln, Verlauf, wichtige Momente
   }
 }
