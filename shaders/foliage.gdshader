@@ -1,0 +1,63 @@
+// Pflanzen (Zweigkarten, Gras, Farn): Alpha-Ausstanzen, Wind, Durchscheinen, Entfernungs-Überblendung je Instanz.
+// lod_near/lod_far: Instanzen außerhalb [lod_near, lod_far] (Abstand zum Spieler) werden gerastert ausgeblendet.
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap;
+
+global uniform vec3 player_pos;
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
+uniform bool lum_alpha = false; // Alpha aus Helligkeit (Fotos auf schwarzem Grund)
+uniform float alpha_cut = 0.45;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float wind = 1.0;
+uniform float wind_height = 20.0; // ab welcher Höhe der volle Ausschlag erreicht ist
+uniform float lod_near = -1000.0;
+uniform float lod_far = 100000.0;
+uniform float fade = 10.0;
+uniform float translucency = 0.35;
+uniform float roughness = 0.85;
+uniform bool use_custom = true; // Tönung je Instanz (MultiMesh custom data)
+
+varying float inst_fade;
+varying vec3 vcol;
+
+void vertex() {
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	float d = distance(origin.xz, player_pos.xz);
+	inst_fade = smoothstep(lod_near - fade, lod_near, d) * (1.0 - smoothstep(lod_far - fade, lod_far, d));
+	if (inst_fade <= 0.001) {
+		VERTEX = vec3(0.0);
+	}
+	float k = clamp(VERTEX.y / wind_height, 0.0, 1.0);
+	k *= k;
+	float ph = origin.x * 0.13 + origin.z * 0.11;
+	vec3 sway = vec3(sin(TIME * 1.1 + ph) + 0.4 * sin(TIME * 2.7 + ph * 2.0), 0.0, cos(TIME * 0.9 + ph) * 0.7);
+	VERTEX += sway * k * wind * 0.25;
+	// Flattern an den Kartenspitzen
+	VERTEX.y += sin(TIME * 3.1 + ph * 5.0 + VERTEX.x * 2.0) * 0.04 * wind * UV.x;
+	vcol = COLOR.rgb * (use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0));
+}
+
+void fragment() {
+	vec4 t = texture(tex, UV);
+	float a = lum_alpha ? smoothstep(0.03, 0.10, max(t.r, max(t.g, t.b))) : t.a;
+	// Deckung über Mip-Stufen erhalten (sonst verschwinden dünne Nadeln/Halme in der Ferne)
+	vec2 ts = vec2(textureSize(tex, 0));
+	vec2 ddx = dFdx(UV * ts);
+	vec2 ddy = dFdy(UV * ts);
+	float mip = max(0.0, 0.5 * log2(max(dot(ddx, ddx), dot(ddy, ddy))));
+	a = clamp(a * (1.0 + mip * 0.45), 0.0, 1.0);
+	float dith = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
+	if (inst_fade < 0.999 && dith > inst_fade) {
+		discard;
+	}
+	ALBEDO = t.rgb * tint * vcol;
+	ALPHA = a;
+	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	ALPHA_ANTIALIASING_EDGE = 0.25;
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	ROUGHNESS = roughness;
+	SPECULAR = 0.25;
+	BACKLIGHT = ALBEDO * translucency;
+}

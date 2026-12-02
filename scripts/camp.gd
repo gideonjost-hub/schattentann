@@ -1,0 +1,459 @@
+extends Node3D
+## Camp: Lagerfeuer (Brennstoff, Holz), Zelt, Bauwagen, Kiste, Holzstapel, Generator. Entspricht camp.js + Camp-Teil von world.js.
+
+const CARRY_MAX := 4
+var fuel := 100.0 # Feuer 0..100
+var wood := 0 # getragene Scheite
+var pile := 5 # Holzstapel (5 pro Tag)
+var gas := 70.0 # Generator-Tank
+var gen_on := false
+var cans := 0
+var cable_cut := false
+var raid_news := ""
+var fire_light: OmniLight3D
+var flames: GPUParticles3D
+var sparks: GPUParticles3D
+var smoke: GPUParticles3D
+var fire_snd: AudioStreamPlayer3D
+var fire_pos: Vector3
+var cabin: Node3D
+var cabin_door := Vector3.ZERO # vor der Tür (für die KI)
+var crate_pos: Vector3
+var pile_pos: Vector3
+var gen_pos: Vector3
+var _flick := 0.0
+var _warned := false
+
+func _ready() -> void:
+	var c := Vector3(G.CAMP.x, Terrain.height_at(G.CAMP.x, G.CAMP.y), G.CAMP.y)
+	fire_pos = c
+	_build_fire(c)
+	_build_tent(c + Vector3(-7.5, 0, -3.0), 0.5)
+	cabin = _build_cabin(c + Vector3(9.0, 0, -6.0), -0.35)
+	crate_pos = c + Vector3(3.5, 0, 4.5)
+	_box(crate_pos + Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.7), _planks(Color(0.55, 0.42, 0.3)), 0.4, true)
+	pile_pos = c + Vector3(-4.5, 0, 6.0)
+	_build_pile(pile_pos)
+	gen_pos = c + Vector3(13.0, 0, -1.0)
+	_box(gen_pos + Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 0.6), _mat(Color(0.75, 0.45, 0.1), 0.6), 0.0, true)
+	G.camp = self
+
+func _mat(col: Color, rough := 0.85) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	return m
+
+func _planks(tint: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	var T := "res://assets/textures/weathered_plank_siding/weathered_plank_siding_"
+	m.albedo_texture = load(T + "Diffuse_1k.jpg")
+	m.normal_enabled = true
+	m.normal_texture = load(T + "nor_gl_1k.jpg")
+	m.roughness_texture = load(T + "Rough_1k.jpg")
+	m.albedo_color = tint
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	return m
+
+func _bark() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	var T := "res://assets/textures/pine_bark/pine_bark_"
+	m.albedo_texture = load(T + "Diffuse_1k.jpg")
+	m.normal_enabled = true
+	m.normal_texture = load(T + "nor_gl_1k.jpg")
+	m.uv1_scale = Vector3(1, 1, 1)
+	return m
+
+func _box(pos: Vector3, size: Vector3, mat: Material, rot := 0.0, solid := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	add_child(mi)
+	mi.global_position = pos
+	mi.rotation.y = rot
+	if solid:
+		var b := StaticBody3D.new()
+		b.collision_layer = 3
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = size
+		cs.shape = sh
+		b.add_child(cs)
+		mi.add_child(b)
+	return mi
+
+func _log(a: Vector3, b: Vector3, r: float, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r * 1.05
+	cm.height = a.distance_to(b)
+	cm.radial_segments = 10
+	mi.mesh = cm
+	mi.material_override = mat
+	add_child(mi)
+	mi.global_position = (a + b) * 0.5
+	var up := (b - a).normalized()
+	var side := up.cross(Vector3.UP if absf(up.y) < 0.95 else Vector3.RIGHT).normalized()
+	mi.global_basis = Basis(side, up, side.cross(up)).orthonormalized()
+	return mi
+
+# ---------------- Lagerfeuer ----------------
+func _radial_tex(inner: Color, outer: Color) -> GradientTexture2D:
+	var g := Gradient.new()
+	g.set_color(0, inner)
+	g.set_color(1, outer)
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(0.5, 0.0)
+	t.width = 64
+	t.height = 64
+	return t
+
+func _particles(amount: int, life: float, mat: ParticleProcessMaterial, size: float, draw: StandardMaterial3D) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.process_material = mat
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	q.material = draw
+	p.draw_pass_1 = q
+	p.visibility_aabb = AABB(Vector3(-3, -1, -3), Vector3(6, 10, 6))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
+
+func _build_fire(c: Vector3) -> void:
+	# Steinring + Scheite
+	var stone := _mat(Color(0.35, 0.34, 0.32), 0.95)
+	for i in 11:
+		var a := TAU * i / 11.0
+		var s := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.2
+		sm.height = 0.28
+		s.mesh = sm
+		s.material_override = stone
+		add_child(s)
+		s.global_position = c + Vector3(cos(a) * 0.85, 0.08, sin(a) * 0.85)
+		s.scale = Vector3(randf_range(0.8, 1.3), 1, randf_range(0.8, 1.2))
+	var bark := _bark()
+	for i in 5:
+		var a := TAU * i / 5.0 + 0.3
+		_log(c + Vector3(cos(a) * 0.55, 0.05, sin(a) * 0.55), c + Vector3(cos(a) * 0.08, 0.45, sin(a) * 0.08), 0.07, bark)
+	# Glut
+	var ember := StandardMaterial3D.new()
+	ember.albedo_color = Color(0.1, 0.05, 0.03)
+	ember.emission_enabled = true
+	ember.emission = Color(1.0, 0.35, 0.08)
+	ember.emission_energy_multiplier = 2.0
+	var em := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.5
+	cyl.bottom_radius = 0.55
+	cyl.height = 0.06
+	em.mesh = cyl
+	em.material_override = ember
+	add_child(em)
+	em.global_position = c + Vector3(0, 0.03, 0)
+	# Flammen
+	var fm := ParticleProcessMaterial.new()
+	fm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	fm.emission_sphere_radius = 0.28
+	fm.direction = Vector3.UP
+	fm.spread = 8.0
+	fm.initial_velocity_min = 0.6
+	fm.initial_velocity_max = 1.3
+	fm.gravity = Vector3(0, 0.8, 0)
+	fm.scale_min = 0.6
+	fm.scale_max = 1.2
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.6))
+	sc.add_point(Vector2(0.3, 1.0))
+	sc.add_point(Vector2(1, 0.1))
+	var sct := CurveTexture.new()
+	sct.curve = sc
+	fm.scale_curve = sct
+	var cr := Gradient.new()
+	cr.set_color(0, Color(1.0, 0.85, 0.5, 1.0))
+	cr.add_point(0.4, Color(1.0, 0.45, 0.1, 0.8))
+	cr.set_color(cr.get_point_count() - 1, Color(0.4, 0.08, 0.02, 0.0))
+	var crt := GradientTexture1D.new()
+	crt.gradient = cr
+	fm.color_ramp = crt
+	var fd := StandardMaterial3D.new()
+	fd.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fd.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fd.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fd.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	fd.vertex_color_use_as_albedo = true
+	fd.albedo_texture = _radial_tex(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
+	fd.albedo_color = Color(2.2, 2.0, 1.8)
+	fd.disable_receive_shadows = true
+	flames = _particles(48, 0.9, fm, 0.55, fd)
+	flames.global_position = c + Vector3(0, 0.15, 0)
+	# Funken
+	var spm := ParticleProcessMaterial.new()
+	spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	spm.emission_sphere_radius = 0.25
+	spm.direction = Vector3.UP
+	spm.spread = 25.0
+	spm.initial_velocity_min = 1.5
+	spm.initial_velocity_max = 3.2
+	spm.gravity = Vector3(0, 0.4, 0)
+	spm.turbulence_enabled = true
+	spm.turbulence_noise_strength = 1.5
+	spm.scale_min = 0.6
+	spm.scale_max = 1.0
+	var sd := fd.duplicate() as StandardMaterial3D
+	sd.albedo_color = Color(4.0, 1.8, 0.6)
+	sparks = _particles(18, 2.2, spm, 0.035, sd)
+	sparks.global_position = c + Vector3(0, 0.4, 0)
+	# Rauch
+	var smm := ParticleProcessMaterial.new()
+	smm.direction = Vector3.UP
+	smm.spread = 12.0
+	smm.initial_velocity_min = 0.6
+	smm.initial_velocity_max = 1.0
+	smm.gravity = Vector3(0.25, 0.15, 0.1)
+	smm.scale_min = 1.0
+	smm.scale_max = 2.0
+	var sc2 := Curve.new()
+	sc2.add_point(Vector2(0, 0.4))
+	sc2.add_point(Vector2(1, 2.5))
+	var sct2 := CurveTexture.new()
+	sct2.curve = sc2
+	smm.scale_curve = sct2
+	var sg := Gradient.new()
+	sg.set_color(0, Color(0.3, 0.3, 0.3, 0.0))
+	sg.add_point(0.15, Color(0.35, 0.35, 0.35, 0.22))
+	sg.set_color(sg.get_point_count() - 1, Color(0.4, 0.4, 0.42, 0.0))
+	var sgt := GradientTexture1D.new()
+	sgt.gradient = sg
+	smm.color_ramp = sgt
+	var smd := StandardMaterial3D.new()
+	smd.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smd.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	smd.vertex_color_use_as_albedo = true
+	smd.albedo_texture = _radial_tex(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
+	smd.disable_receive_shadows = true
+	smoke = _particles(20, 6.0, smm, 0.9, smd)
+	smoke.global_position = c + Vector3(0, 1.0, 0)
+	# Licht
+	fire_light = OmniLight3D.new()
+	fire_light.light_color = Color(1.0, 0.55, 0.22)
+	fire_light.omni_range = 16.0
+	fire_light.omni_attenuation = 1.4
+	fire_light.light_energy = 3.0
+	fire_light.shadow_enabled = true
+	fire_light.light_volumetric_fog_energy = 0.6
+	add_child(fire_light)
+	fire_light.global_position = c + Vector3(0, 0.9, 0)
+	fire_snd = Sfx.loop3d("fire", self, -6.0, 3.0, 45.0)
+	fire_snd.global_position = c + Vector3(0, 0.5, 0)
+
+func _build_tent(p: Vector3, rot: float) -> void:
+	var cloth := _mat(Color(0.28, 0.33, 0.24), 0.9)
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var root := Node3D.new()
+	add_child(root)
+	root.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
+	root.rotation.y = rot
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var L := 1.4
+	var W := 1.2
+	var H := 1.3
+	# zwei Dachflächen + Rückwand
+	var pts := [
+		[Vector3(-W, 0, -L), Vector3(0, H, -L), Vector3(0, H, L), Vector3(-W, 0, L)],
+		[Vector3(W, 0, -L), Vector3(W, 0, L), Vector3(0, H, L), Vector3(0, H, -L)],
+	]
+	for q in pts:
+		st.add_vertex(q[0]); st.add_vertex(q[1]); st.add_vertex(q[2])
+		st.add_vertex(q[0]); st.add_vertex(q[2]); st.add_vertex(q[3])
+	st.add_vertex(Vector3(-W, 0, -L)); st.add_vertex(Vector3(W, 0, -L)); st.add_vertex(Vector3(0, H, -L))
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = cloth
+	root.add_child(mi)
+	var b := StaticBody3D.new()
+	b.collision_layer = 3
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(W * 1.6, H, L * 2)
+	cs.shape = sh
+	cs.position.y = H * 0.5
+	b.add_child(cs)
+	root.add_child(b)
+
+## Bauwagen (Grundform; Innenraum folgt): Bretterwände, Bogendach, Tür, Fenster, Treppe
+func _build_cabin(p: Vector3, rot: float) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	var y := Terrain.height_at(p.x, p.z)
+	root.global_position = Vector3(p.x, y, p.z)
+	root.rotation.y = rot
+	var wall := _planks(Color(0.42, 0.55, 0.38))
+	var LEN := 6.4
+	var WID := 2.5
+	var HGT := 2.3
+	var FY := 0.6
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(LEN, HGT, WID)
+	body.mesh = bm
+	body.material_override = wall
+	root.add_child(body)
+	body.position = Vector3(0, FY + HGT * 0.5, 0)
+	var roof := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = WID * 0.62
+	rm.bottom_radius = WID * 0.62
+	rm.height = LEN + 0.3
+	rm.radial_segments = 20
+	roof.mesh = rm
+	roof.material_override = _mat(Color(0.2, 0.2, 0.21), 0.6)
+	root.add_child(roof)
+	roof.rotation.z = PI * 0.5
+	roof.scale = Vector3(1, 1, 0.45)
+	roof.position = Vector3(0, FY + HGT - 0.05, 0)
+	# Fahrgestell
+	for x in [-2.2, 2.2]:
+		for z in [-1.1, 1.1]:
+			var wh := MeshInstance3D.new()
+			var wm := CylinderMesh.new()
+			wm.top_radius = 0.38
+			wm.bottom_radius = 0.38
+			wm.height = 0.22
+			wh.mesh = wm
+			wh.material_override = _mat(Color(0.08, 0.08, 0.08))
+			root.add_child(wh)
+			wh.rotation.x = PI * 0.5
+			wh.position = Vector3(x, 0.38, z)
+	# Tür (+z) und Fenster (leuchten, wenn Strom da ist)
+	var door := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.9, 1.9, 0.05)
+	door.mesh = dm
+	door.material_override = _mat(Color(0.12, 0.09, 0.07))
+	root.add_child(door)
+	door.position = Vector3(1.6, FY + 0.95, WID * 0.5 + 0.01)
+	var win_mat := StandardMaterial3D.new()
+	win_mat.albedo_color = Color(0.05, 0.06, 0.07)
+	win_mat.roughness = 0.1
+	win_mat.emission_enabled = true
+	win_mat.emission = Color(1.0, 0.75, 0.4)
+	win_mat.emission_energy_multiplier = 0.0
+	root.set_meta("win_mat", win_mat)
+	for wx in [-1.6, 0.1]:
+		var w := MeshInstance3D.new()
+		var wbm := BoxMesh.new()
+		wbm.size = Vector3(0.9, 0.7, 0.04)
+		w.mesh = wbm
+		w.material_override = win_mat
+		root.add_child(w)
+		w.position = Vector3(wx, FY + 1.45, WID * 0.5 + 0.02)
+	# Treppe
+	for i in 3:
+		var s := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.9, 0.06, 0.32)
+		s.mesh = sm
+		s.material_override = _planks(Color(0.5, 0.4, 0.3))
+		root.add_child(s)
+		s.position = Vector3(1.6, FY - 0.15 - i * 0.18, WID * 0.5 + 0.2 + i * 0.3)
+	# Kollision (Innenraum begehbar folgt später)
+	var b := StaticBody3D.new()
+	b.collision_layer = 3
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(LEN, HGT + FY, WID)
+	cs.shape = sh
+	cs.position.y = (HGT + FY) * 0.5
+	b.add_child(cs)
+	root.add_child(b)
+	# Antennenmast
+	var mast := MeshInstance3D.new()
+	var mm := CylinderMesh.new()
+	mm.top_radius = 0.03
+	mm.bottom_radius = 0.05
+	mm.height = 7.0
+	mast.mesh = mm
+	mast.material_override = _mat(Color(0.5, 0.5, 0.52), 0.4)
+	root.add_child(mast)
+	mast.position = Vector3(-LEN * 0.5 - 0.3, 3.5, -0.6)
+	cabin_door = root.to_global(Vector3(1.6, 0, WID * 0.5 + 1.4))
+	return root
+
+func _build_pile(p: Vector3) -> void:
+	var bark := _bark()
+	var y := Terrain.height_at(p.x, p.z)
+	for row in 3:
+		for i in 5 - row:
+			var z := (i - (4 - row) * 0.5) * 0.24
+			var a := Vector3(p.x - 0.6, y + 0.12 + row * 0.2, p.z + z)
+			_log(a, a + Vector3(1.2, 0, randf_range(-0.05, 0.05)), 0.11, bark)
+
+# ---------------- Ablauf ----------------
+func _process(dt: float) -> void:
+	if not G.running:
+		_fire_visual(dt)
+		return
+	if not G.paused:
+		var night := G.night_factor()
+		var burn := 100.0 / (7.0 * G.SECONDS_PER_HOUR) * float(G.D["fire"])
+		if G.weather and G.weather.has_method("rain_k"):
+			burn *= 1.0 + G.weather.rain_k() * 0.35
+		fuel = maxf(0.0, fuel - burn * dt)
+		if fuel < 25.0 and fuel > 0.0 and not _warned and night > 0.3:
+			_warned = true
+			G.note(G.L("Das Lagerfeuer brennt herunter. Leg Holz nach [E].", "The campfire is burning low. Add wood [E]."), 6)
+		if fuel <= 0.0 and _warned:
+			_warned = false
+			G.note(G.L("Das Lagerfeuer ist erloschen. Das Camp ist nicht mehr sicher.", "The campfire has gone out. The camp is no longer safe."), 7, true)
+		# Generator: verbraucht nur nachts
+		if gen_on and not cable_cut:
+			if night > 0.3:
+				gas = maxf(0.0, gas - dt * 0.05)
+			if gas <= 0.0:
+				gen_on = false
+				G.note(G.L("Der Generator stottert und geht aus. Kein Benzin.", "The generator sputters and dies. No fuel."), 6)
+		var wm: StandardMaterial3D = cabin.get_meta("win_mat")
+		wm.emission_energy_multiplier = 1.6 if has_power() else 0.0
+	_fire_visual(dt)
+
+func has_power() -> bool:
+	return gen_on and not cable_cut and gas > 0.0
+
+func _fire_visual(dt: float) -> void:
+	var k := clampf(fuel / 40.0, 0.0, 1.0)
+	_flick += dt * 9.0
+	var fl := 0.82 + 0.1 * sin(_flick) + 0.08 * sin(_flick * 2.3 + 1.0) + randf_range(-0.04, 0.04)
+	fire_light.light_energy = 3.2 * k * fl
+	fire_light.visible = k > 0.01
+	flames.emitting = k > 0.01
+	flames.amount_ratio = clampf(0.25 + k, 0.0, 1.0)
+	sparks.emitting = k > 0.2
+	smoke.emitting = fuel > 0.0
+	fire_snd.volume_db = linear_to_db(maxf(0.001, k)) - 6.0
+	# Schatten des Feuers nur in der Nähe (kostet 6 Durchgänge)
+	if G.player:
+		fire_light.shadow_enabled = G.player.global_position.distance_to(fire_pos) < 45.0
+
+func add_wood() -> bool:
+	if wood <= 0:
+		return false
+	wood -= 1
+	var was := fuel
+	fuel = minf(100.0, fuel + 30.0)
+	if was <= 0.0:
+		G.note(G.L("Das Feuer brennt wieder. Solange es brennt, hält es Abstand.", "The fire is burning again. As long as it burns, it keeps its distance."), 5)
+	return true

@@ -1,0 +1,242 @@
+extends Node3D
+## Wald: Bäume verteilen, nahe Bäume (LOD 0) laufend um den Spieler sammeln, ferne (LOD 1) als feste 100-m-Blöcke.
+## Überblendung bei NEAR_R (gerastert im Shader). Stämme als Kollider (Ebene 2), Abfragen für KI.
+
+const NEAR_R := 70.0 # bis hier nahe Bäume
+const GATHER_R := 82.0 # so weit werden nahe Bäume gesammelt (mit Überblendzone)
+const CHUNK := 100.0
+const CELL := 25.0 # Raster für Abfragen
+
+## Baumtypen: 0..2 Fichte (3 Varianten), 3..4 Kiefer (2 Varianten)
+var near_meshes: Array[ArrayMesh] = []
+var far_meshes: Array[ArrayMesh] = []
+var near_mmi: Array[MultiMeshInstance3D] = []
+var trees: Array = [] # [x, y, z, scale, rot, type, r, tint]
+var tree_buf: Array[PackedFloat32Array] = [] # vorberechnete 16 Floats je Baum
+var grid := {} # Vector2i -> Array[int] (Baum-Indizes)
+var colliders := {} # Vector2i -> Array[Vector3] (x, z, r) für KI-Ausweichen
+var _last_gather := Vector3(1e9, 0, 1e9)
+var mat_needle: ShaderMaterial
+var mat_pine: ShaderMaterial
+var far_mmi: Array[MultiMeshInstance3D] = []
+
+## Sichtweite der fernen Bäume je Grafikstufe (Nebel verdeckt den Rand)
+func set_quality(q: String) -> void:
+	var r: float = {"niedrig": 230.0, "mittel": 330.0, "hoch": 480.0, "ultra": 0.0}[q]
+	for m in far_mmi:
+		m.visibility_range_end = r
+		m.visibility_range_end_margin = 30.0 if r > 0.0 else 0.0
+		m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+var mat_bark: ShaderMaterial
+var mats_far: Array[ShaderMaterial] = []
+
+func _ready() -> void:
+	var T := "res://assets/textures/pine_bark/pine_bark_"
+	mat_bark = ShaderMaterial.new()
+	mat_bark.shader = load("res://shaders/bark.gdshader")
+	mat_bark.set_shader_parameter("albedo_tex", load(T + "Diffuse_1k.jpg"))
+	mat_bark.set_shader_parameter("normal_tex", load(T + "nor_gl_1k.jpg"))
+	mat_bark.set_shader_parameter("uv_scale", Vector2(1.0, 1.0))
+	mat_needle = _foliage_mat(TreeGen.needle_texture(false), Color(0.9, 0.95, 0.85))
+	mat_pine = _foliage_mat(TreeGen.needle_texture(true), Color(1.0, 1.0, 0.9))
+	for i in 3:
+		near_meshes.append(TreeGen.fir(0, 100 + i))
+		far_meshes.append(TreeGen.fir(1, 100 + i))
+	for i in 2:
+		near_meshes.append(TreeGen.pine(0, 200 + i))
+		far_meshes.append(TreeGen.pine(1, 200 + i))
+	_scatter()
+	_build_far()
+	_build_near()
+	_build_colliders()
+
+func _foliage_mat(t: Texture2D, tint: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/foliage.gdshader")
+	m.set_shader_parameter("tex", t)
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("wind", 0.5)
+	m.set_shader_parameter("alpha_cut", 0.4)
+	return m
+
+## Material-Kopie mit LOD-Grenzen
+func _lod(m: ShaderMaterial, near: float, far: float) -> ShaderMaterial:
+	var c := m.duplicate() as ShaderMaterial
+	c.set_shader_parameter("lod_near", near)
+	c.set_shader_parameter("lod_far", far)
+	return c
+
+func _ok_spot(x: float, z: float) -> bool:
+	if absf(x) > 396.0 or absf(z) > 396.0:
+		return false
+	if Terrain.road_dist(x, z) < 5.5:
+		return false
+	if Vector2(x - G.CAMP.x, z - G.CAMP.y).length() < 42.0:
+		return false
+	if Vector2(x - G.HUT.x, z - G.HUT.y).length() < 22.0:
+		return false
+	for s in G.LAIR_SPOTS:
+		if Vector2(x - s["x"], z - s["z"]).length() < 18.0:
+			return false
+	if Terrain.height_at(x, z) < G.WATER + 0.9:
+		return false
+	if Vector2(x - G.LAKE.x, z - G.LAKE.y).length() < G.LAKE.z * 1.55:
+		return false
+	if Terrain.slope_at(x, z) > 1.1:
+		return false
+	return true
+
+func _scatter() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	var step := 4.6
+	var n := int(G.SIZE / step)
+	for iz in n:
+		for ix in n:
+			var x := -G.HALF + (ix + rng.randf()) * step
+			var z := -G.HALF + (iz + rng.randf()) * step
+			var d := Terrain.forest_density(x, z)
+			var edge := smoothstep(0.72, 0.9, maxf(absf(x), absf(z)) / G.HALF) # Randhügel dicht bewaldet
+			var p := maxf(pow(d, 1.5) * 0.92, edge * 0.85) + 0.025
+			if rng.randf() > p:
+				continue
+			if not _ok_spot(x, z):
+				continue
+			var pine := rng.randf() < lerpf(0.45, 0.15, d) # am Waldrand/auf Wiesen mehr Kiefern
+			var type := (3 + rng.randi() % 2) if pine else rng.randi() % 3
+			var s := rng.randf_range(0.6, 1.3) * lerpf(0.85, 1.15, d)
+			if edge > 0.3:
+				s *= 1.3
+			var y := Terrain.height_at(x, z) - 0.15
+			var tint := Color.from_hsv(rng.randf_range(0.18, 0.3), rng.randf_range(0.0, 0.25), rng.randf_range(0.8, 1.1))
+			var r := (0.3 if pine else 0.36) * s
+			var idx := trees.size()
+			trees.append([x, y, z, s, rng.randf() * TAU, type, r, tint])
+			var b := Basis(Vector3.UP, trees[idx][4]).scaled(Vector3(s, s * rng.randf_range(0.92, 1.12), s))
+			var buf := PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, tint.r, tint.g, tint.b, 1.0])
+			tree_buf.append(buf)
+			var key := Vector2i(floori(x / CELL), floori(z / CELL))
+			if not grid.has(key):
+				grid[key] = []
+			grid[key].append(idx)
+			if not colliders.has(key):
+				colliders[key] = []
+			colliders[key].append(Vector3(x, z, r))
+	print("Bäume: %d" % trees.size())
+
+func _mm(mesh: Mesh, count: int) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = count
+	return mm
+
+func _build_far() -> void:
+	var nc := int(G.SIZE / CHUNK)
+	var per := {} # Vector3i(cx, cz, type) -> PackedFloat32Array
+	for i in trees.size():
+		var t: Array = trees[i]
+		var k := Vector3i(floori((t[0] + G.HALF) / CHUNK), floori((t[2] + G.HALF) / CHUNK), t[5])
+		if not per.has(k):
+			per[k] = PackedFloat32Array()
+		per[k].append_array(tree_buf[i])
+	var far_bark := _lod(mat_bark, NEAR_R, 1e6)
+	var far_needle := _lod(mat_needle, NEAR_R, 1e6)
+	far_needle.set_shader_parameter("alpha_cut", 0.3)
+	var far_pine := _lod(mat_pine, NEAR_R, 1e6)
+	far_pine.set_shader_parameter("alpha_cut", 0.3)
+	for i in far_meshes.size():
+		far_meshes[i].surface_set_material(0, far_bark)
+		far_meshes[i].surface_set_material(1, far_pine if i >= 3 else far_needle)
+	for k in per:
+		var buf: PackedFloat32Array = per[k]
+		var mm := _mm(far_meshes[k.z], buf.size() / 16)
+		mm.buffer = buf
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+		far_mmi.append(mmi)
+
+func _build_near() -> void:
+	var nb := _lod(mat_bark, -1000.0, NEAR_R)
+	var nn := _lod(mat_needle, -1000.0, NEAR_R)
+	var np := _lod(mat_pine, -1000.0, NEAR_R)
+	for i in near_meshes.size():
+		near_meshes[i].surface_set_material(0, nb)
+		near_meshes[i].surface_set_material(1, np if i >= 3 else nn)
+		# Schatten aus dem groben Mesh (spart den Großteil der Dreiecke in den 4 Schattenkaskaden)
+		var sm: ArrayMesh = TreeGen.pine(1, 200 + i - 3) if i >= 3 else TreeGen.fir(1, 100 + i)
+		sm.surface_set_material(0, nb)
+		sm.surface_set_material(1, np if i >= 3 else nn)
+		near_meshes[i].shadow_mesh = sm
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = _mm(near_meshes[i], 0)
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mmi)
+		near_mmi.append(mmi)
+
+## nahe Bäume um pos neu sammeln (nur wenn sich der Spieler merklich bewegt hat)
+func gather(pos: Vector3, force := false) -> void:
+	if not force and Vector2(pos.x - _last_gather.x, pos.z - _last_gather.z).length() < 6.0:
+		return
+	_last_gather = pos
+	var bufs: Array[PackedFloat32Array] = []
+	for i in near_meshes.size():
+		bufs.append(PackedFloat32Array())
+	var r := int(ceil(GATHER_R / CELL))
+	var c := Vector2i(floori(pos.x / CELL), floori(pos.z / CELL))
+	var r2 := GATHER_R * GATHER_R
+	for dz in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var key := c + Vector2i(dx, dz)
+			if not grid.has(key):
+				continue
+			for idx in grid[key]:
+				var t: Array = trees[idx]
+				var ddx: float = t[0] - pos.x
+				var ddz: float = t[2] - pos.z
+				if ddx * ddx + ddz * ddz < r2:
+					bufs[t[5]].append_array(tree_buf[idx])
+	for i in near_mmi.size():
+		var mm := near_mmi[i].multimesh
+		var n := bufs[i].size() / 16
+		mm.instance_count = n
+		if n > 0:
+			mm.buffer = bufs[i]
+
+func _build_colliders() -> void:
+	var bodies := {}
+	for t in trees:
+		var k := Vector2i(floori((t[0] + G.HALF) / CHUNK), floori((t[2] + G.HALF) / CHUNK))
+		if not bodies.has(k):
+			var b := StaticBody3D.new()
+			b.collision_layer = 3 # Ebene 1 (Boden/Spieler) + 2 (Sichtlinie)
+			add_child(b)
+			bodies[k] = b
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = t[6]
+		sh.height = 6.0
+		cs.shape = sh
+		cs.position = Vector3(t[0], t[1] + 3.0, t[2])
+		bodies[k].add_child(cs)
+
+## Stämme in der Nähe (für KI-Ausweichen): ruft f(Vector3(x, z, r)) auf
+func query(x: float, z: float, rad: float) -> Array:
+	var out := []
+	var r := int(ceil(rad / CELL))
+	var c := Vector2i(floori(x / CELL), floori(z / CELL))
+	for dz in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var key := c + Vector2i(dx, dz)
+			if colliders.has(key):
+				for v in colliders[key]:
+					if absf(v.x - x) < rad + v.z and absf(v.y - z) < rad + v.z:
+						out.append(v)
+	return out
+
+func _process(_dt: float) -> void:
+	if G.player:
+		gather(G.player.global_position)

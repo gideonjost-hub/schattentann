@@ -1,0 +1,234 @@
+extends CharacterBody3D
+## Spieler (Ego-Perspektive): Bewegung, Ausdauer, Leben, Taschenlampe mit Batterie. Entspricht player.js.
+
+const WALK := 3.4
+const SPRINT := 6.4
+const CROUCH := 1.7
+const EYE := 1.65
+const EYE_CROUCH := 1.0
+
+var cam: Camera3D
+var head: Node3D
+var flash: SpotLight3D
+var yaw := 0.0
+var pitch := 0.0
+var hp := 100.0
+var stamina := 100.0
+var battery := 100.0
+var flash_on := false
+var crouching := false
+var eye := EYE
+var bob := 0.0
+var step_acc := 0.0
+var shake := 0.0
+var flinch := Vector2.ZERO
+var flicker := 0.0 # Lampe setzt kurz aus (scares)
+var elevated := false # auf dem Hochsitz
+var in_camp := false
+var in_cabin := false
+var aim_k := 0.0
+var noise := 0.0 # wie laut man gerade ist (KI)
+
+func _ready() -> void:
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.8
+	cs.shape = cap
+	cs.position.y = 0.9
+	add_child(cs)
+	collision_layer = 1
+	collision_mask = 1
+	floor_max_angle = deg_to_rad(48)
+	floor_snap_length = 0.6
+	head = Node3D.new()
+	head.position.y = EYE
+	add_child(head)
+	cam = Camera3D.new()
+	cam.fov = G.settings["fov"]
+	cam.near = 0.05
+	cam.far = 1400.0
+	head.add_child(cam)
+	flash = SpotLight3D.new()
+	flash.position = Vector3(0.18, -0.22, -0.2)
+	flash.spot_range = 48.0
+	flash.spot_angle = 24.0
+	flash.spot_angle_attenuation = 0.9
+	flash.spot_attenuation = 1.2
+	flash.light_energy = 0.0
+	flash.light_color = Color(1.0, 0.94, 0.82)
+	flash.light_volumetric_fog_energy = 1.6
+	flash.shadow_enabled = true
+	flash.shadow_bias = 0.03
+	flash.light_size = 0.04
+	cam.add_child(flash)
+
+func spawn(p: Vector3, yaw_deg := 0.0) -> void:
+	global_position = Vector3(p.x, Terrain.height_at(p.x, p.z) + 0.1, p.z)
+	yaw = deg_to_rad(yaw_deg)
+	pitch = 0.0
+	velocity = Vector3.ZERO
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not G.running or G.paused:
+		return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var m: Vector2 = e.relative
+		if m.length() > 220.0:
+			return # Ausreißer (Kamerasprünge)
+		var k: float = 0.0022 * G.settings["sens"] * (0.35 if aim_k > 0.8 else 1.0)
+		yaw -= m.x * k
+		pitch -= m.y * k * (-1.0 if G.settings["invert_y"] else 1.0)
+		pitch = clampf(pitch, -1.45, 1.45)
+
+func toggle_flash() -> void:
+	if battery <= 0.0:
+		G.note(G.L("Die Batterie ist leer.", "The battery is dead."))
+		return
+	flash_on = not flash_on
+	Sfx.play2d("click", -12.0)
+
+func damage(amount: float, from: Vector3 = Vector3.INF) -> void:
+	if G.over:
+		return
+	var dmg := amount * float(G.D["dmg"])
+	hp -= dmg
+	shake = maxf(shake, clampf(dmg / 30.0, 0.3, 1.2))
+	if from != Vector3.INF:
+		var to := (from - global_position)
+		var local := global_transform.basis.inverse() * to
+		flinch = Vector2(-signf(local.x) * 0.08, 0.12)
+	if G.hud:
+		G.hud.hurt(dmg, from)
+	Sfx.play2d("hurt", -6.0)
+	if hp <= 0.0:
+		hp = 0.0
+		if G.main:
+			G.main.end_game(false, "death")
+
+func _physics_process(dt: float) -> void:
+	if not G.running or G.paused or G.over:
+		return
+	var input := Input.get_vector("move_left", "move_right", "move_fwd", "move_back")
+	if G.overlay != "" and G.overlay != "map":
+		input = Vector2.ZERO
+	crouching = Input.is_action_pressed("crouch")
+	var moving := input.length() > 0.1
+	var sprint := Input.is_action_pressed("sprint") and moving and not crouching and stamina > 1.0 and aim_k < 0.3
+	var speed := CROUCH if crouching else (SPRINT if sprint else WALK)
+	if hp < 30.0:
+		speed *= 0.85
+	if Terrain.water_depth(global_position.x, global_position.z) > 0.3:
+		speed *= 0.55
+	stamina = clampf(stamina + (-16.0 if sprint else (10.0 if not moving else 6.0)) * dt, 0.0, 100.0)
+	var bs := Basis(Vector3.UP, yaw)
+	var wish := bs * Vector3(input.x, 0, input.y)
+	var target := wish * speed
+	var accel := 10.0 if is_on_floor() else 2.0
+	velocity.x = lerpf(velocity.x, target.x, minf(1.0, accel * dt))
+	velocity.z = lerpf(velocity.z, target.z, minf(1.0, accel * dt))
+	if is_on_floor():
+		if Input.is_action_just_pressed("jump") and stamina > 10.0 and not crouching:
+			velocity.y = 4.6
+			stamina -= 8.0
+	else:
+		velocity.y -= 14.0 * dt
+	move_and_slide()
+	# Rand der Karte
+	var lim := G.HALF - 6.0
+	global_position.x = clampf(global_position.x, -lim, lim)
+	global_position.z = clampf(global_position.z, -lim, lim)
+	# Sicherheitsnetz: nie unter das Gelände fallen
+	var gh := Terrain.height_at(global_position.x, global_position.z)
+	if global_position.y < gh - 1.0:
+		global_position.y = gh + 0.2
+		velocity.y = 0.0
+
+	# Schritte + Kopfwippen
+	var hs := Vector2(velocity.x, velocity.z).length()
+	noise = hs / SPRINT
+	if is_on_floor() and hs > 0.5:
+		bob += dt * hs * 1.9
+		step_acc += hs * dt
+		var stride := 0.75 if crouching else (1.25 if sprint else 0.95)
+		if step_acc > stride:
+			step_acc = 0.0
+			Sfx.footstep(surface(), global_position, crouching, sprint)
+	else:
+		bob = lerpf(bob, round(bob / PI) * PI, minf(1.0, dt * 6.0))
+	in_camp = Terrain.in_camp(global_position.x, global_position.z, G.CAMP_SAFE_R)
+
+func _process(dt: float) -> void:
+	if not G.running:
+		return
+	eye = lerpf(eye, EYE_CROUCH if crouching else EYE, minf(1.0, dt * 8.0))
+	shake = maxf(0.0, shake - dt * 1.6)
+	flinch = flinch.lerp(Vector2.ZERO, minf(1.0, dt * 5.0))
+	var hs := Vector2(velocity.x, velocity.z).length()
+	var bob_amp := clampf(hs / 6.0, 0.0, 1.0) * 0.045
+	head.position = Vector3(cos(bob * 0.5) * bob_amp * 0.6, eye + sin(bob) * bob_amp, 0)
+	var sx := (randf() - 0.5) * shake * 0.05
+	var sy := (randf() - 0.5) * shake * 0.05
+	rotation = Vector3(0, yaw, 0)
+	head.rotation = Vector3(pitch + flinch.y + sy, flinch.x + sx, flinch.x * 0.6)
+	cam.fov = lerpf(float(G.settings["fov"]), float(G.settings["fov"]) * 0.7, aim_k)
+
+	# Taschenlampe: Batterie, Flackern bei wenig Strom, Abdunkeln bei nahen Flächen
+	if flash_on:
+		var before := battery
+		battery = maxf(0.0, battery - dt * 0.12)
+		if before >= 20.0 and battery < 20.0:
+			G.note(G.L("Batterie bei 20 %. Neue gibt es an der Kiste im Camp.", "Battery at 20 %. New ones are in the crate at camp."), 5)
+		if before >= 5.0 and battery < 5.0:
+			G.note(G.L("Batterie fast leer – die Lampe flackert gleich.", "Battery almost empty – the lamp is about to flicker."), 5, true)
+		if battery <= 0.0:
+			flash_on = false
+			G.note(G.L("Die Batterie ist leer.", "The battery is dead."))
+	var e := 0.0
+	if flash_on:
+		e = 9.0
+		if battery < 5.0 and randf() < 0.2:
+			e *= randf_range(0.1, 0.6)
+		if flicker > 0.0:
+			flicker -= dt
+			e *= 0.05 if fmod(flicker, 0.18) < 0.09 else 0.6
+		e *= _near_factor()
+	flash.light_energy = lerpf(flash.light_energy, e, minf(1.0, dt * 20.0))
+	flash.visible = flash.light_energy > 0.01
+
+## Abdunkeln, wenn die Lampe auf eine nahe Fläche zeigt (sonst brennt sie aus)
+var _nf := 1.0
+var _nf_t := 0.0
+func _near_factor() -> float:
+	_nf_t -= get_process_delta_time()
+	if _nf_t > 0.0:
+		return _nf
+	_nf_t = 0.1
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * 6.0
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var d := 6.0
+	if hit:
+		d = from.distance_to(hit["position"])
+	_nf = clampf(lerpf(0.12, 1.0, (d - 0.4) / 4.0), 0.12, 1.0)
+	return _nf
+
+func surface() -> String:
+	var x := global_position.x
+	var z := global_position.z
+	if in_cabin:
+		return "wood"
+	if Terrain.water_depth(x, z) > 0.05:
+		return "water"
+	if Terrain.road_dist(x, z) < 2.8:
+		return "gravel"
+	if Terrain.forest_density(x, z) > 0.45:
+		return "leaves"
+	return "grass"
+
+func look_dir() -> Vector3:
+	return -cam.global_transform.basis.z
+
+func eye_pos() -> Vector3:
+	return cam.global_position

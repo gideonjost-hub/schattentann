@@ -1,0 +1,29 @@
+# Asset-Quellen
+
+Alle Assets stehen unter **CC0 1.0** (gemeinfrei, keine Namensnennung nötig, kommerziell frei nutzbar).
+Quelle: [Poly Haven](https://polyhaven.com) – Auflösung jeweils 1k.
+
+## Texturen (`assets/textures/`)
+
+| Ordner | Verwendung | Quelle |
+|---|---|---|
+| forest_leaves_02 | Waldboden (Laub) | https://polyhaven.com/a/forest_leaves_02 |
+| forest_ground_04 | Waldboden (Nadeln) | https://polyhaven.com/a/forest_ground_04 |
+| aerial_grass_rock | Wiese | https://polyhaven.com/a/aerial_grass_rock |
+| gravel_road | Weg, Camp | https://polyhaven.com/a/gravel_road |
+| rock_face | Fels an Hängen | https://polyhaven.com/a/rock_face |
+| pine_bark | Baumrinde | https://polyhaven.com/a/pine_bark |
+| weathered_plank_siding | Bauwagen, Hütte | https://polyhaven.com/a/weathered_plank_siding |
+
+## Modelle (`assets/models/`)
+
+| Ordner | Verwendung | Quelle |
+|---|---|---|
+| fern_02 | Farne | https://polyhaven.com/a/fern_02 |
+| grass_medium_02 | Halm-Atlas für Grasbüschel | https://polyhaven.com/a/grass_medium_02 |
+| rock_moss_set_01 | Felsen | https://polyhaven.com/a/rock_moss_set_01 |
+| tree_stump_01 | Baumstümpfe | https://polyhaven.com/a/tree_stump_01 |
+
+## Per Code erzeugt
+
+Bäume (Stämme, Zweigkarten, Nadeltextur), Himmel, Wasser, Kreatur, alle Geräusche.

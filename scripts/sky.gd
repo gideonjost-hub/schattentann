@@ -1,0 +1,153 @@
+extends Node3D
+## Tag/Nacht: Himmel-Shader, Sonne bzw. Mond (ein schattenwerfendes Richtungslicht), Umgebungslicht, Nebel.
+## Entspricht sky.js. Wetter (weather.gd) verändert fog_k / cloud_k / dark_k.
+
+var env: Environment
+var we: WorldEnvironment
+var light: DirectionalLight3D
+var mat: ShaderMaterial
+var day := 1.0 # 1 = heller Tag (für KI-Sicht)
+var fog_k := 0.0 # Wetter
+var cloud_k := 0.0
+var dark_k := 0.0
+var flash := 0.0 # Blitz
+var t := 0.0
+
+const NIGHT_TOP := Color(0.012, 0.02, 0.045)
+const NIGHT_HOR := Color(0.035, 0.05, 0.085)
+const DAY_TOP := Color(0.22, 0.42, 0.78)
+const DAY_HOR := Color(0.66, 0.76, 0.86)
+const DUSK_HOR := Color(0.95, 0.55, 0.3)
+
+func _ready() -> void:
+	mat = ShaderMaterial.new()
+	mat.shader = load("res://shaders/sky.gdshader")
+	var nt := NoiseTexture2D.new()
+	nt.width = 512
+	nt.height = 512
+	nt.seamless = true
+	nt.generate_mipmaps = true
+	var fn := FastNoiseLite.new()
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.frequency = 0.006
+	fn.fractal_octaves = 5
+	fn.fractal_gain = 0.55
+	nt.noise = fn
+	mat.set_shader_parameter("clouds", nt)
+	var sky := Sky.new()
+	sky.sky_material = mat
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.2
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_sky_affect = 0.25
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_length = 70.0
+	env.volumetric_fog_detail_spread = 1.5
+	env.volumetric_fog_gi_inject = 0.0
+	env.adjustment_enabled = true
+	we = WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	light = DirectionalLight3D.new()
+	light.shadow_enabled = true
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	light.directional_shadow_max_distance = 90.0
+	light.shadow_blur = 1.5
+	light.shadow_bias = 0.04
+	light.shadow_normal_bias = 1.5
+	add_child(light)
+
+## Grafikstufe: niedrig / mittel / hoch / ultra
+func apply_quality(q: String) -> void:
+	env.ssao_enabled = q != "niedrig"
+	env.volumetric_fog_enabled = q != "niedrig"
+	env.ssr_enabled = q == "hoch" or q == "ultra"
+	env.ssil_enabled = q == "ultra"
+	light.directional_shadow_max_distance = {"niedrig": 50.0, "mittel": 80.0, "hoch": 110.0, "ultra": 150.0}[q]
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == "niedrig" else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	RenderingServer.directional_shadow_atlas_set_size(2048 if q == "niedrig" else 4096, true)
+
+func sun_direction(h: float) -> Vector3:
+	# Bogen: Aufgang im Osten (+x), mittags im Süden (+z), Untergang im Westen (-x)
+	var a := (h - G.SUNRISE) / (G.SUNSET - G.SUNRISE) * PI
+	return Vector3(cos(a), sin(a) * 0.82, sin(a) * 0.5 + 0.12).normalized()
+
+func _process(dt: float) -> void:
+	t += dt
+	var h := fmod(G.time, 24.0)
+	var nf := G.night_factor()
+	var sun := sun_direction(h)
+	var moon := sun_direction(fmod(h + 12.0, 24.0))
+	moon = Vector3(-moon.x, absf(moon.y) * 0.9 + 0.25, -moon.z * 0.4 - 0.3).normalized()
+	var elev := sun.y
+	day = clampf(1.0 - nf, 0.0, 1.0) * (1.0 - dark_k * 0.5)
+	var dusk := smoothstep(0.35, 0.0, absf(elev - 0.05)) * (1.0 - nf * 0.6)
+
+	# Himmelsfarben
+	var top := DAY_TOP.lerp(NIGHT_TOP, nf)
+	var hor := DAY_HOR.lerp(DUSK_HOR, dusk * 0.65).lerp(NIGHT_HOR, nf)
+	var grey := Color(0.42, 0.45, 0.49).lerp(Color(0.03, 0.035, 0.045), nf)
+	top = top.lerp(grey * 0.9, cloud_k * 0.85)
+	hor = hor.lerp(grey, cloud_k * 0.8)
+	if flash > 0.0:
+		top = top.lerp(Color(0.6, 0.65, 0.8), flash)
+		hor = hor.lerp(Color(0.7, 0.72, 0.85), flash)
+		flash = maxf(0.0, flash - dt * 3.0)
+	var sun_c := Color(1.0, 0.92, 0.8).lerp(Color(1.0, 0.55, 0.28), dusk)
+	mat.set_shader_parameter("top_col", top)
+	mat.set_shader_parameter("hor_col", hor)
+	mat.set_shader_parameter("ground_col", hor.darkened(0.6))
+	mat.set_shader_parameter("sun_col", sun_c)
+	mat.set_shader_parameter("sun_dir", sun)
+	mat.set_shader_parameter("moon_dir", moon)
+	mat.set_shader_parameter("night", nf)
+	mat.set_shader_parameter("dusk", dusk)
+	mat.set_shader_parameter("t", t)
+	# nachts weniger Wolken (Sterne sichtbar), Wetter mehr
+	mat.set_shader_parameter("cloud_cover", lerpf(0.5, 0.62, nf) - cloud_k * 0.45)
+	mat.set_shader_parameter("cloud_dark", dark_k)
+	mat.set_shader_parameter("cloud_lit", Color(1.0, 0.97, 0.93).lerp(Color(1.0, 0.7, 0.5), dusk).lerp(Color(0.05, 0.06, 0.08), nf))
+	mat.set_shader_parameter("cloud_shade", Color(0.55, 0.58, 0.64).lerp(Color(0.5, 0.32, 0.3), dusk).lerp(Color(0.015, 0.02, 0.03), nf))
+
+	# Licht: Sonne am Tag, Mond in der Nacht (gleiches Licht, damit nur EINE Schattenkarte)
+	var use_moon := nf > 0.55
+	var dir := moon if use_moon else sun
+	light.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD)
+	if use_moon:
+		light.light_color = Color(0.55, 0.66, 1.0)
+		light.light_energy = 0.11 * smoothstep(0.55, 0.85, nf) * (1.0 - cloud_k * 0.6)
+	else:
+		light.light_color = sun_c
+		light.light_energy = 2.2 * smoothstep(-0.02, 0.22, elev) * (1.0 - cloud_k * 0.65) * (1.0 - nf)
+	light.shadow_enabled = light.light_energy > 0.02
+	light.light_energy += flash * 2.0
+
+	env.ambient_light_sky_contribution = 1.0
+	env.ambient_light_energy = lerpf(1.0, 0.55, nf) + flash * 2.0
+	env.background_energy_multiplier = lerpf(1.0, 0.8, nf)
+	env.tonemap_exposure = lerpf(1.0, 1.6, nf) # Dämmerungssehen
+	env.adjustment_saturation = lerpf(1.0, 0.55, nf) * (1.0 - cloud_k * 0.15)
+	# Nebel: Distanz (Ferne) + volumetrisch (Lichtkegel der Lampe)
+	env.fog_light_color = hor.lerp(Color(0.02, 0.025, 0.035), nf * 0.5)
+	env.fog_density = lerpf(0.0007, 0.005, nf) + fog_k * 0.025
+	env.fog_height = -10.0
+	env.fog_height_density = 0.0
+	env.volumetric_fog_density = lerpf(0.0, 0.016, nf) + fog_k * 0.03
+	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92)
+	env.volumetric_fog_emission = Color(0, 0, 0)
+	env.volumetric_fog_ambient_inject = lerpf(0.0, 0.12, nf)
