@@ -7,6 +7,7 @@ import { mulberry32, clamp } from "./util.js";
 import { makeHalo } from "./render/halo.js";
 import { plankTex } from "./cabin.js";
 import { mergeStatic } from "./render/batch.js";
+import { L } from "./i18n.js";
 
 const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
 const STAND_H = 3.4; // Plattformhöhe über Grund
@@ -118,7 +119,7 @@ function bloodTex() {
   return t;
 }
 
-const DIRS = ["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"];
+const DIRS = L(["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"], ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]);
 const dirName = (dx, dz) => DIRS[Math.round((((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360) / 45) % 8];
 
 export class Hunt {
@@ -184,23 +185,23 @@ export class Hunt {
       g.rotation.y = best;
       this.scene.add(g);
       g.updateMatrixWorld(true);
-      const L = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld);
+      const lp = (x, z) => new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld);
       const y0 = g.position.y + STAND_H;
       // Brüstung rundum (nur in Plattformhöhe – unten kann man durchlaufen)
       const h = PLAT / 2;
-      const c = [L(-h, -h), L(h, -h), L(h, h), L(-h, h)];
+      const c = [lp(-h, -h), lp(h, -h), lp(h, h), lp(-h, h)];
       for (let i = 0; i < 4; i++) addWall(c[i].x, c[i].z, c[(i + 1) % 4].x, c[(i + 1) % 4].z, y0 - 0.2, y0 + 1.1, 0.04);
       addFloor(g, -h, h, -h, h, STAND_H);
-      for (const [x, z] of [[-h, -h], [h, -h], [h, h], [-h, h]]) { const p = L(x * 1.08, z * 1.08); addCollider({ x: p.x, z: p.z, r: 0.12, h: STAND_H + 1.3, kind: "pole" }); }
-      const foot = L(0, h + 1.6);
+      for (const [x, z] of [[-h, -h], [h, -h], [h, h], [-h, h]]) { const p = lp(x * 1.08, z * 1.08); addCollider({ x: p.x, z: p.z, r: 0.12, h: STAND_H + 1.3, kind: "pole" }); }
+      const foot = lp(0, h + 1.6);
       foot.y = heightAt(foot.x, foot.z);
-      const top = L(0, 0.15);
+      const top = lp(0, 0.15);
       top.y = y0;
       const stand = { group: g, foot, top, y0, shakes: 0, lookYaw: best };
       this.stands.push(stand);
       G.world.interactables.push({
         id: "stand", pos: foot.clone().setY(foot.y + 1.2),
-        label: () => (this.onStand ? null : "Hochsitz hochklettern"),
+        label: () => (this.onStand ? null : L("Hochsitz hochklettern", "Climb up the hunting stand")),
         use: () => this.climb(stand, true),
       });
     }
@@ -214,7 +215,7 @@ export class Hunt {
 
   climb(stand, up) {
     const p = G.player;
-    if (up) { p.pos.copy(stand.top); p.yaw = stand.lookYaw; G.hud.note("Auf dem Hochsitz. Wölfe kommen hier nicht hoch – und du siehst weit über die Lichtung. [E] wieder runter.", 7); }
+    if (up) { p.pos.copy(stand.top); p.yaw = stand.lookYaw; G.hud.note(L("Auf dem Hochsitz. Wölfe kommen hier nicht hoch – und du siehst weit über die Lichtung. [E] wieder runter.", "On the hunting stand. Wolves can't get up here – and you can see far across the clearing. [E] to climb down."), 7); }
     else p.pos.copy(stand.foot);
     p.vel.set(0, 0, 0);
     stand.shakes = 0;
@@ -232,9 +233,9 @@ export class Hunt {
       p.pos.x += (Math.random() - 0.5) * 2;
       p.vel.set(0, 0, 0);
       p.damage(22, stand.top);
-      G.hud.note("Der Hochsitz kippt – du stürzt in die Tiefe!", 6, true);
+      G.hud.note(L("Der Hochsitz kippt – du stürzt in die Tiefe!", "The hunting stand tips over – you fall!"), 6, true);
       stand.shakes = 0;
-    } else G.hud.note(stand.shakes === 1 ? "Es rüttelt am Hochsitz! Schieß – oder halt dich fest." : "Die Pfosten knacken! Noch einmal, und du fällst.", 5, true);
+    } else G.hud.note(stand.shakes === 1 ? L("Es rüttelt am Hochsitz! Schieß – oder halt dich fest.", "It's shaking the stand! Shoot – or hold on.") : L("Die Pfosten knacken! Noch einmal, und du fällst.", "The posts are cracking! Once more and you'll fall."), 5, true);
   }
 
   // ---------------- Blutspur ----------------
@@ -312,8 +313,8 @@ export class Hunt {
     }
     G.items.counts.flare--;
     G.audio.flare?.(this.nestPos);
-    G.addEvidence("Nest des Hohlen in Brand gesteckt", 3);
-    G.hud.note("Das Nest brennt. Hier wird es nie wieder heilen – und es weiß, wer das war.", 9, true);
+    G.addEvidence(L("Nest des Hohlen in Brand gesteckt", "Set the Hollow One's nest on fire"), 3);
+    G.hud.note(L("Das Nest brennt. Hier wird es nie wieder heilen – und es weiß, wer das war.", "The nest is burning. It will never heal here again – and it knows who did it."), 9, true);
     const cr = G.creature;
     if (cr?.alive) {
       cr.anger = 3;
@@ -328,7 +329,7 @@ export class Hunt {
     const pp = G.player.pos;
     // vom Hochsitz runter
     const st = this.onStand;
-    if (st) out.push({ pos: st.top.clone().setY(st.y0 + 0.9), label: "Runterklettern", use: () => this.climb(st, false), range: 3 });
+    if (st) out.push({ pos: st.top.clone().setY(st.y0 + 0.9), label: L("Runterklettern", "Climb down"), use: () => this.climb(st, false), range: 3 });
     // Blut untersuchen
     let best = null, bd = 1.8;
     for (const b of this.blood) {
@@ -339,7 +340,7 @@ export class Hunt {
     if (best) {
       out.push({
         pos: new THREE.Vector3(best.x, best.y, best.z),
-        label: this.sampled.has(best.wound) ? "Blutspur untersuchen" : "Blutprobe nehmen",
+        label: this.sampled.has(best.wound) ? L("Blutspur untersuchen", "Examine blood trail") : L("Blutprobe nehmen", "Take a blood sample"),
         use: () => this.inspectBlood(best),
       });
     }
@@ -348,8 +349,8 @@ export class Hunt {
       const n = G.items.counts.flare || 0;
       out.push({
         pos: this.nestPos,
-        label: n > 0 ? "Nest mit einer Leuchtfackel anzünden" : "Nest (eine Leuchtfackel würde es in Brand setzen)",
-        use: () => { if ((G.items.counts.flare || 0) > 0) this.burnNest(); else G.hud.note("Du brauchst eine Leuchtfackel, um das Nest anzuzünden.", 5); },
+        label: n > 0 ? L("Nest mit einer Leuchtfackel anzünden", "Set the nest on fire with a flare") : L("Nest (eine Leuchtfackel würde es in Brand setzen)", "Nest (a flare would set it on fire)"),
+        use: () => { if ((G.items.counts.flare || 0) > 0) this.burnNest(); else G.hud.note(L("Du brauchst eine Leuchtfackel, um das Nest anzuzünden.", "You need a flare to set the nest on fire."), 5); },
       });
     }
     return out;
@@ -360,13 +361,13 @@ export class Hunt {
     let next = null;
     for (const o of this.blood) if (o && o.wound === b.wound && o.time > b.time && (!next || o.time < next.time)) next = o;
     const age = G.time - b.time;
-    const fresh = age < 0.5 ? "Noch feucht und hellrot." : age < 3 ? "Schon angetrocknet." : "Alt und dunkel.";
-    const dir = next ? ` Die Tropfen führen nach ${dirName(next.x - b.x, next.z - b.z)}.` : " Hier endet die Spur.";
-    G.hud.note(`Blut. Viel davon – es ist verwundet. ${fresh}${dir}`, 8);
+    const fresh = age < 0.5 ? L("Noch feucht und hellrot.", "Still wet and bright red.") : age < 3 ? L("Schon angetrocknet.", "Already drying.") : L("Alt und dunkel.", "Old and dark.");
+    const dir = next ? L(` Die Tropfen führen nach ${dirName(next.x - b.x, next.z - b.z)}.`, ` The drops lead ${dirName(next.x - b.x, next.z - b.z)}.`) : L(" Hier endet die Spur.", " The trail ends here.");
+    G.hud.note(L(`Blut. Viel davon – es ist verwundet. ${fresh}${dir}`, `Blood. A lot of it – it's wounded. ${fresh}${dir}`), 8);
     if (!this.sampled.has(b.wound)) {
       this.sampled.add(b.wound);
       G.audio.click?.();
-      G.addEvidence("Blutprobe des Hohlen", 2);
+      G.addEvidence(L("Blutprobe des Hohlen", "Blood sample from the Hollow One"), 2);
     }
   }
 

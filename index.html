@@ -11,18 +11,29 @@
     <div id="loading">
       <div class="ld-title">SCHATTENTANN</div>
       <div class="ld-bar"><i></i></div>
-      <div class="ld-text">Der Wald wächst …</div>
+      <div class="ld-text" data-en="The forest is growing …">Der Wald wächst …</div>
       <div class="ld-tip" id="ldTip"></div>
     </div>
     <script>
-      document.getElementById("ldTip").textContent = [
+      // Sprache (i18n.js) steht hier noch nicht bereit: direkt aus dem Speicher lesen
+      var ldEn = false;
+      try { ldEn = localStorage.getItem("schattentann.lang") === "en"; } catch (e) {}
+      if (ldEn) document.querySelector(".ld-text").textContent = "The forest is growing …";
+      document.getElementById("ldTip").textContent = (ldEn ? [
+        "The campfire keeps it away. As long as it burns.",
+        "Footprints show the direction. Follow them in daylight.",
+        "Knock on a tree at night – and listen closely.",
+        "Photos are evidence. Getting close is dangerous.",
+        "When the forest goes quiet, it isn't far.",
+        "Albrecht's pages hang by red-and-white barrier tape.",
+      ] : [
         "Das Lagerfeuer hält es fern. Solange es brennt.",
         "Fußabdrücke verraten die Richtung. Folge ihnen bei Tageslicht.",
         "Klopf nachts an einen Stamm – und hör genau hin.",
         "Fotos sind Beweise. Nähe ist gefährlich.",
         "Wenn der Wald still wird, ist es nicht weit.",
         "Albrechts Seiten liegen an rot-weißem Absperrband.",
-      ][Math.floor(Math.random() * 6)];
+      ])[Math.floor(Math.random() * 6)];
     </script>
     <div id="game"></div>
     <div id="damage"></div>
@@ -40,9 +51,9 @@
       <div id="crosshair"></div>
       <div id="prompt"></div>
       <div id="bars">
-        <div class="bar"><span>LEBEN</span><div><i id="hpBar"></i></div></div>
-        <div class="bar"><span>AUSDAUER</span><div><i id="stBar"></i></div></div>
-        <div class="bar lamp"><span>LAMPE [F]</span><div><i id="batBar"></i></div></div>
+        <div class="bar"><span data-en="HEALTH">LEBEN</span><div><i id="hpBar"></i></div></div>
+        <div class="bar"><span data-en="STAMINA">AUSDAUER</span><div><i id="stBar"></i></div></div>
+        <div class="bar lamp"><span data-en="LAMP [F]">LAMPE [F]</span><div><i id="batBar"></i></div></div>
       </div>
       <div id="itemInfo"></div>
       <div id="hotbar"></div>
@@ -51,7 +62,7 @@
     <div id="mapOverlay" class="overlay hidden">
       <div class="mapwrap">
         <canvas id="mapCanvas" width="640" height="640"></canvas>
-        <div class="legend">
+        <div class="legend" data-en="<b>Map</b> [M] close · you keep walking<br />■ Camp · ■ Trail camera · ○ Trap · ● Bait · □ Hunting stand<br />✚ Carcass · Ʌ Branch structure · ≡ Scratch marks · • Footprints<br /><span class='gold'>yellow</span> = discovered · <span class='red'>red</span> = photographed">
           <b>Karte</b> [M] schließen · Laufen geht weiter<br />
           ■ Camp · ■ Wildkamera · ○ Falle · ● Köder · □ Hochsitz<br />
           ✚ Kadaver · Ʌ Ast-Konstrukt · ≡ Kratzspuren · • Fußspur<br />
@@ -64,7 +75,7 @@
 
     <div id="readOverlay" class="overlay hidden">
       <div class="paper" id="paperText"></div>
-      <div class="hint">[E] schließen</div>
+      <div class="hint" data-en="[E] close">[E] schließen</div>
     </div>
 
     <div id="start" class="overlay screen title-screen">
@@ -72,43 +83,43 @@
       <!-- links: dunkle Spalte mit Titel und Hauptmenü; rechts die Szene (titlescreen.js); Unterseiten dazwischen -->
       <aside class="menu-col">
         <h1 class="logo">SCHATTENTANN</h1>
-        <p class="sub reveal">Etwas geht zwischen den Tannen.</p>
+        <p class="sub reveal" data-en="Something walks between the firs.">Etwas geht zwischen den Tannen.</p>
         <nav class="main-menu reveal r2">
-          <button data-page="continue" id="mContinue">Fortsetzen<small id="mContinueInfo"></small></button>
-          <button data-page="new">Neues Spiel</button>
-          <button data-page="load">Spiel laden</button>
-          <button data-page="settings">Einstellungen</button>
-          <button data-page="quit">Verlassen</button>
+          <button data-page="continue" id="mContinue" data-en="Continue<small id='mContinueInfo'></small>">Fortsetzen<small id="mContinueInfo"></small></button>
+          <button data-page="new" data-en="New game">Neues Spiel</button>
+          <button data-page="load" data-en="Load game">Spiel laden</button>
+          <button data-page="settings" data-en="Settings">Einstellungen</button>
+          <button data-page="quit" data-en="Quit">Verlassen</button>
         </nav>
-        <p class="tip reveal r2">Kopfhörer empfohlen.</p>
+        <p class="tip reveal r2" data-en="Headphones recommended.">Kopfhörer empfohlen.</p>
       </aside>
 
       <section class="menu-page hidden" id="page-new">
-        <h2>Neues Spiel</h2>
-        <p class="story">
+        <h2 data-en="New game">Neues Spiel</h2>
+        <p class="story" data-en="Autumn. District forester Albrecht has been missing for two weeks. Down in the valley, people talk about torn-apart deer, about knocking in the night and about tracks no bear leaves behind.<br /><b>Find evidence. Then find it.</b>">
           Herbst. Der Revierförster Albrecht ist seit zwei Wochen verschwunden.
           Im Tal erzählt man von gerissenen Rehen, von Klopfen in der Nacht und von Abdrücken,
           die kein Bär hinterlässt.<br />
           <b>Finde Beweise. Dann finde es.</b>
         </p>
-        <div class="diff"><label>Schwierigkeit</label>
-          <select id="diffSel"><option value="wanderer">Wanderer</option><option value="jaeger">Jäger</option><option value="albtraum">Albtraum</option></select>
+        <div class="diff"><label data-en="Difficulty">Schwierigkeit</label>
+          <select id="diffSel"><option value="wanderer" data-en="Hiker">Wanderer</option><option value="jaeger" data-en="Hunter">Jäger</option><option value="albtraum" data-en="Nightmare">Albtraum</option></select>
           <span id="diffDesc"></span></div>
-        <label class="pick-label">Speicherplatz</label>
+        <label class="pick-label" data-en="Save slot">Speicherplatz</label>
         <div id="newSlots" class="slot-pick"></div>
-        <button id="newGo" class="go">Los geht's</button>
+        <button id="newGo" class="go" data-en="Let's go">Los geht's</button>
       </section>
 
       <section class="menu-page hidden" id="page-load">
-        <h2>Spiel laden</h2>
+        <h2 data-en="Load game">Spiel laden</h2>
         <div id="slots"></div>
       </section>
 
       <section class="menu-page hidden" id="page-settings">
-        <h2>Einstellungen</h2>
+        <h2 data-en="Settings">Einstellungen</h2>
         <div class="volume"></div>
-        <h3>Steuerung</h3>
-        <div class="controls">
+        <h3 data-en="Controls">Steuerung</h3>
+        <div class="controls" data-en="<div><b>WASD</b> move · <b>Shift</b> sprint · <b>C</b> crouch · <b>Space</b> jump</div><div><b>Mouse</b> look around · <b>LMB</b> use · <b>RMB</b> aim · <b>R</b> reload</div><div><b>1–9 / mouse wheel</b> equipment · <b>Q</b> previous · <b>F</b> flashlight · <b>E</b> examine / pick up</div><div><b>M</b> map · <b>Tab</b> journal · <b>N</b> night vision (later) · <b>P</b> marker · <b>Esc</b> pause · <b>F9</b> developer</div><div>In the trailer (you can walk in): <b>radio</b> (report evidence → supplies) · <b>camera monitors</b> (trail cameras live) · <b>cot</b></div>">
           <div><b>WASD</b> laufen · <b>Shift</b> sprinten · <b>C</b> ducken · <b>Leertaste</b> springen</div>
           <div><b>Maus</b> umsehen · <b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen</div>
           <div><b>1–9 / Mausrad</b> Ausrüstung · <b>Q</b> vorige · <b>F</b> Taschenlampe · <b>E</b> untersuchen / aufheben</div>
@@ -118,24 +129,24 @@
       </section>
 
       <section class="menu-page hidden" id="page-quit">
-        <h2>Verlassen</h2>
-        <p class="story">Dein Browser lässt sich vom Spiel aus nicht schließen –
+        <h2 data-en="Quit">Verlassen</h2>
+        <p class="story" data-en="Your browser can't be closed from inside the game – just close this tab.">Dein Browser lässt sich vom Spiel aus nicht schließen –
           schließ einfach diesen Tab.</p>
-        <p class="story"><i>Das Feuer brennt weiter. Bis zum nächsten Mal.</i></p>
+        <p class="story" data-en="<i>The fire keeps burning. Until next time.</i>"><i>Das Feuer brennt weiter. Bis zum nächsten Mal.</i></p>
       </section>
     </div>
 
     <div id="pause" class="overlay screen hidden">
       <div class="title">
         <h1>PAUSE</h1>
-        <div class="pause-btns"><button id="toMenu">Speichern &amp; Hauptmenü</button></div>
-        <div class="controls small">
+        <div class="pause-btns"><button id="toMenu" data-en="Save &amp; main menu">Speichern &amp; Hauptmenü</button></div>
+        <div class="controls small" data-en="<div><b>WASD</b> move · <b>Shift</b> sprint / hold breath · <b>C</b> crouch · <b>Space</b> jump · <b>F</b> lamp</div><div><b>LMB</b> use · <b>RMB</b> aim · <b>R</b> reload · <b>1–9</b> / <b>Q</b> equipment · <b>E</b> examine</div><div><b>M</b> map · <b>Tab</b> journal · <b>N</b> night vision · <b>P</b> marker (Shift+P delete) · <b>F9</b> developer</div>">
           <div><b>WASD</b> laufen · <b>Shift</b> sprinten / Atem anhalten · <b>C</b> ducken · <b>Leertaste</b> springen · <b>F</b> Lampe</div>
           <div><b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen · <b>1–9</b> / <b>Q</b> Ausrüstung · <b>E</b> untersuchen</div>
           <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht · <b>P</b> Markierung (Shift+P löschen) · <b>F9</b> Entwickler</div>
         </div>
         <div class="volume"></div>
-        <p class="sub">Irgendwo klicken zum Fortsetzen</p>
+        <p class="sub" data-en="Click anywhere to continue">Irgendwo klicken zum Fortsetzen</p>
       </div>
     </div>
 
@@ -144,8 +155,8 @@
         <h1 id="endTitle"></h1>
         <p class="story" id="endText"></p>
         <div id="endReview" class="review"></div>
-        <button id="restart">Nochmal</button>
-        <button id="copyLog" class="ghost">Protokoll kopieren</button>
+        <button id="restart" data-en="Play again">Nochmal</button>
+        <button id="copyLog" class="ghost" data-en="Copy log">Protokoll kopieren</button>
       </div>
     </div>
 

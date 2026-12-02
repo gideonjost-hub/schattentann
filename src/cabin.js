@@ -3,6 +3,7 @@
 // Lokale Koordinaten: x = Länge (-3..3), z = Breite (-1.25..1.25, Tür auf +z), y = 0 am Boden.
 import * as THREE from "three";
 import { mulberry32 } from "./util.js";
+import { L as tr } from "./i18n.js"; // L ist hier schon die Wagenlänge
 
 export const CABIN = {
   L: 6.0, W: 2.5, FY: 0.5, EAVE: 2.7, RISE: 0.32, T: 0.07,
@@ -106,9 +107,9 @@ function signTex() {
     g.strokeStyle = "#2f4a2a"; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10);
     g.fillStyle = "#2f4a2a";
     g.font = "bold 26px sans-serif"; g.textAlign = "center";
-    g.fillText("FORSTAMT TALBACH", w / 2, 40);
+    g.fillText(tr("FORSTAMT TALBACH", "TALBACH FORESTRY"), w / 2, 40);
     g.font = "18px sans-serif";
-    g.fillText("Funk & Überwachung", w / 2, 70);
+    g.fillText(tr("Funk & Überwachung", "Radio & Surveillance"), w / 2, 70);
     for (let i = 0; i < 60; i++) { g.fillStyle = "rgba(90,70,40,0.15)"; g.fillRect(Math.random() * w, Math.random() * h, 6, 3); }
   }, false);
 }
@@ -117,9 +118,10 @@ function signTex() {
 function paperTex() {
   return canvasTex(128, 160, (g, w, h) => {
     g.fillStyle = "#e6e0cc"; g.fillRect(0, 0, w, h);
-    g.fillStyle = "#222"; g.font = "bold 13px monospace"; g.fillText("FUNK", 8, 18);
+    g.fillStyle = "#222"; g.font = "bold 13px monospace"; g.fillText(tr("FUNK", "RADIO"), 8, 18);
     g.font = "10px monospace";
-    const rows = ["Kanal 7  Forstamt", "Kanal 9  Notruf", "Ruf: TALBACH", "Melden: Funde,", "  Spuren, Felle", "", "Antenne nicht", "  abbauen!"];
+    const rows = tr(["Kanal 7  Forstamt", "Kanal 9  Notruf", "Ruf: TALBACH", "Melden: Funde,", "  Spuren, Felle", "", "Antenne nicht", "  abbauen!"],
+      ["Ch. 7  Forestry", "Ch. 9  Emergency", "Call: TALBACH", "Report: finds,", "  tracks, pelts", "", "Do not remove", "  the antenna!"]);
     rows.forEach((r, i) => g.fillText(r, 8, 38 + i * 14));
     g.strokeStyle = "#a02020"; g.lineWidth = 2; g.strokeRect(4, 24, 118, 18);
   }, false);

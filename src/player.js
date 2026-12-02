@@ -6,6 +6,7 @@ import { heightAt, waterDepth, roadDist, forestDensity } from "./terrain.js";
 import { resolveCircle, lineBlocked, groundAt, floorAt } from "./world.js";
 import { clamp, lerp } from "./util.js";
 import { ATMO } from "./render/atmo.js";
+import { L } from "./i18n.js";
 
 export class Player {
   constructor(camera, scene) {
@@ -247,8 +248,8 @@ export class Player {
     if (this.flashOn) {
       const before = this.battery;
       this.battery = Math.max(0, this.battery - dt * 0.2);
-      if (before >= 20 && this.battery < 20) G.hud.note("Batterie bei 20 %. Neue gibt es an der Kiste im Camp.", 5);
-      if (before >= 5 && this.battery < 5) G.hud.note("Batterie fast leer – die Lampe flackert gleich.", 5, true);
+      if (before >= 20 && this.battery < 20) G.hud.note(L("Batterie bei 20 %. Neue gibt es an der Kiste im Camp.", "Battery at 20 %. New ones are in the crate at camp."), 5);
+      if (before >= 5 && this.battery < 5) G.hud.note(L("Batterie fast leer – die Lampe flackert gleich.", "Battery almost empty – the lamp is about to flicker."), 5, true);
       if (this.battery <= 0) this.toggleFlash(false);
     }
     let fi = this.flashOn ? 95 * this.flashNearFactor() : 0;
@@ -316,7 +317,7 @@ export class Player {
   toggleFlash(force) {
     const on = force ?? !this.flashOn;
     if (on && this.battery <= 0) {
-      G.hud.note("Die Batterie ist leer.");
+      G.hud.note(L("Die Batterie ist leer.", "The battery is dead."));
       return;
     }
     this.flashOn = on;

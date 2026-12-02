@@ -5,6 +5,7 @@ import { heightAt, waterDepth, forestDensity } from "./terrain.js";
 import { resolveCircle } from "./world.js";
 import { clamp, rand, chance, angleDiff } from "./util.js";
 import { AnimalRig } from "./fauna.js";
+import { L } from "./i18n.js";
 
 // Uferpunkte am See (zum Trinken), einmal berechnet
 let SHORE = null;
@@ -105,7 +106,7 @@ export class Wildlife {
       w.dir = chance(0.5) ? 1 : -1;
     }
     G.audio.wolfHowl(new THREE.Vector3(s[0], heightAt(s[0], s[1]) + 1, s[1]));
-    G.hud.note("Wolfsgeheul. Ganz in der Nähe.", 4);
+    G.hud.note(L("Wolfsgeheul. Ganz in der Nähe.", "Wolves howling. Very close."), 4);
   }
 
   // ---------------- Bewegung ----------------
@@ -424,14 +425,14 @@ export class Wildlife {
       if (Math.hypot(a.pos.x - pp.x, a.pos.z - pp.z) > 4) continue;
       const pos = a.pos.clone().setY(a.pos.y + 0.4 * a.scale);
       if (a.kind === "wolf") {
-        out.push({ pos, label: "Fell abziehen", use: () => { a.butchered = true; G.items.pelts = (G.items.pelts || 0) + 1; G.audio.eat(a.pos); G.hud.note("Wolfsfell genommen. Die Försterei zahlt dafür in Munition – melde es per Funk.", 6); } });
+        out.push({ pos, label: L("Fell abziehen", "Skin the pelt"), use: () => { a.butchered = true; G.items.pelts = (G.items.pelts || 0) + 1; G.audio.eat(a.pos); G.hud.note(L("Wolfsfell genommen. Die Försterei zahlt dafür in Munition – melde es per Funk.", "Wolf pelt taken. The forestry office pays for it in ammo – report it by radio."), 6); } });
       } else {
         const n = a.young ? 1 : a.kind === "boar" ? 2 : 1 + (a.variant === 1 ? 1 : 0);
-        out.push({ pos, label: `Fleisch nehmen (+${n})`, use: () => {
+        out.push({ pos, label: L(`Fleisch nehmen (+${n})`, `Take meat (+${n})`), use: () => {
           a.butchered = true;
           G.items.counts.meat = (G.items.counts.meat || 0) + n;
           G.audio.eat(a.pos);
-          G.hud.note(`+${n} Fleisch. Frisches Fleisch ist ein viel stärkerer Köder [5] als Dosenköder.`, 6);
+          G.hud.note(L(`+${n} Fleisch. Frisches Fleisch ist ein viel stärkerer Köder [5] als Dosenköder.`, `+${n} meat. Fresh meat is a much stronger bait [5] than canned bait.`), 6);
         } });
       }
     }

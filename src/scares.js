@@ -8,6 +8,7 @@ import { G, nightFactor } from "./state.js";
 import { heightAt, waterDepth } from "./terrain.js";
 import { lineBlocked } from "./world.js";
 import { rand, chance, pick } from "./util.js";
+import { L } from "./i18n.js";
 
 const COOLDOWN = 420; // Sekunden Echtzeit zwischen zwei Auftritten
 const HUSH = [2.5, 4]; // Stille davor
@@ -107,7 +108,7 @@ export function sScare(cr, dt) {
       if (seen()) {
         G.audio.sting();
         cr.lastSeen = G.clock;
-        G.runlog?.add("scare", { fenster: "Es sah durchs Fenster herein", quer: "Es lief durch den Lichtkegel", rand: "Es stand am Rand des Lichts" }[D.kind]);
+        G.runlog?.add("scare", { fenster: L("Es sah durchs Fenster herein", "It looked in through the window"), quer: L("Es lief durch den Lichtkegel", "It walked through the beam of light"), rand: L("Es stand am Rand des Lichts", "It stood at the edge of the light") }[D.kind]);
         G.runlog && G.runlog.st.scares++;
         D.step = "hold"; D.t0 = cr.stateTime;
       } else if (cr.stateTime - D.t0 > D.wait) return end(cr); // nicht bemerkt: leise weg

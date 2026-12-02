@@ -3,10 +3,11 @@
 // Konsole: G.runlog.events, G.runlog.summary(), G.runlog.runs() (die letzten 8 beendeten Runden).
 import { G } from "./state.js";
 import { fmtTime } from "./util.js";
+import { L } from "./i18n.js";
 
 const RUNS_KEY = "schattentann.runs";
 const ENC = new Set(["stalk", "freeze", "charge", "raid", "sabotage"]);
-const ENC_NAME = { stalk: "schleicht dir nach", freeze: "erstarrt im Licht", charge: "greift an", raid: "überfällt das Camp", sabotage: "macht sich am Camp zu schaffen" };
+const ENC_NAME = { stalk: L("schleicht dir nach", "stalks you"), freeze: L("erstarrt im Licht", "freezes in the light"), charge: L("greift an", "attacks"), raid: L("überfällt das Camp", "raids the camp"), sabotage: L("macht sich am Camp zu schaffen", "tampers with the camp") };
 const MAX_EV = 400, MAX_SMP = 500, SAMPLE_EVERY = 15; // Sekunden Echtzeit
 
 export class RunLog {
@@ -37,7 +38,7 @@ export class RunLog {
     };
     wrap(G.hud, "note", { post: (_, t) => {
       if (typeof t !== "string" || t.startsWith("+")) return; // Beweise kommen getrennt
-      if (/erloschen/.test(t)) { this.st.fireOut++; this.add("fire", t); } else this.add("note", t);
+      if (/erloschen|gone out/.test(t)) { this.st.fireOut++; this.add("fire", t); } else this.add("note", t);
     } });
     wrap(G, "addEvidence", { post: (_, text, pts) => this.add("ev", text, { p: pts }) });
     wrap(G.player, "damage", {
@@ -48,7 +49,7 @@ export class RunLog {
         const cause = this.cause(from);
         this.st.dmg += lost;
         this.st.hurtBy[cause] = (this.st.hurtBy[cause] || 0) + lost;
-        this.add("hurt", `−${lost} Gesundheit (${cause})`, { p: lost });
+        this.add("hurt", L(`−${lost} Gesundheit (${cause})`, `−${lost} health (${cause})`), { p: lost });
       },
     });
     const cr = G.creature;
@@ -58,17 +59,17 @@ export class RunLog {
       const d = Math.round(cr.distanceToPlayer());
       this.st.enc++;
       this.st.closest = Math.min(this.st.closest, d);
-      this.add("enc", `Es ${ENC_NAME[s]} (${d} m)`, { p: d });
+      this.add("enc", L(`Es ${ENC_NAME[s]} (${d} m)`, `It ${ENC_NAME[s]} (${d} m)`), { p: d });
     } });
     wrap(cr, "takeDamage", { pre: () => cr.hp, post: (hp0, _d, part) => {
       const lost = Math.round(hp0 - cr.hp);
       if (lost <= 0) return;
       this.st.hits++;
-      this.add("hit", `Treffer: ${{ head: "Kopf", chest: "Brust", legs: "Beine" }[part] || part} (−${lost})`, { p: lost });
+      this.add("hit", `${L("Treffer", "Hit")}: ${{ head: L("Kopf", "head"), chest: L("Brust", "chest"), legs: L("Beine", "legs") }[part] || part} (−${lost})`, { p: lost });
     } });
     wrap(G, "end", { pre: () => G.over, post: (over, win, kind = win ? "kill" : "death") => {
       if (over) return;
-      this.add("end", { kill: "Der Hohle ist tot", escape: "Mit dem Hubschrauber entkommen", death: "Gestorben" }[kind] || kind);
+      this.add("end", { kill: L("Der Hohle ist tot", "The Hollow One is dead"), escape: L("Mit dem Hubschrauber entkommen", "Escaped by helicopter"), death: L("Gestorben", "Died") }[kind] || kind);
       this.sample();
       this.archive(win, kind);
     } });
@@ -77,10 +78,10 @@ export class RunLog {
   /** Wer hat zugeschlagen? (aus der Position des Angreifers) */
   cause(from) {
     const cr = G.creature;
-    if (!from) return "Sturz/Falle";
-    if (cr.alive && Math.hypot(from.x - cr.pos.x, from.z - cr.pos.z) < 5) return "Der Hohle";
-    if (cr.state === "throw" || cr.rocks?.length) return "Steinwurf";
-    return "Wildtier";
+    if (!from) return L("Sturz/Falle", "fall/trap");
+    if (cr.alive && Math.hypot(from.x - cr.pos.x, from.z - cr.pos.z) < 5) return L("Der Hohle", "the Hollow One");
+    if (cr.state === "throw" || cr.rocks?.length) return L("Steinwurf", "thrown rock");
+    return L("Wildtier", "wild animal");
   }
 
   /** Jede Sekunde aus der Hauptschleife */
@@ -88,7 +89,7 @@ export class RunLog {
     if (G.simulating || G.over) return;
     const cr = G.creature;
     if (cr.phase !== this.lastPhase) {
-      if (cr.phase > this.lastPhase) this.add("phase", `Die Kreatur erreicht Phase ${cr.phase}`);
+      if (cr.phase > this.lastPhase) this.add("phase", L(`Die Kreatur erreicht Phase ${cr.phase}`, `The creature reaches phase ${cr.phase}`));
       this.lastPhase = cr.phase;
     }
     if (cr.alive && ENC.has(cr.state)) this.st.closest = Math.min(this.st.closest, Math.round(cr.distanceToPlayer()));
@@ -140,11 +141,11 @@ export class RunLog {
     const ICON = { enc: "◆", hit: "✦", phase: "▲", fire: "✕", end: "■", hurt: "●", ev: "+", scare: "◆", task: "✉", night: "☾" };
     el.innerHTML = `
       <div class="rv-tiles">
-        ${tile(s.day, "Tage")}${tile(s.evidence, "Beweise")}${tile(s.enc, "Begegnungen")}
-        ${tile(s.closest == null ? "–" : s.closest + " m", "am nächsten")}${tile(s.dmg, "Schaden")}${tile(s.hits, "Treffer am Hohlen")}${tile(s.fireOut, "Feuer aus")}
+        ${tile(s.day, L("Tage", "Days"))}${tile(s.evidence, L("Beweise", "Evidence"))}${tile(s.enc, L("Begegnungen", "Encounters"))}
+        ${tile(s.closest == null ? "–" : s.closest + " m", L("am nächsten", "closest"))}${tile(s.dmg, L("Schaden", "Damage"))}${tile(s.hits, L("Treffer am Hohlen", "Hits on the Hollow One"))}${tile(s.fireOut, L("Feuer aus", "Fire out"))}
       </div>
       <canvas class="rv-chart" width="1320" height="300"></canvas>
-      <div class="rv-legend"><i class="l-hp"></i>Gesundheit <i class="l-ev"></i>Beweise <i class="l-enc"></i>Begegnung <i class="l-hurt"></i>Verletzung <i class="l-night"></i>Nacht</div>
+      <div class="rv-legend">${L('<i class="l-hp"></i>Gesundheit <i class="l-ev"></i>Beweise <i class="l-enc"></i>Begegnung <i class="l-hurt"></i>Verletzung <i class="l-night"></i>Nacht', '<i class="l-hp"></i>Health <i class="l-ev"></i>Evidence <i class="l-enc"></i>Encounter <i class="l-hurt"></i>Injury <i class="l-night"></i>Night')}</div>
       <ol class="rv-list">${shown.map((e) => `<li class="k-${e.k}"><span>T${e.d} ${fmtTime(e.t)}</span>${ICON[e.k] || "·"} ${e.m}</li>`).join("")}</ol>`;
     this.drawChart(el.querySelector("canvas"));
   }
@@ -152,7 +153,7 @@ export class RunLog {
   drawChart(cv) {
     const g = cv.getContext("2d"), W = cv.width, H = cv.height, P = 18;
     const S = this.samples;
-    if (S.length < 2) { g.fillStyle = "rgba(232,224,204,0.5)"; g.font = "26px Georgia"; g.fillText("Zu kurz für einen Verlauf.", P, H / 2); return; }
+    if (S.length < 2) { g.fillStyle = "rgba(232,224,204,0.5)"; g.font = "26px Georgia"; g.fillText(L("Zu kurz für einen Verlauf.", "Too short for a chart."), P, H / 2); return; }
     const t0 = S[0].t, t1 = S[S.length - 1].t, span = Math.max(0.01, t1 - t0);
     const X = (t) => P + ((t - t0) / span) * (W - 2 * P), Y = (v) => H - P - v * (H - 2 * P);
     // Nächte als dunkle Bänder (20:00–6:30)
@@ -179,7 +180,9 @@ export class RunLog {
   /** Text für die Zwischenablage */
   text() {
     const s = this.summary();
-    const head = `Schattentann – Protokoll (${s.diff ?? "?"}, Welt ${s.seed})\nTage ${s.day}, Nächte ${s.nights}, Beweise ${s.evidence}, Schaden ${s.dmg}, Begegnungen ${s.enc}, Treffer ${s.hits}, Feuer aus ${s.fireOut}×\n`;
+    const head = L(
+      `Schattentann – Protokoll (${s.diff ?? "?"}, Welt ${s.seed})\nTage ${s.day}, Nächte ${s.nights}, Beweise ${s.evidence}, Schaden ${s.dmg}, Begegnungen ${s.enc}, Treffer ${s.hits}, Feuer aus ${s.fireOut}×\n`,
+      `Schattentann – log (${s.diff ?? "?"}, world ${s.seed})\nDays ${s.day}, nights ${s.nights}, evidence ${s.evidence}, damage ${s.dmg}, encounters ${s.enc}, hits ${s.hits}, fire out ${s.fireOut}×\n`);
     return head + this.events.map((e) => `T${e.d} ${fmtTime(e.t)}  ${e.k.padEnd(5)} ${e.m}`).join("\n");
   }
 }

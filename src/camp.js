@@ -5,6 +5,7 @@ import { CFG, G, nightFactor } from "./state.js";
 import { heightAt } from "./terrain.js";
 import { addCollider } from "./world.js";
 import { mergeStatic } from "./render/batch.js";
+import { L } from "./i18n.js";
 
 const FIRE_BURN = 0.36;   // % pro Sekunde -> 100 % reichen ~4,6 Minuten (7 Spielstunden); eine Nacht braucht ~5 Scheite (Bot-Balancing)
 const WOOD_FIRE = 30;     // % pro Holzscheit
@@ -69,25 +70,25 @@ export class Camp {
   // ---------- Feuer ----------
   fireLabel() {
     const f = Math.round(this.fuel);
-    if (this.wood > 0) return this.fuel > 0 ? `Holz nachlegen (Feuer ${f} %, Holz: ${this.wood})` : `Feuer neu entfachen (Holz: ${this.wood})`;
-    return this.fuel > 0 ? `Lagerfeuer ${f} % – Holz vom Stapel oder von umgestürzten Stämmen holen` : "Feuer aus – du brauchst Holz";
+    if (this.wood > 0) return this.fuel > 0 ? L(`Holz nachlegen (Feuer ${f} %, Holz: ${this.wood})`, `Add wood (fire ${f} %, wood: ${this.wood})`) : L(`Feuer neu entfachen (Holz: ${this.wood})`, `Relight the fire (wood: ${this.wood})`);
+    return this.fuel > 0 ? L(`Lagerfeuer ${f} % – Holz vom Stapel oder von umgestürzten Stämmen holen`, `Campfire ${f} % – get wood from the pile or from fallen trunks`) : L("Feuer aus – du brauchst Holz", "Fire out – you need wood");
   }
 
   feedFire() {
-    if (this.wood <= 0) { G.hud.note("Kein Holz. Am Holzstapel im Camp oder an umgestürzten Stämmen im Wald sammeln [E].", 6); return; }
+    if (this.wood <= 0) { G.hud.note(L("Kein Holz. Am Holzstapel im Camp oder an umgestürzten Stämmen im Wald sammeln [E].", "No wood. Collect some at the woodpile in camp or at fallen trunks in the forest [E]."), 6); return; }
     const was = this.fuel;
     this.wood--;
     this.fuel = Math.min(100, this.fuel + WOOD_FIRE);
     this.warned = {};
     G.audio.crackle?.(G.player.pos, 2);
     G.audio.place?.("bait");
-    if (was <= 0) G.hud.note("Das Feuer brennt wieder. Solange es brennt, hält es Abstand.", 6);
+    if (was <= 0) G.hud.note(L("Das Feuer brennt wieder. Solange es brennt, hält es Abstand.", "The fire is burning again. As long as it burns, it keeps its distance."), 6);
   }
 
   pileLabel() {
     this.refillPile();
-    if (this.wood >= CARRY_MAX) return `Holzstapel (${this.pile}) – du trägst schon ${CARRY_MAX} Scheite`;
-    return this.pile > 0 ? `Holz nehmen (Stapel: ${this.pile})` : "Holzstapel leer – im Wald an umgestürzten Stämmen sammeln";
+    if (this.wood >= CARRY_MAX) return L(`Holzstapel (${this.pile}) – du trägst schon ${CARRY_MAX} Scheite`, `Woodpile (${this.pile}) – you're already carrying ${CARRY_MAX} logs`);
+    return this.pile > 0 ? L(`Holz nehmen (Stapel: ${this.pile})`, `Take wood (pile: ${this.pile})`) : L("Holzstapel leer – im Wald an umgestürzten Stämmen sammeln", "Woodpile empty – collect at fallen trunks in the forest");
   }
 
   refillPile() {
@@ -100,7 +101,7 @@ export class Camp {
     this.pile--;
     this.wood++;
     G.audio.place?.("bait");
-    G.hud.note(`Holz: ${this.wood}/${CARRY_MAX}. [E] am Feuer nachlegen.`, 4);
+    G.hud.note(L(`Holz: ${this.wood}/${CARRY_MAX}. [E] am Feuer nachlegen.`, `Wood: ${this.wood}/${CARRY_MAX}. [E] at the fire to add it.`), 4);
   }
 
   /** umgestürzte Stämme in der Nähe: einmal pro Tag je 2 Scheite */
@@ -115,7 +116,7 @@ export class Camp {
       if (Math.hypot(l.x - pp.x, l.z - pp.z) > 3.2) continue;
       const taken = this.logDay.get(i);
       if (taken && taken.day === G.day && taken.n >= 2) continue;
-      out.push({ pos: new THREE.Vector3(l.x, l.y + 0.3, l.z), label: `Feuerholz sammeln (${this.wood}/${CARRY_MAX})`, use: () => {
+      out.push({ pos: new THREE.Vector3(l.x, l.y + 0.3, l.z), label: L(`Feuerholz sammeln (${this.wood}/${CARRY_MAX})`, `Collect firewood (${this.wood}/${CARRY_MAX})`), use: () => {
         const t = this.logDay.get(i);
         const n = t && t.day === G.day ? t.n + 1 : 1;
         this.logDay.set(i, { day: G.day, n });
@@ -128,59 +129,59 @@ export class Camp {
 
   // ---------- Generator ----------
   genLabel() {
-    if (this.cableCut) return "Generator: Kabel herausgerissen – flicken";
+    if (this.cableCut) return L("Generator: Kabel herausgerissen – flicken", "Generator: cable ripped out – patch it");
     const g = Math.round(this.gas);
-    if (this.cans > 0 && this.gas < 75) return `Generator: Benzin nachfüllen (Tank ${g} %, Kanister: ${this.cans})`;
-    return `Generator ${this.genOn ? "ausschalten" : "einschalten"} (Tank ${g} %)`;
+    if (this.cans > 0 && this.gas < 75) return L(`Generator: Benzin nachfüllen (Tank ${g} %, Kanister: ${this.cans})`, `Generator: refuel (tank ${g} %, cans: ${this.cans})`);
+    return L(`Generator ${this.genOn ? "ausschalten" : "einschalten"} (Tank ${g} %)`, `Generator: switch ${this.genOn ? "off" : "on"} (tank ${g} %)`);
   }
 
   useGen() {
     if (this.cableCut) {
       this.cableCut = false;
       G.audio.place?.("trap");
-      G.hud.note("Kabel notdürftig geflickt. Der Generator läuft wieder.", 5);
+      G.hud.note(L("Kabel notdürftig geflickt. Der Generator läuft wieder.", "Cable patched up. The generator is running again."), 5);
       return;
     }
     if (this.cans > 0 && this.gas < 75) {
       this.cans--;
       this.gas = Math.min(100, this.gas + CAN_FILL);
       G.audio.place?.("bait");
-      G.hud.note("Generator betankt.", 4);
+      G.hud.note(L("Generator betankt.", "Generator refuelled."), 4);
       return;
     }
     this.genOn = !this.genOn;
     G.audio.click();
-    G.hud.note(this.genOn ? "Generator läuft. Licht und Monitor haben Strom." : "Generator aus – kein Licht, kein Monitor. Dafür ist es still.", 5);
+    G.hud.note(this.genOn ? L("Generator läuft. Licht und Monitor haben Strom.", "Generator running. Lights and monitors have power.") : L("Generator aus – kein Licht, kein Monitor. Dafür ist es still.", "Generator off – no light, no monitor. But it's quiet."), 5);
   }
 
   // ---------- pro Frame ----------
   /** Kreatur war im Camp (creature.sRaid) */
   sabotage(kind, pos) {
     const near = Math.hypot(G.player.pos.x - pos.x, G.player.pos.z - pos.z) < 90;
-    if (kind === "cable") { this.cableCut = true; this.raidNews.push("das Generatorkabel ist herausgerissen"); G.audio.crash?.(pos); }
-    if (kind === "pile") { this.pile = 0; this.raidNews.push("der Holzstapel ist umgeworfen und verstreut"); G.audio.snap?.(pos, 1); G.audio.thump?.(pos, 1); }
-    if (kind === "fire") { this.fuel = 0; this.raidNews.push("das Lagerfeuer ist ausgetreten"); G.audio.crackle?.(pos, 2); }
-    if (near) G.hud.note("Vom Camp her: Krachen, dann Stille. Es ist im Camp!", 7, true);
+    if (kind === "cable") { this.cableCut = true; this.raidNews.push(L("das Generatorkabel ist herausgerissen", "the generator cable has been ripped out")); G.audio.crash?.(pos); }
+    if (kind === "pile") { this.pile = 0; this.raidNews.push(L("der Holzstapel ist umgeworfen und verstreut", "the woodpile has been knocked over and scattered")); G.audio.snap?.(pos, 1); G.audio.thump?.(pos, 1); }
+    if (kind === "fire") { this.fuel = 0; this.raidNews.push(L("das Lagerfeuer ist ausgetreten", "the campfire has been stamped out")); G.audio.crackle?.(pos, 2); }
+    if (near) G.hud.note(L("Vom Camp her: Krachen, dann Stille. Es ist im Camp!", "From the camp: crashing, then silence. It's in the camp!"), 7, true);
   }
 
   update(dt) {
     // Rückkehr ins Camp: was hat es angerichtet?
     if (this.raidNews.length && Math.hypot(G.player.pos.x - CFG.CAMP.x, G.player.pos.z - CFG.CAMP.z) < 22) {
-      G.hud.note("Es war im Camp, während du weg warst: " + this.raidNews.join(", ") + ". Riesige Abdrücke zwischen den Zelten.", 10, true);
+      G.hud.note(L("Es war im Camp, während du weg warst: ", "It was in the camp while you were away: ") + this.raidNews.join(", ") + L(". Riesige Abdrücke zwischen den Zelten.", ". Huge footprints between the tents."), 10, true);
       this.raidNews = [];
     }
     const wasLit = this.fuel > 0;
     // Regen lässt das Feuer schneller herunterbrennen (+35 %, mehr wäre per Bot-Test nicht mehr zu schaffen); Schwierigkeit skaliert den Verbrauch
     const burn = FIRE_BURN * (1 + (G.weather?.k.rain ?? 0) * 0.35) * (G.D?.fire ?? 1);
     this.fuel = Math.max(0, this.fuel - dt * burn);
-    if (wasLit && this.fuel <= 0) G.hud.note("Das Lagerfeuer ist erloschen. Das Camp ist nicht mehr sicher.", 8, true);
+    if (wasLit && this.fuel <= 0) G.hud.note(L("Das Lagerfeuer ist erloschen. Das Camp ist nicht mehr sicher.", "The campfire has gone out. The camp is no longer safe."), 8, true);
     if (this.fuel > 0 && this.fuel < 25 && !this.warned.low && nightFactor() > 0.3) {
       this.warned.low = true;
-      G.hud.note("Das Lagerfeuer brennt herunter. Leg Holz nach [E].", 6);
+      G.hud.note(L("Das Lagerfeuer brennt herunter. Leg Holz nach [E].", "The campfire is burning low. Add wood [E]."), 6);
     }
     if (this.power() && this.needsPower()) {
       this.gas = Math.max(0, this.gas - dt * GEN_BURN);
-      if (this.gas <= 0) G.hud.note("Der Generator stottert und geht aus. Kein Benzin.", 6, true);
+      if (this.gas <= 0) G.hud.note(L("Der Generator stottert und geht aus. Kein Benzin.", "The generator sputters and dies. No fuel."), 6, true);
     }
     this.genLed.material.color.setHex(this.power() ? 0x40ff60 : 0xff3020);
     this.genLed.visible = this.power() || Math.sin(G.clock * 4) > 0;
@@ -190,11 +191,11 @@ export class Camp {
   /** kurze Statuszeile fürs HUD (nur wenn relevant) */
   hudAlerts() {
     const a = [];
-    if (this.fuel <= 0) a.push("Lagerfeuer aus – Camp nicht sicher!");
-    else if (this.fuel < 25) a.push(`Lagerfeuer ${Math.round(this.fuel)} % – Holz nachlegen`);
-    if (this.cableCut) a.push("Generator: Kabel herausgerissen");
+    if (this.fuel <= 0) a.push(L("Lagerfeuer aus – Camp nicht sicher!", "Campfire out – camp not safe!"));
+    else if (this.fuel < 25) a.push(L(`Lagerfeuer ${Math.round(this.fuel)} % – Holz nachlegen`, `Campfire ${Math.round(this.fuel)} % – add wood`));
+    if (this.cableCut) a.push(L("Generator: Kabel herausgerissen", "Generator: cable ripped out"));
     if (this.genOn && this.gas <= 0) a.push("Generator: kein Benzin");
-    else if (this.genOn && this.gas < 20) a.push(`Generator: Benzin ${Math.round(this.gas)} %`);
+    else if (this.genOn && this.gas < 20) a.push(`Generator: ${L("Benzin", "fuel")} ${Math.round(this.gas)} %`);
     return a;
   }
 }

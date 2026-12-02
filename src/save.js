@@ -5,6 +5,7 @@ import { G } from "./state.js";
 import { heightAt } from "./terrain.js";
 import { goodsToSave, goodsFromSave } from "./progress.js";
 import { groundAt } from "./world.js";
+import { L } from "./i18n.js";
 
 // 4 Speicherplätze; G.saveSlot = aktueller Platz (Autosave schreibt dorthin)
 export const SAVE_SLOTS = 4;
@@ -188,7 +189,7 @@ export class AutoSave {
     this.day = G.day;
     this.el = document.createElement("div");
     this.el.id = "saveIcon";
-    this.el.textContent = "Gespeichert";
+    this.el.textContent = L("Gespeichert", "Saved");
     document.getElementById("hud").appendChild(this.el);
     addEventListener("pagehide", () => saveGame());
     addEventListener("visibilitychange", () => { if (document.hidden) saveGame(); });

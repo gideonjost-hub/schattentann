@@ -2,6 +2,7 @@
 // Pro Frame wird höchstens EINE Kamera neu gerendert (reihum), ohne Schatten-Neuberechnung.
 import { G } from "./state.js";
 import { fmtTime } from "./util.js";
+import { L } from "./i18n.js";
 
 export class Monitor {
   constructor() {
@@ -10,9 +11,9 @@ export class Monitor {
     el.className = "overlay hidden";
     el.innerHTML = `
       <div class="monitor">
-        <div class="mon-head"><span>ÜBERWACHUNG · WOHNWAGEN</span><span class="mon-time"></span></div>
+        <div class="mon-head"><span>${L("ÜBERWACHUNG · BAUWAGEN", "SURVEILLANCE · TRAILER")}</span><span class="mon-time"></span></div>
         <div class="mon-grid"></div>
-        <div class="mon-foot">[E] schließen · Kameras laufen weiter, auch wenn du nicht hinsiehst</div>
+        <div class="mon-foot">${L("[E] schließen · Kameras laufen weiter, auch wenn du nicht hinsiehst", "[E] close · cameras keep running even when you are not watching")}</div>
       </div>`;
     document.body.appendChild(el);
     this.grid = el.querySelector(".mon-grid");
@@ -41,7 +42,7 @@ export class Monitor {
     this.grid.innerHTML = "";
     this.tiles.clear();
     if (!cams.length) {
-      this.grid.innerHTML = '<p class="mon-empty">Keine Wildkameras aufgestellt.<br>Stelle tagsüber Kameras [3] an Spuren, Kadavern oder Ködern auf –<br>dann siehst du hier nachts, was dort vorbeikommt.</p>';
+      this.grid.innerHTML = L('<p class="mon-empty">Keine Wildkameras aufgestellt.<br>Stelle tagsüber Kameras [3] an Spuren, Kadavern oder Ködern auf –<br>dann siehst du hier nachts, was dort vorbeikommt.</p>', '<p class="mon-empty">No trail cameras set up.<br>During the day, set up cameras [3] at tracks, carcasses or bait –<br>then at night you can see here what passes by.</p>');
       return;
     }
     for (const c of cams) {
@@ -96,7 +97,7 @@ export class Monitor {
       const c = cams[k];
       if (!power) { ctx.fillStyle = "#020302"; ctx.fillRect(x, y, 256, 144); continue; }
       if (!c || c.broken) {
-        this.noise(this.tileCv, c ? "KEIN SIGNAL" : "KEINE KAMERA");
+        this.noise(this.tileCv, c ? L("KEIN SIGNAL", "NO SIGNAL") : L("KEINE KAMERA", "NO CAMERA"));
         ctx.drawImage(this.tileCv, x, y);
       } else {
         G.items.renderCamCanvas(c, this.tileCv, true);
@@ -131,15 +132,15 @@ export class Monitor {
     this.t = 0.1; // ~10 Kamerabilder pro Sekunde, reihum verteilt
     // ohne Strom vom Generator bleibt der Monitor dunkel
     if (G.camp && !G.camp.power()) {
-      for (const [, tile] of this.tiles) this.noise(tile.cv, "KEIN STROM");
-      this.timeEl.textContent = "GENERATOR PRÜFEN";
+      for (const [, tile] of this.tiles) this.noise(tile.cv, L("KEIN STROM", "NO POWER"));
+      this.timeEl.textContent = L("GENERATOR PRÜFEN", "CHECK GENERATOR");
       return;
     }
     const c = this.order[this.next % this.order.length];
     this.next++;
     const tile = this.tiles.get(c);
     if (!tile) return;
-    if (c.broken) this.noise(tile.cv, "KEIN SIGNAL");
+    if (c.broken) this.noise(tile.cv, L("KEIN SIGNAL", "NO SIGNAL"));
     else G.items.renderCamCanvas(c, tile.cv, true);
   }
 }

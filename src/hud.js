@@ -3,30 +3,38 @@ import { CFG, G } from "./state.js";
 import { SLOTS } from "./items.js";
 import { worldToMap } from "./world.js";
 import { fmtTime, compassName } from "./util.js";
+import { L } from "./i18n.js";
 
 const $ = (id) => document.getElementById(id);
 
 const HINTS = {
-  rifle: "LMB schießen · RMB Zielfernrohr (6×) · Shift Atem anhalten · R nachladen",
-  camera: "LMB Foto – sichert Beweise",
-  trailcam: "LMB aufstellen – blickt in deine Richtung",
-  trap: "LMB Falle auslegen",
-  flare: "LMB werfen – Licht hält es fern",
-  binoculars: "LMB/RMB halten – zoomen",
-  knocker: "LMB klopfen – vielleicht antwortet etwas",
-  lure: "LMB aufstellen – ruft nachts den Hohlen herbei",
-  bait: "LMB auslegen – Fleisch (F) lockt viel stärker als Dosenköder",
+  rifle: L("LMB schießen · RMB Zielfernrohr (6×) · Shift Atem anhalten · R nachladen", "LMB shoot · RMB scope (6×) · Shift hold breath · R reload"),
+  camera: L("LMB Foto – sichert Beweise", "LMB photo – secures evidence"),
+  trailcam: L("LMB aufstellen – blickt in deine Richtung", "LMB set up – faces the way you look"),
+  trap: L("LMB Falle auslegen", "LMB set trap"),
+  flare: L("LMB werfen – Licht hält es fern", "LMB throw – light keeps it away"),
+  binoculars: L("LMB/RMB halten – zoomen", "hold LMB/RMB – zoom"),
+  knocker: L("LMB klopfen – vielleicht antwortet etwas", "LMB knock – maybe something answers"),
+  lure: L("LMB aufstellen – ruft nachts den Hohlen herbei", "LMB set up – calls the Hollow One at night"),
+  bait: L("LMB auslegen – Fleisch (F) lockt viel stärker als Dosenköder", "LMB place – meat (F) lures far better than canned bait"),
 };
 
 /** Notizbuch aus der Hütte – Richtung der Höhle hängt von der Welt ab */
-const NOTEBOOK = () => `<h2>Notizbuch – K. Albrecht, Revierförster</h2>
+const NOTEBOOK = () => L(`<h2>Notizbuch – K. Albrecht, Revierförster</h2>
 <p><b>3. Okt.</b> Wieder ein Reh. Zerrissen, nicht gefressen. Wölfe machen so etwas nicht.</p>
 <p><b>7. Okt.</b> Abdrücke am Seeufer. Fünf Zehen. So lang wie mein Unterarm.</p>
 <p><b>9. Okt.</b> Nachts habe ich gegen einen Stamm geklopft. Es hat geantwortet. Dreimal, aus ${CFG.LAIR.dir}.</p>
 <p><b>11. Okt.</b> Es meidet Feuer und grelles Licht. Die roten Fackeln halten es fern, wenigstens eine Weile. Am Lagerfeuer wagt es sich nicht heran. Noch nicht.</p>
 <p><b>13. Okt.</b> Ich habe Fleisch ausgelegt. Es kam. Es hat sich hingehockt und gefressen wie ein Mensch. Mit einer Falle daneben hätte ich es vielleicht halten können.</p>
 <p><b>14. Okt.</b> Es wirft Steine. Es versteht, was ein Gewehr ist. Wenn es verletzt ist, flieht es zur Höhle unter den Felsen im ${CFG.LAIR.dir}, am Fuß der Berge. Dort heilt es. Man darf ihm keine Ruhe lassen.</p>
-<p><b>16. Okt.</b> Jede Nacht kommt es näher. Es steht am Waldrand und sieht zur Hütte. Ich glaube, es lernt. Ich gehe morgen ins Tal und hole Hilfe. Ich</p>`;
+<p><b>16. Okt.</b> Jede Nacht kommt es näher. Es steht am Waldrand und sieht zur Hütte. Ich glaube, es lernt. Ich gehe morgen ins Tal und hole Hilfe. Ich</p>`, `<h2>Notebook – K. Albrecht, district forester</h2>
+<p><b>Oct 3.</b> Another deer. Torn apart, not eaten. Wolves don't do that.</p>
+<p><b>Oct 7.</b> Tracks on the lake shore. Five toes. As long as my forearm.</p>
+<p><b>Oct 9.</b> At night I knocked against a trunk. It answered. Three times, from ${CFG.LAIR.dir}.</p>
+<p><b>Oct 11.</b> It avoids fire and bright light. The red flares keep it away, at least for a while. It doesn't dare come near the campfire. Not yet.</p>
+<p><b>Oct 13.</b> I put out meat. It came. It squatted down and ate like a person. With a trap next to it I might have been able to hold it.</p>
+<p><b>Oct 14.</b> It throws stones. It understands what a rifle is. When it is wounded, it flees to the cave under the rocks in ${CFG.LAIR.dir}, at the foot of the mountains. There it heals. You must not let it rest.</p>
+<p><b>Oct 16.</b> Every night it comes closer. It stands at the edge of the forest and watches the hut. I think it is learning. Tomorrow I'll go down to the valley and get help. I</p>`);
 
 export class Hud {
   constructor() {
@@ -175,7 +183,7 @@ export class Hud {
     if (night > 0.3) { g.shadowColor = "rgba(255,40,20,0.9)"; g.shadowBlur = 8; }
     g.fill();
     g.restore();
-    if (hold) { g.fillStyle = "rgba(232,224,204,0.5)"; g.font = "11px monospace"; g.textAlign = "center"; g.fillText("ATEM ANGEHALTEN", X, Y + R * 0.9); }
+    if (hold) { g.fillStyle = "rgba(232,224,204,0.5)"; g.font = "11px monospace"; g.textAlign = "center"; g.fillText(L("ATEM ANGEHALTEN", "HOLDING BREATH"), X, Y + R * 0.9); }
     cv.style.opacity = Math.min(1, k * 1.5);
   }
 
@@ -237,15 +245,15 @@ export class Hud {
     this.put("low", p.health < 30, (v) => el.hpBar.parentElement.classList.toggle("low", v));
     this.put("flashOff", !p.flashOn, (v) => el.batBar.parentElement.classList.toggle("off", v));
     const wx = G.weather && G.weather.kind !== "klar" ? `  ·  ${G.weather.name.toUpperCase()}` : "";
-    this.put("clock", `TAG ${G.day}  ·  ${fmtTime(G.time)}${wx}`, (v) => (el.clock.textContent = v));
-    this.put("ev", G.evidence, (v) => (el.evidence.textContent = `Beweise: ${v}`));
+    this.put("clock", `${L("TAG", "DAY")} ${G.day}  ·  ${fmtTime(G.time)}${wx}`, (v) => (el.clock.textContent = v));
+    this.put("ev", G.evidence, (v) => (el.evidence.textContent = `${L("Beweise", "Evidence")}: ${v}`));
     this.slots.forEach((d, i) => {
       this.put("act" + i, i === it.sel, (v) => d.classList.toggle("active", v));
       this.put("cnt" + i, it.countLabel(SLOTS[i].id), (v) => ((d._c ??= d.querySelector(".c")).textContent = v));
     });
     const s = SLOTS[it.sel];
     let info = `<b>${s.name}</b> ${it.countLabel(s.id) ? "· " + it.countLabel(s.id) : ""}<br><span>${HINTS[s.id]}</span>`;
-    if (s.id === "rifle" && it.reloading > 0) info = `<b>Gewehr</b> · lädt nach…<br><span>${HINTS.rifle}</span>`;
+    if (s.id === "rifle" && it.reloading > 0) info = `<b>${L("Gewehr", "Rifle")}</b> · ${L("lädt nach…", "reloading…")}<br><span>${HINTS.rifle}</span>`;
     this.put("info", info, (v) => (el.itemInfo.innerHTML = v));
 
     // Effekte
@@ -353,7 +361,7 @@ export class Hud {
     [x, y] = P(CFG.HUT.x, CFG.HUT.z);
     c.fillStyle = "#5a3a20";
     c.fillRect(x - 4, y - 4, 8, 8);
-    label("Försterhütte", x, y - 8);
+    label(L("Försterhütte", "Forester's hut"), x, y - 8);
     // eigene Markierungen [P]
     for (const m of G.marks || []) {
       [x, y] = P(m.x, m.z);
@@ -370,7 +378,7 @@ export class Hud {
       c.strokeStyle = "#c07010"; c.lineWidth = 3;
       c.beginPath(); c.arc(x, y, 12, 0, 7); c.stroke();
       label("!", x, y + 4, "#c07010");
-      label("Auftrag", x, y - 16, "#4a2a00");
+      label(L("Auftrag", "Task"), x, y - 16, "#4a2a00");
     }
     // Hochsitze (Blickrichtung als kurzer Strich)
     for (const s of G.hunt?.stands || []) {
@@ -388,13 +396,13 @@ export class Hud {
       if (lairKnown) {
         c.fillStyle = "#3a0d0a";
         c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill();
-        label("Höhle", x, y - 10, "#3a0d0a");
+        label(L("Höhle", "Cave"), x, y - 10, "#3a0d0a");
       } else {
         c.strokeStyle = "rgba(80,20,10,0.8)";
         c.setLineDash([4, 4]);
         c.beginPath(); c.arc(x + 14, y + 10, 38, 0, 7); c.stroke();
         c.setLineDash([]);
-        label("Höhle?", x + 14, y + 14, "#5a1a10");
+        label(L("Höhle?", "Cave?"), x + 14, y + 14, "#5a1a10");
       }
     }
     // Albrechts Spur: gefundene Seiten, Lager, Bereich der nächsten Seite
@@ -406,7 +414,7 @@ export class Hud {
         c.fillStyle = "#e8e0c8"; c.fillRect(x - 3, y - 4, 6, 8);
         c.strokeStyle = "#b02a1e"; c.strokeRect(x - 3, y - 4, 6, 8);
       }
-      if (st.campFound) { [x, y] = P(st.campPos.x, st.campPos.z); label("Albrechts Lager", x, y - 8, "#4a3a22"); }
+      if (st.campFound) { [x, y] = P(st.campPos.x, st.campPos.z); label(L("Albrechts Lager", "Albrecht's camp"), x, y - 8, "#4a3a22"); }
       const nh = st.nextHint();
       if (nh) {
         [x, y] = P(nh.x, nh.z);
@@ -414,7 +422,7 @@ export class Hud {
         const ox = Math.sin(nh.i * 2.3) * 12, oy = Math.cos(nh.i * 1.7) * 12;
         c.strokeStyle = "rgba(176,42,30,0.6)"; c.setLineDash([3, 4]);
         c.beginPath(); c.arc(x + ox, y + oy, 28, 0, 7); c.stroke(); c.setLineDash([]);
-        label("Seite?", x + ox, y + oy + 4, "#8a2a1a");
+        label(L("Seite?", "Page?"), x + ox, y + oy + 4, "#8a2a1a");
       }
     }
     // Hinweise
@@ -452,7 +460,7 @@ export class Hud {
       c.beginPath(); c.arc(lx, ly, 8, 0, 7); c.stroke();
       c.lineWidth = 1;
       label("H", lx, ly + 4, "#d02818");
-      label("Landeplatz", lx, ly - 12, "#d02818");
+      label(L("Landeplatz", "Landing site"), lx, ly - 12, "#d02818");
     }
     // Klopf-Peilungen: Linie vom Klopf-Ort in Richtung der Antwort (verblasst nach 3 Spielstunden)
     for (const b of G.bearings || []) {
@@ -487,48 +495,48 @@ export class Hud {
 
   buildJournal() {
     const j = $("journal");
-    const ev = G.evidenceLog.map((e) => `<li><span>+${e.points}</span> ${e.text} <i>Tag ${e.day}, ${fmtTime(e.time)}</i></li>`).join("") || "<li class='none'>Noch keine Beweise. Untersuche Spuren [E] und fotografiere sie [2].</li>";
+    const ev = G.evidenceLog.map((e) => `<li><span>+${e.points}</span> ${e.text} <i>${L("Tag", "Day")} ${e.day}, ${fmtTime(e.time)}</i></li>`).join("") || `<li class='none'>${L("Noch keine Beweise. Untersuche Spuren [E] und fotografiere sie [2].", "No evidence yet. Examine traces [E] and photograph them [2].")}</li>`;
     let goal;
-    if (G.evidence < 6) goal = "Finde Spuren der Kreatur. Untersuche sie und halte sie mit der Kamera fest.";
-    else if (G.evidence < 14) goal = "Es ist real. Sammle weiter Beweise: Wildkameras, Köder, Fotos. Halte dich nachts in Feuernähe auf.";
-    else goal = "Du hast genug gesehen. Stell ihm eine Falle und erlege den Hohlen. Wenn er verletzt flieht, verfolge ihn zur Höhle.";
+    if (G.evidence < 6) goal = L("Finde Spuren der Kreatur. Untersuche sie und halte sie mit der Kamera fest.", "Find traces of the creature. Examine them and capture them with the camera.");
+    else if (G.evidence < 14) goal = L("Es ist real. Sammle weiter Beweise: Wildkameras, Köder, Fotos. Halte dich nachts in Feuernähe auf.", "It is real. Keep collecting evidence: trail cameras, bait, photos. Stay close to the fire at night.");
+    else goal = L("Du hast genug gesehen. Stell ihm eine Falle und erlege den Hohlen. Wenn er verletzt flieht, verfolge ihn zur Höhle.", "You have seen enough. Set a trap and bring down the Hollow One. If it flees wounded, follow it to the cave.");
     const tips = [
-      "Am Lagerfeuer bist du sicher (vorerst).",
-      "Köder + Falle in der Nähe einer Wildkamera ist eine gute Kombination.",
-      "Leuchtfackeln [6] vertreiben es für eine Weile.",
-      "Das Klopfholz [8] verrät dir, aus welcher Richtung es antwortet.",
-      "Die Ausrüstungskiste im Camp füllt sich jeden Morgen wieder auf.",
+      L("Am Lagerfeuer bist du sicher (vorerst).", "You are safe at the campfire (for now)."),
+      L("Köder + Falle in der Nähe einer Wildkamera ist eine gute Kombination.", "Bait + trap near a trail camera is a good combination."),
+      L("Leuchtfackeln [6] vertreiben es für eine Weile.", "Flares [6] drive it away for a while."),
+      L("Das Klopfholz [8] verrät dir, aus welcher Richtung es antwortet.", "The knocking stick [8] tells you which direction it answers from."),
+      L("Die Ausrüstungskiste im Camp füllt sich jeden Morgen wieder auf.", "The supply crate at camp refills every morning."),
     ];
-    if (G.readHut) tips.push(`Der Förster schrieb: Verletzt flieht es zur Höhle im ${CFG.LAIR.dir}.`);
+    if (G.readHut) tips.push(L(`Der Förster schrieb: Verletzt flieht es zur Höhle im ${CFG.LAIR.dir}.`, `The forester wrote: wounded, it flees to the cave in ${CFG.LAIR.dir}.`));
     tips.push(
-      "Das Lagerfeuer schützt das Camp nur, solange es brennt: Holz vom Stapel oder von umgestürzten Stämmen nachlegen.",
-      "Der Generator neben dem Bauwagen versorgt Licht und Monitore – Benzin aus der Kiste nachfüllen.",
-      "Klopfe [8] an zwei verschiedenen Orten: Die Antworten erscheinen als Linien auf der Karte. Wo sie sich kreuzen, ist es.",
-      "Kratzbäume liefern Haarproben, Fußabdrücke mit Gips (aus der Kiste) einen Abdruck – beides zählt als Beweis.",
-      "Hochsitze (Karte: □) stehen an Lichtungen. Oben kommen Wölfe nicht an dich heran – mit dem Zielfernrohr [RMB] siehst du weit. Rüttelt es am Sitz: schießen!",
-      "Getroffen blutet es eine Weile. Die Blutspur [E] verrät die Richtung – und eine Probe zählt als Beweis.",
-      "Regen wäscht alte Spuren weg, frische stehen scharf im Schlamm. Im Nebel sieht es dich schlechter – und du es.",
-      "Gehst du nachts weit weg, kann es ins leere Camp kommen. Ein herausgerissenes Kabel flickst du am Generator [E].",
+      L("Das Lagerfeuer schützt das Camp nur, solange es brennt: Holz vom Stapel oder von umgestürzten Stämmen nachlegen.", "The campfire only protects the camp while it burns: add wood from the pile or from fallen trunks."),
+      L("Der Generator neben dem Bauwagen versorgt Licht und Monitore – Benzin aus der Kiste nachfüllen.", "The generator next to the trailer powers the lights and monitors – refill it with fuel from the crate."),
+      L("Klopfe [8] an zwei verschiedenen Orten: Die Antworten erscheinen als Linien auf der Karte. Wo sie sich kreuzen, ist es.", "Knock [8] in two different places: the answers show up as lines on the map. Where they cross, that's where it is."),
+      L("Kratzbäume liefern Haarproben, Fußabdrücke mit Gips (aus der Kiste) einen Abdruck – beides zählt als Beweis.", "Scratched trees give hair samples, footprints give a cast with plaster (from the crate) – both count as evidence."),
+      L("Hochsitze (Karte: □) stehen an Lichtungen. Oben kommen Wölfe nicht an dich heran – mit dem Zielfernrohr [RMB] siehst du weit. Rüttelt es am Sitz: schießen!", "Hunting stands (map: □) stand at clearings. Up there wolves can't reach you – and with the scope [RMB] you see far. If it shakes the stand: shoot!"),
+      L("Getroffen blutet es eine Weile. Die Blutspur [E] verrät die Richtung – und eine Probe zählt als Beweis.", "Once hit, it bleeds for a while. The blood trail [E] shows the direction – and a sample counts as evidence."),
+      L("Regen wäscht alte Spuren weg, frische stehen scharf im Schlamm. Im Nebel sieht es dich schlechter – und du es.", "Rain washes old tracks away, fresh ones stand out sharply in the mud. In fog it sees you worse – and you see it worse."),
+      L("Gehst du nachts weit weg, kann es ins leere Camp kommen. Ein herausgerissenes Kabel flickst du am Generator [E].", "If you go far at night, it may come into the empty camp. You can fix a ripped-out cable at the generator [E]."),
     );
-    if (G.story?.found.size) tips.push("Albrecht schrieb: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.");
-    const imgs = (arr) => arr.map((p) => `<figure><img src="${p.url}"><figcaption>${p.label}</figcaption></figure>`).join("") || "<p class='none'>Keine Aufnahmen.</p>";
+    if (G.story?.found.size) tips.push(L("Albrecht schrieb: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.", "Albrecht wrote: don't answer if someone calls you. And don't turn around if someone is walking behind you."));
+    const imgs = (arr) => arr.map((p) => `<figure><img src="${p.url}"><figcaption>${p.label}</figcaption></figure>`).join("") || `<p class='none'>${L("Keine Aufnahmen.", "No pictures.")}</p>`;
     j.innerHTML = `
       <div class="jcol">
-        <h2>Tagebuch</h2>
-        <div class="goal"><b>Ziel:</b> ${G.progress?.current()?.text ?? goal}</div>
+        <h2>${L("Tagebuch", "Journal")}</h2>
+        <div class="goal"><b>${L("Ziel:", "Goal:")}</b> ${G.progress?.current()?.text ?? goal}</div>
         ${G.progress?.journalHTML() ?? ""}
         ${this.storyHTML()}
-        <h3>Beweise – ${G.evidence} Punkte</h3>
+        <h3>${L("Beweise", "Evidence")} – ${G.evidence} ${L("Punkte", "points")}</h3>
         <ul class="ev">${ev}</ul>
-        <h3>Letzte Meldungen</h3>
-        <ul class="log">${(this.noteLog || []).slice(0, 14).map((n) => `<li class="${n.important ? "imp" : ""}"><i>T${n.day} ${fmtTime(n.time)}</i> ${n.text}</li>`).join("") || "<li class='none'>Noch nichts.</li>"}</ul>
-        <h3>Notizen</h3>
+        <h3>${L("Letzte Meldungen", "Recent messages")}</h3>
+        <ul class="log">${(this.noteLog || []).slice(0, 14).map((n) => `<li class="${n.important ? "imp" : ""}"><i>T${n.day} ${fmtTime(n.time)}</i> ${n.text}</li>`).join("") || `<li class='none'>${L("Noch nichts.", "Nothing yet.")}</li>`}</ul>
+        <h3>${L("Notizen", "Notes")}</h3>
         <ul class="tips">${tips.map((t) => `<li>${t}</li>`).join("")}</ul>
-        <p class="hint">[Tab] schließen · Mausrad scrollen</p>
+        <p class="hint">${L("[Tab] schließen · Mausrad scrollen", "[Tab] close · scroll with mouse wheel")}</p>
       </div>
       <div class="jcol pics">
-        <h3>Wildkameras</h3><div class="grid">${imgs(G.camShots)}</div>
-        <h3>Fotos</h3><div class="grid">${imgs(G.photos)}</div>
+        <h3>${L("Wildkameras", "Trail cameras")}</h3><div class="grid">${imgs(G.camShots)}</div>
+        <h3>${L("Fotos", "Photos")}</h3><div class="grid">${imgs(G.photos)}</div>
       </div>`;
   }
 
@@ -536,13 +544,13 @@ export class Hud {
   storyHTML() {
     const st = G.story;
     if (!G.readHut && !st?.found.size) return "";
-    let h = `<h3>Albrechts Tagebuch – ${st?.found.size ?? 0}/7 Seiten</h3><div class="story">`;
-    if (G.readHut) h += "<p><i>Das Notizbuch aus der Hütte endet am 16. Okt. mitten im Satz. Die letzten Seiten fehlen – herausgerissen.</i></p>";
+    let h = `<h3>${L("Albrechts Tagebuch", "Albrecht's diary")} – ${st?.found.size ?? 0}/7 ${L("Seiten", "pages")}</h3><div class="story">`;
+    if (G.readHut) h += L("<p><i>Das Notizbuch aus der Hütte endet am 16. Okt. mitten im Satz. Die letzten Seiten fehlen – herausgerissen.</i></p>", "<p><i>The notebook from the hut ends on Oct 16 in the middle of a sentence. The last pages are missing – torn out.</i></p>");
     for (const i of [...(st?.found ?? [])].sort((a, b) => a - b)) {
       const p = st.pages[i];
       h += `<p><b>${p.date}</b> ${p.text.split("\n").filter(Boolean).join(" ")}</p>`;
     }
-    if (st && st.found.size < 7) h += `<p class='hint'>Weitere Seiten liegen an seiner Strecke Richtung Höhle (${CFG.LAIR.dir}) – Pfähle mit rot-weißem Absperrband.</p>`;
+    if (st && st.found.size < 7) h += L(`<p class='hint'>Weitere Seiten liegen an seiner Strecke Richtung Höhle (${CFG.LAIR.dir}) – Pfähle mit rot-weißem Absperrband.</p>`, `<p class='hint'>More pages lie along his route towards the cave (${CFG.LAIR.dir}) – posts with red-and-white barrier tape.</p>`);
     return h + "</div>";
   }
 
@@ -551,20 +559,23 @@ export class Hud {
     $("hud").classList.add("hidden");
     $("end").classList.remove("hidden");
     const T = {
-      kill: ["Der Hohle ist tot.", "Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise."],
-      escape: ["Entkommen – mit den Beweisen.", `Der Hubschrauber hebt ab. Unter dir versinkt der Schattentann im Nebel, und für einen Moment glaubst du, zwischen den Stämmen zwei helle Augen zu sehen. In deinem Rucksack: ${G.evidence} Beweispunkte, Fotos, Abdrücke, Haare. Es lebt noch. Aber jetzt weiß die Welt davon.`],
-      death: ["Der Wald hat dich geholt.", "Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang."],
+      kill: L(["Der Hohle ist tot.", "Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise."],
+        ["The Hollow One is dead.", "At dawn it lies between the firs, bigger than any animal you have ever seen. No one in the valley will believe you. But you have the evidence."]),
+      escape: L(["Entkommen – mit den Beweisen.", `Der Hubschrauber hebt ab. Unter dir versinkt der Schattentann im Nebel, und für einen Moment glaubst du, zwischen den Stämmen zwei helle Augen zu sehen. In deinem Rucksack: ${G.evidence} Beweispunkte, Fotos, Abdrücke, Haare. Es lebt noch. Aber jetzt weiß die Welt davon.`],
+        ["Escaped – with the evidence.", `The helicopter lifts off. Below you the Schattentann sinks into the fog, and for a moment you think you see two pale eyes between the trunks. In your backpack: ${G.evidence} evidence points, photos, casts, hair. It is still alive. But now the world knows.`]),
+      death: L(["Der Wald hat dich geholt.", "Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang."],
+        ["The forest took you.", "Later they only find your camp. The fire is out, the trail cameras smashed. In the mud next to it: footprints, almost fifty centimetres long."]),
     }[kind] || ["", ""];
     $("endTitle").textContent = T[0];
     // Albrechts Schicksal: je nachdem, wie viel man herausgefunden hat
     const st = G.story;
     const pages = st?.found.size ?? 0;
-    if (st?.remainsFound) T[1] += " Albrechts Hut hast du mitgenommen. Seine Familie wird endlich wissen, was geschah.";
-    else if (pages >= 4) T[1] += " Was mit Albrecht geschehen ist, ahnst du aus seinen Seiten. Gefunden hast du ihn nicht.";
-    const diff = G.D?.name ? ` · Schwierigkeit: ${G.D.name}` : "";
+    if (st?.remainsFound) T[1] += L(" Albrechts Hut hast du mitgenommen. Seine Familie wird endlich wissen, was geschah.", " You took Albrecht's hat with you. His family will finally know what happened.");
+    else if (pages >= 4) T[1] += L(" Was mit Albrecht geschehen ist, ahnst du aus seinen Seiten. Gefunden hast du ihn nicht.", " From his pages you can guess what happened to Albrecht. You never found him.");
+    const diff = G.D?.name ? ` · ${L("Schwierigkeit", "Difficulty")}: ${G.D.name}` : "";
     $("endText").innerHTML = T[1]
-      + `<br><br><span class="stats">Fotos: ${s.photos} · Schüsse: ${s.shots} (Treffer ${s.hits}) · Sichtungen: ${s.sightings}`
-      + `<br>Albrechts Seiten: ${pages}/7${G.hunt?.nestBurned ? " · Nest verbrannt" : ""}${diff}</span>`;
+      + L(`<br><br><span class="stats">Fotos: ${s.photos} · Schüsse: ${s.shots} (Treffer ${s.hits}) · Sichtungen: ${s.sightings}`, `<br><br><span class="stats">Photos: ${s.photos} · Shots: ${s.shots} (hits ${s.hits}) · Sightings: ${s.sightings}`)
+      + `<br>${L("Albrechts Seiten", "Albrecht's pages")}: ${pages}/7${G.hunt?.nestBurned ? L(" · Nest verbrannt", " · nest burned") : ""}${diff}</span>`;
     G.runlog?.renderReview($("endReview")); // Rückblick: Kacheln, Verlauf, wichtige Momente
   }
 }

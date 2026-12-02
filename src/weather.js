@@ -5,12 +5,13 @@ import * as THREE from "three";
 import { G } from "./state.js";
 import { floorAt } from "./world.js";
 import { lerp } from "./util.js";
+import { L } from "./i18n.js";
 
 export const KINDS = {
-  klar: { fog: 0, rain: 0, cloud: 0, dark: 0, name: "klar" },
-  nebel: { fog: 1, rain: 0, cloud: 0.35, dark: 0.15, name: "Nebel" },
-  regen: { fog: 0.3, rain: 1, cloud: 0.9, dark: 0.35, name: "Regen" },
-  gewitter: { fog: 0.4, rain: 1, cloud: 1, dark: 0.5, name: "Gewitter" },
+  klar: { fog: 0, rain: 0, cloud: 0, dark: 0, name: L("klar", "clear") },
+  nebel: { fog: 1, rain: 0, cloud: 0.35, dark: 0.15, name: L("Nebel", "fog") },
+  regen: { fog: 0.3, rain: 1, cloud: 0.9, dark: 0.35, name: L("Regen", "rain") },
+  gewitter: { fog: 0.4, rain: 1, cloud: 1, dark: 0.5, name: L("Gewitter", "thunderstorm") },
 };
 const N = 2600; // Regenschlieren
 const BOX = 22, TOP = 14;
@@ -63,7 +64,7 @@ export class Weather {
     this.kind = k;
     this.next = G.time + (k === "gewitter" ? 1.5 + Math.random() * 2 : 3 + Math.random() * 5);
     if (G.running && k !== "klar") {
-      const msg = { nebel: "Nebel zieht auf. Die Sicht wird schlecht – für dich und für es.", regen: "Es beginnt zu regnen. Alte Spuren werden weggewaschen, neue drücken sich tief in den Schlamm.", gewitter: "Ein Gewitter. Bei jedem Blitz siehst du für einen Moment, was zwischen den Bäumen steht." }[k];
+      const msg = { nebel: L("Nebel zieht auf. Die Sicht wird schlecht – für dich und für es.", "Fog is rolling in. Visibility is getting poor – for you and for it."), regen: L("Es beginnt zu regnen. Alte Spuren werden weggewaschen, neue drücken sich tief in den Schlamm.", "It starts to rain. Old tracks get washed away, new ones press deep into the mud."), gewitter: L("Ein Gewitter. Bei jedem Blitz siehst du für einen Moment, was zwischen den Bäumen steht.", "A thunderstorm. With every flash of lightning you see for a moment what is standing between the trees.") }[k];
       G.hud.note(msg, 7);
     }
   }

@@ -6,6 +6,7 @@ import { resolveCircle, lineBlocked, queryColliders } from "./world.js";
 import { clamp, lerp, rand, chance, angleDiff, pick } from "./util.js";
 import { CreatureBody } from "./creatureBody.js";
 import { startScare, sScare } from "./scares.js";
+import { L } from "./i18n.js";
 
 const DMG = { head: 70, chest: 30, legs: 18 };
 // Balancing (per Zeitraffer-Simulation abgestimmt)
@@ -251,9 +252,9 @@ export class Creature extends CreatureBody {
     if (p > this.phase) {
       const msg = [
         "",
-        "Du spürst, dass du beobachtet wirst. Es weiß jetzt, dass du hier bist.",
-        "Es wird mutiger. Es kommt näher, als dir lieb ist.",
-        "Es jagt dich. Nicht einmal das Lagerfeuer hält es noch fern.",
+        L("Du spürst, dass du beobachtet wirst. Es weiß jetzt, dass du hier bist.", "You feel watched. It knows you're here now."),
+        L("Es wird mutiger. Es kommt näher, als dir lieb ist.", "It's getting bolder. It comes closer than you'd like."),
+        L("Es jagt dich. Nicht einmal das Lagerfeuer hält es noch fern.", "It is hunting you. Not even the campfire keeps it away anymore."),
       ][p];
       G.hud.note(msg, 8, true);
     }
@@ -274,8 +275,8 @@ export class Creature extends CreatureBody {
       const kind = this.phase >= 3 && chance(0.4) ? "name" : chance(0.5) ? "hallo" : "hilfe";
       G.audio.mimicVoice(this.pos.clone().setY(this.pos.y + 2.2), kind);
       this.mimicCount = (this.mimicCount || 0) + 1;
-      if (this.mimicCount === 1) setTimeout(() => G.hud.note("Eine Stimme. Ein Mensch? Hier draußen, mitten in der Nacht …", 7, true), 1400);
-      else if (kind === "name" && !this.nameNoted) { this.nameNoted = true; setTimeout(() => G.hud.note("Es ruft – mit einer Stimme, die fast wie deine klingt.", 7, true), 1400); }
+      if (this.mimicCount === 1) setTimeout(() => G.hud.note(L("Eine Stimme. Ein Mensch? Hier draußen, mitten in der Nacht …", "A voice. A person? Out here, in the middle of the night …"), 7, true), 1400);
+      else if (kind === "name" && !this.nameNoted) { this.nameNoted = true; setTimeout(() => G.hud.note(L("Es ruft – mit einer Stimme, die fast wie deine klingt.", "It's calling – with a voice that sounds almost like yours."), 7, true), 1400); }
       if (chance(0.5)) this.setState("stalk", { timer: rand(20, 35), offset: rand(-0.9, 0.9), dist: 40 });
     } else {
       // Klopfen von einem Ort, an dem es NICHT ist – führt die Peilung in die Irre
@@ -292,7 +293,7 @@ export class Creature extends CreatureBody {
     if (pd < 12 || pd > 48 || !chance(0.65)) return;
     const pos = this.pos.clone().setY(this.pos.y + 0.2);
     setTimeout(() => G.audio.footstepAt(pos, "leaves", 0.7), rand(160, 300));
-    if (!this.stepNoted && pd < 40) { this.stepNoted = true; setTimeout(() => G.hud.note("Hinter dir … Schritte. Im selben Takt wie deine.", 6, true), 900); }
+    if (!this.stepNoted && pd < 40) { this.stepNoted = true; setTimeout(() => G.hud.note(L("Hinter dir … Schritte. Im selben Takt wie deine.", "Behind you … footsteps. In step with yours."), 6, true), 900); }
   }
 
   /** Geisterfunk: nachts rauscht das Funkgerät im Bauwagen – niemand hat gerufen */
@@ -304,7 +305,7 @@ export class Creature extends CreatureBody {
     if (this.ghostT > 0) return;
     this.ghostT = rand(150, 300);
     G.audio.ghostRadio(radio.pos);
-    if (!this.ghostNoted) { this.ghostNoted = true; setTimeout(() => G.hud.note("Das Funkgerät rauscht. „Hier … Talbach …“ – aber Talbach hat nicht gerufen.", 8, true), 2200); }
+    if (!this.ghostNoted) { this.ghostNoted = true; setTimeout(() => G.hud.note(L("Das Funkgerät rauscht. „Hier … Talbach …“ – aber Talbach hat nicht gerufen.", "The radio hisses. 'Talbach … here …' – but Talbach didn't call."), 8, true), 2200); }
   }
 
   // ---------------- Überfall aufs Camp ----------------
@@ -417,7 +418,7 @@ export class Creature extends CreatureBody {
     }
     if (this.encounterDmg >= 110 || this.hp < this.maxHp * 0.22) {
       this.setState("flee");
-      G.hud.note("Es flieht! Es blutet... die Spur führt zurück zu seinem Versteck.", 6);
+      G.hud.note(L("Es flieht! Es blutet... die Spur führt zurück zu seinem Versteck.", "It's fleeing! It's bleeding... the trail leads back to its hiding place."), 6);
       return;
     }
     if (["roam", "stalk", "freeze", "bait", "investigate", "rest", "hunt", "sabotage", "throw", "leave"].includes(this.state)) {
@@ -443,7 +444,7 @@ export class Creature extends CreatureBody {
     this.anger = Math.max(this.anger, 1);
     this.setState("trapped", { trap });
     this.roar();
-    G.hud.note("Ein metallisches Schnappen... dann ein Brüllen, das durch den ganzen Wald hallt.", 6);
+    G.hud.note(L("Ein metallisches Schnappen... dann ein Brüllen, das durch den ganzen Wald hallt.", "A metallic snap... then a roar that echoes through the whole forest."), 6);
     if (this.hp <= 0) this.die();
   }
 
@@ -485,10 +486,10 @@ export class Creature extends CreatureBody {
           G.bearings = (G.bearings || []).filter((b) => G.time - b.time < 3).slice(-3);
           G.bearings.push({ x: f.x, z: f.z, ang, time: G.time });
           const deg = ((Math.atan2(this.pos.x - f.x, -(this.pos.z - f.z)) * 180) / Math.PI + 360) % 360;
-          const dirs = ["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"];
+          const dirs = L(["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"], ["the north", "the northeast", "the east", "the southeast", "the south", "the southwest", "the west", "the northwest"]);
           const dir = dirs[Math.round(deg / 45) % 8];
-          const hint = G.bearings.length >= 2 ? " Wo sich die Linien kreuzen, ist es." : " Klopf an einem zweiten Ort – wo sich die Linien kreuzen, ist es.";
-          G.hud.note(`Antwort aus ${dir}. Peilung auf der Karte [M] eingetragen.${hint}`, 8);
+          const hint = G.bearings.length >= 2 ? L(" Wo sich die Linien kreuzen, ist es.", " Where the lines cross, that's where it is.") : L(" Klopf an einem zweiten Ort – wo sich die Linien kreuzen, ist es.", " Knock at a second spot – where the lines cross, that's where it is.");
+          G.hud.note(L(`Antwort aus ${dir}. Peilung auf der Karte [M] eingetragen.${hint}`, `Answer from ${dir}. Bearing marked on the map [M].${hint}`), 8);
         }
         this.pendingKnock = null;
       }
@@ -619,7 +620,7 @@ export class Creature extends CreatureBody {
         cam.group.children[0].rotation.z = 1.3;
         cam.group.children[0].position.y = 0.1;
         G.audio.crash(cam.pos);
-        setTimeout(() => G.hud.note(`Wildkamera ${cam.num}: Signal verloren.`, 5), 1500);
+        setTimeout(() => G.hud.note(L(`Wildkamera ${cam.num}: Signal verloren.`, `Trail camera ${cam.num}: signal lost.`), 5), 1500);
         this.setState("roam");
       }
       return;
@@ -789,7 +790,7 @@ export class Creature extends CreatureBody {
         } else {
           G.audio.woodBang(this.pos);
           p.shake = Math.max(p.shake, 0.9);
-          G.hud.note("Es hämmert gegen den Wagen! Bleib weg von der Tür.", 5, true);
+          G.hud.note(L("Es hämmert gegen den Wagen! Bleib weg von der Tür.", "It's hammering against the trailer! Stay away from the door."), 5, true);
         }
         this.setState(chance(0.6) ? "leave" : "stalk", { timer: rand(14, 24), offset: rand(-1, 1), dist: 30 });
       }

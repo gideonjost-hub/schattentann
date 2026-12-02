@@ -6,17 +6,18 @@ import { heightAt } from "./terrain.js";
 import { lineBlocked, groundAt } from "./world.js";
 import { clamp, lerp, fmtTime, smoothstep } from "./util.js";
 import { buildArm, GRIPS } from "./hands.js";
+import { L } from "./i18n.js";
 
 export const SLOTS = [
-  { id: "rifle", name: "Gewehr" },
-  { id: "camera", name: "Kamera" },
-  { id: "trailcam", name: "Wildkamera" },
-  { id: "trap", name: "Bärenfalle" },
-  { id: "bait", name: "Köder" },
-  { id: "flare", name: "Leuchtfackel" },
-  { id: "binoculars", name: "Fernglas" },
-  { id: "knocker", name: "Klopfholz" },
-  { id: "lure", name: "Lockruf" },
+  { id: "rifle", name: L("Gewehr", "Rifle") },
+  { id: "camera", name: L("Kamera", "Camera") },
+  { id: "trailcam", name: L("Wildkamera", "Trail camera") },
+  { id: "trap", name: L("Bärenfalle", "Bear trap") },
+  { id: "bait", name: L("Köder", "Bait") },
+  { id: "flare", name: L("Leuchtfackel", "Flare") },
+  { id: "binoculars", name: L("Fernglas", "Binoculars") },
+  { id: "knocker", name: L("Klopfholz", "Knocking stick") },
+  { id: "lure", name: L("Lockruf", "Lure call") },
 ];
 
 const MAX = { trailcam: 3, trap: 2, bait: 3, flare: 3, reserve: 20 };
@@ -324,7 +325,7 @@ export class Items {
 
   addAmmo(n) {
     this.reserve = Math.min(MAX.reserve + 10, this.reserve + n);
-    G.hud.note(`+${n} Patronen.`);
+    G.hud.note(`+${n} ${L("Patronen", "rounds")}.`);
     G.audio.click();
   }
 
@@ -332,7 +333,7 @@ export class Items {
     // Lieferung der Försterei (per Funk bestellt) hat Vorrang
     if (G.progress?.collectDelivery()) return;
     if (G.crateReadyDay > G.day) {
-      G.hud.note("Die Kiste ist leer. Morgen früh kommt Nachschub.");
+      G.hud.note(L("Die Kiste ist leer. Morgen früh kommt Nachschub.", "The crate is empty. More supplies arrive tomorrow morning."));
       return;
     }
     G.crateReadyDay = G.day + 1;
@@ -346,25 +347,25 @@ export class Items {
     this.counts.flare = Math.max(this.counts.flare, MAX.flare);
     this.counts.plaster = Math.max(this.counts.plaster || 0, 2);
     if (G.camp) G.camp.cans = Math.max(G.camp.cans, 1);
-    G.hud.note("Ausrüstung aufgefüllt: Munition, Batterien, Köder, Fackeln, Gips, 1 Benzinkanister.");
+    G.hud.note(L("Ausrüstung aufgefüllt: Munition, Batterien, Köder, Fackeln, Gips, 1 Benzinkanister.", "Equipment restocked: ammo, batteries, bait, flares, plaster, 1 fuel can."));
     G.audio.click();
   }
 
   rest() {
     const t = G.time % 24;
     if (!(t >= 6 && t < 18.5)) {
-      G.hud.note("Nachts schläft hier draußen niemand.");
+      G.hud.note(L("Nachts schläft hier draußen niemand.", "Nobody sleeps out here at night."));
       return;
     }
     if (G.creature.distanceToPlayer() < 70) {
-      G.hud.note("Du kannst nicht ruhen... irgendetwas ist ganz in der Nähe.");
+      G.hud.note(L("Du kannst nicht ruhen... irgendetwas ist ganz in der Nähe.", "You can't rest... something is very close."));
       return;
     }
     G.hud.fadeOut(() => {
       G.time = Math.floor(G.time / 24) * 24 + 19;
       G.player.health = 100;
       G.player.stamina = 100;
-      G.hud.note("Du wachst auf. Die Sonne geht bald unter.");
+      G.hud.note(L("Du wachst auf. Die Sonne geht bald unter.", "You wake up. The sun will set soon."));
     });
   }
 
@@ -408,7 +409,7 @@ export class Items {
       } else if (lmbHit && this.cool <= 0) {
         if (this.mag > 0) this.fire();
         else if (this.reserve > 0) { this.reloading = 2.0; G.audio.reload(Math.min(5, this.reserve)); } // leer: automatisch nachladen
-        else { G.audio.dryFire(); this.cool = 0.3; G.hud.note("Keine Munition mehr. Nachschub an der Kiste im Camp.", 4); }
+        else { G.audio.dryFire(); this.cool = 0.3; G.hud.note(L("Keine Munition mehr. Nachschub an der Kiste im Camp.", "Out of ammo. More at the crate in camp."), 4); }
       }
     } else if (id === "camera") {
       if (lmbHit && this.cool <= 0) this.takePhoto();
@@ -537,23 +538,23 @@ export class Items {
         if (G.clock - this.lastCreaturePhoto > 25 && this.creaturePhotos < 3) {
           this.lastCreaturePhoto = G.clock;
           this.creaturePhotos++;
-          results.push({ text: `Foto: Der Hohle (${Math.round(info.dist)} m)`, points: 6 });
+          results.push({ text: L(`Foto: Der Hohle (${Math.round(info.dist)} m)`, `Photo: the Hollow One (${Math.round(info.dist)} m)`), points: 6 });
           G.stats.sightings++;
         } else {
-          results.push({ text: "Noch ein Foto vom Hohlen", points: 0 });
+          results.push({ text: L("Noch ein Foto vom Hohlen", "Another photo of the Hollow One"), points: 0 });
         }
       }
     }
     results.push(...G.clues.photoCheck(origin, dir));
 
-    const label = results.length ? results.map((r) => r.text).join(" · ") : "Nichts Besonderes";
+    const label = results.length ? results.map((r) => r.text).join(" · ") : L("Nichts Besonderes", "Nothing special");
     G.requestCapture((canvas) => {
       G.photos.unshift({ url: canvas.toDataURL("image/jpeg", 0.8), label, time: G.time, day: G.day });
       if (G.photos.length > 24) G.photos.pop();
     });
     let gained = 0;
     for (const r of results) if (r.points > 0) { G.addEvidence(r.text, r.points); gained += r.points; }
-    if (!gained) G.hud.note(results.length ? label : "Foto gespeichert. Nichts Ungewöhnliches darauf.");
+    if (!gained) G.hud.note(results.length ? label : L("Foto gespeichert. Nichts Ungewöhnliches darauf.", "Photo saved. Nothing unusual on it."));
   }
 
   // ---------- Platzieren ----------
@@ -567,8 +568,8 @@ export class Items {
   place(type) {
     const useMeat = type === "bait" && this.counts.meat > 0; // Fleisch zuerst: viel stärkerer Köder
     if ((useMeat ? this.counts.meat : this.counts[type]) <= 0) {
-      G.hud.note(type === "lure" ? "Noch kein Lockruf. Die Försterei schickt einen ab 12 gemeldeten Beweispunkten (Funkgerät im Bauwagen)."
-        : `Keine ${this.slot.name} mehr. Hol Nachschub im Camp.`);
+      G.hud.note(type === "lure" ? L("Noch kein Lockruf. Die Försterei schickt einen ab 12 gemeldeten Beweispunkten (Funkgerät im Bauwagen).", "No lure call yet. The forestry office sends one from 12 reported evidence points (radio in the trailer).")
+        : L(`Keine ${this.slot.name} mehr. Hol Nachschub im Camp.`, `No ${this.slot.name.toLowerCase()} left. Get more at camp.`));
       this.cool = 0.5;
       return;
     }
@@ -581,11 +582,11 @@ export class Items {
     this.useAnim = 1;
     G.audio.place(type);
     const names = {
-      trailcam: `Wildkamera ${obj.num} aufgestellt.`,
-      trap: G.progress?.heavyTrap ? "Schweres Fangeisen gespannt." : "Bärenfalle gespannt.",
-      bait: (useMeat ? "Frisches Fleisch ausgelegt. Der Geruch lockt es schon in der Dämmerung – und von weit her." : "Dosenköder ausgelegt. Nachts lockt der Geruch.")
-        + (G.player.inCamp ? " Aber so nah am Feuer traut es sich nicht heran." : ""),
-      lure: "Lockruf aufgestellt. Nachts ruft er alle paar Minuten in den Wald.",
+      trailcam: L(`Wildkamera ${obj.num} aufgestellt.`, `Trail camera ${obj.num} set up.`),
+      trap: G.progress?.heavyTrap ? L("Schweres Fangeisen gespannt.", "Heavy leg-hold trap set.") : L("Bärenfalle gespannt.", "Bear trap set."),
+      bait: (useMeat ? L("Frisches Fleisch ausgelegt. Der Geruch lockt es schon in der Dämmerung – und von weit her.", "Fresh meat put out. The smell draws it in already at dusk – and from far away.") : L("Dosenköder ausgelegt. Nachts lockt der Geruch.", "Canned bait put out. At night the smell draws it in."))
+        + (G.player.inCamp ? L(" Aber so nah am Feuer traut es sich nicht heran.", " But this close to the fire it won't dare come near.") : ""),
+      lure: L("Lockruf aufgestellt. Nachts ruft er alle paar Minuten in den Wald.", "Lure call set up. At night it calls into the forest every few minutes."),
     };
     G.hud.note(names[type]);
     G.progress?.onPlace(type, obj);
@@ -644,7 +645,7 @@ export class Items {
   pickUp(obj) {
     this.scene.remove(obj.group);
     G.placed.splice(G.placed.indexOf(obj), 1);
-    if (obj.type === "trailcam" && obj.broken) { G.hud.note("Die Wildkamera ist zerstört."); return; }
+    if (obj.type === "trailcam" && obj.broken) { G.hud.note(L("Die Wildkamera ist zerstört.", "The trail camera is destroyed.")); return; }
     if (obj.type === "bait" && obj.eaten) return;
     if (obj.type === "bait" && obj.strong) this.counts.meat++;
     else this.counts[obj.type]++;
@@ -694,7 +695,7 @@ export class Items {
         if (Math.hypot(p.x - o.pos.x, p.z - o.pos.z) < 0.45) {
           this.snapTrap(o);
           G.player.damage(25);
-          G.hud.note("Au! Du bist in deine eigene Falle getreten.");
+          G.hud.note(L("Au! Du bist in deine eigene Falle getreten.", "Ouch! You stepped into your own trap."));
         }
       }
     }
@@ -760,7 +761,7 @@ export class Items {
     ctx.putImageData(img, 0, 0);
     ctx.font = "10px monospace";
     ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.fillText(`CAM${o.num}  TAG ${G.day}  ${fmtTime(G.time)}  ${night ? "IR" : ""}${live ? "  LIVE" : ""}`, 6, H - 6);
+    ctx.fillText(L(`CAM${o.num}  TAG ${G.day}  ${fmtTime(G.time)}  ${night ? "IR" : ""}${live ? "  LIVE" : ""}`, `CAM${o.num}  DAY ${G.day}  ${fmtTime(G.time)}  ${night ? "IR" : ""}${live ? "  LIVE" : ""}`), 6, H - 6);
     return cv;
   }
 
@@ -768,17 +769,17 @@ export class Items {
     o.cool = 18;
     const cv = this.renderCamCanvas(o, document.createElement("canvas"));
     const shotUrl = cv.toDataURL("image/jpeg", 0.85);
-    G.camShots.unshift({ url: shotUrl, label: `Wildkamera ${o.num} – Tag ${G.day}, ${fmtTime(G.time)}` });
+    G.camShots.unshift({ url: shotUrl, label: L(`Wildkamera ${o.num} – Tag ${G.day}, ${fmtTime(G.time)}`, `Trail camera ${o.num} – day ${G.day}, ${fmtTime(G.time)}`) });
     if (G.camShots.length > 20) G.camShots.pop();
     // Bild direkt als kleines Funkbild einblenden (alle Aufnahmen später im Tagebuch [Tab])
     G.hud.showCamShot?.(shotUrl, `WILDKAMERA ${o.num} · ${fmtTime(G.time)}`);
-    G.hud.note(`Wildkamera ${o.num} hat etwas fotografiert. Alle Aufnahmen: Tagebuch [Tab].`);
+    G.hud.note(L(`Wildkamera ${o.num} hat etwas fotografiert. Alle Aufnahmen: Tagebuch [Tab].`, `Trail camera ${o.num} took a picture. All pictures: journal [Tab].`));
     G.audio.beep();
     o.lastTrig = G.clock;
     if (target.who === "creature") G.progress?.onCamCreature(o);
     if (target.who === "creature" && o.nightHit !== G.nights) {
       o.nightHit = G.nights;
-      G.addEvidence(`Wildkamera ${o.num}: große, aufrechte Gestalt`, 4);
+      G.addEvidence(L(`Wildkamera ${o.num}: große, aufrechte Gestalt`, `Trail camera ${o.num}: large, upright figure`), 4);
     }
   }
 
@@ -810,7 +811,7 @@ export class Items {
     };
     G.flares.push(f);
     G.audio.flare(f.pos);
-    G.hud.note("Leuchtfackel geworfen. Licht hält es auf Abstand.");
+    G.hud.note(L("Leuchtfackel geworfen. Licht hält es auf Abstand.", "Flare thrown. Light keeps it at a distance."));
   }
 
   extinguish(f) {
@@ -864,10 +865,10 @@ export class Items {
     };
     for (const it of G.world.interactables) consider(it.pos, it.label(), it.use, 3);
     for (const o of G.placed) {
-      const names = { trailcam: `Wildkamera ${o.num} abbauen`, trap: o.armed ? "Falle aufheben" : "Zugeschnappte Falle aufheben", bait: o.eaten ? "Reste" : o.strong ? "Fleisch aufheben" : "Köder aufheben", lure: "Lockruf abbauen" };
+      const names = { trailcam: L(`Wildkamera ${o.num} abbauen`, `Take down trail camera ${o.num}`), trap: o.armed ? L("Falle aufheben", "Pick up trap") : L("Zugeschnappte Falle aufheben", "Pick up sprung trap"), bait: o.eaten ? L("Reste", "Leftovers") : o.strong ? L("Fleisch aufheben", "Pick up meat") : L("Köder aufheben", "Pick up bait"), lure: L("Lockruf abbauen", "Take down lure call") };
       const p = o.pos.clone();
       p.y += o.type === "trailcam" ? 1.0 : 0.1;
-      consider(p, o.broken ? "Zerstörte Wildkamera entfernen" : names[o.type], () => this.pickUp(o));
+      consider(p, o.broken ? L("Zerstörte Wildkamera entfernen", "Remove destroyed trail camera") : names[o.type], () => this.pickUp(o));
     }
     for (const c of G.clues.interactables()) consider(c.pos, c.label, c.use, 3.2);
     for (const c of G.wildlife.interactables?.() || []) consider(c.pos, c.label, c.use, 3);

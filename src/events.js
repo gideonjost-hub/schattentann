@@ -7,13 +7,14 @@ import * as THREE from "three";
 import { CFG, G } from "./state.js";
 import { heightAt } from "./terrain.js";
 import { rand, chance, pick, compassName } from "./util.js";
+import { L } from "./i18n.js";
 
 const TASKS = {
-  kadaver: (dir, m) => `»Talbach an Bauwagen. Ein Jäger hat ${m} Meter ${dir} vom Camp ein gerissenes Reh gefunden. So was hat er noch nie gesehen. Schauen Sie es sich an und machen Sie Fotos. Ende.«`,
-  sichtung: (dir, m) => `»Talbach hier. Zwei Wanderer haben letzte Nacht ${m} Meter ${dir} vom Camp etwas Großes gesehen. Aufrecht, sagen sie. Prüfen Sie, ob es Spuren gibt. Ende.«`,
-  kamera: (dir, m) => `»Talbach. ${m} Meter ${dir} vom Camp gibt es einen alten Wildwechsel. Stellen Sie dort eine Wildkamera auf, dann sehen wir mehr. Ende.«`,
+  kadaver: (dir, m) => L(`»Talbach an Bauwagen. Ein Jäger hat ${m} Meter ${dir} vom Camp ein gerissenes Reh gefunden. So was hat er noch nie gesehen. Schauen Sie es sich an und machen Sie Fotos. Ende.«`, `\u201CTalbach to trailer. A hunter found a torn-apart deer ${m} metres ${dir} of the camp. Says he's never seen anything like it. Go take a look and take photos. Over.\u201D`),
+  sichtung: (dir, m) => L(`»Talbach hier. Zwei Wanderer haben letzte Nacht ${m} Meter ${dir} vom Camp etwas Großes gesehen. Aufrecht, sagen sie. Prüfen Sie, ob es Spuren gibt. Ende.«`, `\u201CTalbach here. Two hikers saw something big last night, ${m} metres ${dir} of the camp. Upright, they say. Check whether there are tracks. Over.\u201D`),
+  kamera: (dir, m) => L(`»Talbach. ${m} Meter ${dir} vom Camp gibt es einen alten Wildwechsel. Stellen Sie dort eine Wildkamera auf, dann sehen wir mehr. Ende.«`, `\u201CTalbach. There's an old game trail ${m} metres ${dir} of the camp. Set up a trail camera there, then we'll see more. Over.\u201D`),
 };
-const DONE = { kadaver: "Riss fotografiert", sichtung: "Spur der Sichtung fotografiert", kamera: "Wildkamera am Wechsel aufgestellt" };
+const DONE = { kadaver: L("Riss fotografiert", "kill photographed"), sichtung: L("Spur der Sichtung fotografiert", "sighting tracks photographed"), kamera: L("Wildkamera am Wechsel aufgestellt", "trail camera set up at the game trail") };
 
 export class Events {
   constructor() {
@@ -67,8 +68,8 @@ export class Events {
     const msg = TASKS[kind](dirWord(dir), m);
     G.audio.radioSquelch?.(0.3);
     G.audio.radioVoice?.(Math.min(4.5, 1.2 + msg.length / 45));
-    G.hud.note(`Funk: ${msg} (Ort auf der Karte [M] als ! markiert)`, 14, true);
-    G.runlog?.add("task", `Auftrag: ${{ kadaver: "Riss ansehen", sichtung: "Sichtung prüfen", kamera: "Wildkamera aufstellen" }[kind]}`);
+    G.hud.note(L(`Funk: ${msg} (Ort auf der Karte [M] als ! markiert)`, `Radio: ${msg} (spot marked on the map [M] with !)`), 14, true);
+    G.runlog?.add("task", `${L("Auftrag", "Task")}: ${{ kadaver: L("Riss ansehen", "Look at the kill"), sichtung: L("Sichtung prüfen", "Check the sighting"), kamera: L("Wildkamera aufstellen", "Set up a trail camera") }[kind]}`);
   }
 
   isDone(T) {
@@ -84,8 +85,8 @@ export class Events {
     this.task.done = true;
     G.items.reserve += 5;
     G.audio.radioSquelch?.(0.2);
-    G.hud.note("Funk: »Gute Arbeit, das hilft uns weiter. In der Kiste liegen fünf Patronen extra für Sie. Ende.« (+5 Patronen)", 8);
-    G.addEvidence(`Auftrag der Försterei: ${DONE[this.task.kind]}`, 3);
+    G.hud.note(L("Funk: »Gute Arbeit, das hilft uns weiter. In der Kiste liegen fünf Patronen extra für Sie. Ende.« (+5 Patronen)", "Radio: \u201CGood work, that helps us. There are five extra rounds for you in the crate. Over.\u201D (+5 rounds)"), 8);
+    G.addEvidence(L(`Auftrag der Försterei: ${DONE[this.task.kind]}`, `Forestry office task: ${DONE[this.task.kind]}`), 3);
   }
 
   /** Karten-/Kompassmarke des offenen Auftrags */
@@ -103,7 +104,7 @@ export class Events {
       const W = G.weather;
       W.kind = "nebel";
       W.next = G.time + rand(2, 3.5);
-      G.hud.note("Eine Nebelbank kriecht aus dem Tal herauf. In wenigen Minuten siehst du die Hand nicht mehr vor Augen.", 7, true);
+      G.hud.note(L("Eine Nebelbank kriecht aus dem Tal herauf. In wenigen Minuten siehst du die Hand nicht mehr vor Augen.", "A bank of fog creeps up from the valley. In a few minutes you won't be able to see your hand in front of your face."), 7, true);
     } else if (kind === "schrei") {
       const s = G.wildlife.randomSpot(pp.x, pp.z, 120, 220);
       if (!s) return;
@@ -111,16 +112,16 @@ export class Events {
       const c = G.clues.addCarcass(s[0], s[1], true);
       c.born = G.clock;
       const dir = compassName((Math.atan2(s[0] - pp.x, -(s[1] - pp.z)) * 180) / Math.PI);
-      setTimeout(() => G.hud.note(`Ein Schrei aus ${dirWord(dir, true)}, dann Stille. Irgendetwas ist dort gestorben.`, 7, true), 1500);
+      setTimeout(() => G.hud.note(L(`Ein Schrei aus ${dirWord(dir, true)}, dann Stille. Irgendetwas ist dort gestorben.`, `A scream from ${dirWord(dir, true)}, then silence. Something died out there.`), 7, true), 1500);
     } else if (kind === "kamera") {
       const cam = pick(G.placed.filter((o) => o.type === "trailcam" && !o.broken));
       if (!cam) return;
       cam.broken = true;
       cam.group.children[0].rotation.z = 1.3;
       cam.group.children[0].position.y = 0.1;
-      G.hud.note(`Wildkamera ${cam.num}: Signal verloren. Das letzte Bild ist schwarz – bis auf zwei helle Punkte.`, 7, true);
+      G.hud.note(L(`Wildkamera ${cam.num}: Signal verloren. Das letzte Bild ist schwarz – bis auf zwei helle Punkte.`, `Trail camera ${cam.num}: signal lost. The last picture is black – except for two bright dots.`), 7, true);
     }
-    G.runlog?.add("night", { woelfe: "Wölfe in der Nähe", nebel: "Nebelbank", schrei: "Schrei in der Nacht", kamera: "Wildkamera zerstört" }[kind]);
+    G.runlog?.add("night", { woelfe: L("Wölfe in der Nähe", "Wolves nearby"), nebel: L("Nebelbank", "Fog bank"), schrei: L("Schrei in der Nacht", "Scream in the night"), kamera: L("Wildkamera zerstört", "Trail camera destroyed") }[kind]);
   }
 
   toJSON() {
@@ -133,8 +134,10 @@ export class Events {
   }
 }
 
-/** "NO" → "nordöstlich" / "aus Nordosten" */
+/** "NO" → "nordöstlich" / "aus Nordosten" (Englisch: "NE" → "northeast" / "the northeast") */
 function dirWord(c, from = false) {
   const N = { N: ["nördlich", "Norden"], NO: ["nordöstlich", "Nordosten"], O: ["östlich", "Osten"], SO: ["südöstlich", "Südosten"], S: ["südlich", "Süden"], SW: ["südwestlich", "Südwesten"], W: ["westlich", "Westen"], NW: ["nordwestlich", "Nordwesten"] }[c];
+  const E = { N: ["north", "the north"], NE: ["northeast", "the northeast"], E: ["east", "the east"], SE: ["southeast", "the southeast"], S: ["south", "the south"], SW: ["southwest", "the southwest"], W: ["west", "the west"], NW: ["northwest", "the northwest"] }[c];
+  if (E) return E[from ? 1 : 0];
   return N ? N[from ? 1 : 0] : c;
 }

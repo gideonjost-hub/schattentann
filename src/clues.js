@@ -4,6 +4,7 @@ import { CFG, G } from "./state.js";
 import { heightAt, normalAt, inLake } from "./terrain.js";
 import { lineBlocked } from "./world.js";
 import { compassName, mulberry32 } from "./util.js";
+import { L } from "./i18n.js";
 
 const MAX_PRINTS = 500;
 
@@ -59,16 +60,16 @@ const ANIMAL_MAX = 400;
 // w/l = Größe des Abdrucks (m), gap = seitlicher Versatz links/rechts
 const ANIMAL_PRINTS = {
   deer: {
-    w: 0.06, l: 0.085, gap: 0.07, name: "Tierspur",
-    desc: (y) => y ? "Eine winzige Rehfährte, zwei zierliche Schalen: ein Kitz, dicht bei der Mutter." : "Rehfährte: zwei schmale, spitze Schalen, kaum 6 cm lang. Harmlos.",
+    w: 0.06, l: 0.085, gap: 0.07, name: L("Tierspur", "Animal tracks"),
+    desc: (y) => y ? L("Eine winzige Rehfährte, zwei zierliche Schalen: ein Kitz, dicht bei der Mutter.", "Tiny deer tracks, two dainty hooves: a fawn, close to its mother.") : L("Rehfährte: zwei schmale, spitze Schalen, kaum 6 cm lang. Harmlos.", "Deer tracks: two narrow, pointed hooves, barely 6 cm long. Harmless."),
   },
   wolf: {
-    w: 0.1, l: 0.12, gap: 0.06, name: "Tierspur",
-    desc: () => "Wolfsfährte: vier Zehenballen mit Krallen, ein dreieckiger Hauptballen. Mehrere Spuren nebeneinander – ein Rudel.",
+    w: 0.1, l: 0.12, gap: 0.06, name: L("Tierspur", "Animal tracks"),
+    desc: () => L("Wolfsfährte: vier Zehenballen mit Krallen, ein dreieckiger Hauptballen. Mehrere Spuren nebeneinander – ein Rudel.", "Wolf tracks: four toe pads with claws, a triangular main pad. Several trails side by side – a pack."),
   },
   boar: {
-    w: 0.085, l: 0.1, gap: 0.09, name: "Tierspur",
-    desc: (y) => y ? "Kleine, runde Schalenabdrücke – Frischlinge. Die Bache kann nicht weit sein." : "Wildschweinfährte: breite, runde Schalen mit zwei Afterklauen dahinter. Hier zieht eine Rotte durch.",
+    w: 0.085, l: 0.1, gap: 0.09, name: L("Tierspur", "Animal tracks"),
+    desc: (y) => y ? L("Kleine, runde Schalenabdrücke – Frischlinge. Die Bache kann nicht weit sein.", "Small, round hoof prints – piglets. The sow can't be far.") : L("Wildschweinfährte: breite, runde Schalen mit zwei Afterklauen dahinter. Hier zieht eine Rotte durch.", "Wild boar tracks: broad, round hooves with two dewclaws behind. A sounder passes through here."),
   },
 };
 
@@ -259,18 +260,18 @@ export class Clues {
 
   inspectAnimalPrint(p) {
     const age = G.time - p.time;
-    const fresh = age < 1 ? "Ganz frisch." : age < 6 ? "Ein paar Stunden alt." : "Schon älter.";
+    const fresh = age < 1 ? L("Ganz frisch.", "Very fresh.") : age < 6 ? L("Ein paar Stunden alt.", "A few hours old.") : L("Schon älter.", "Older.");
     const dir = compassName((-p.heading * 180) / Math.PI);
     const txt = ANIMAL_PRINTS[p.kind].desc(p.young);
-    G.hud.note(`${txt} ${fresh} Die Fährte führt nach ${dir}.`, 8);
+    G.hud.note(L(`${txt} ${fresh} Die Fährte führt nach ${dir}.`, `${txt} ${fresh} The trail leads ${dir}.`), 8);
   }
 
   addStatic(type, pos, mesh, extra = {}) {
     const defs = {
-      carcass: { name: "Gerissenes Reh", points: 2, desc: "Ein Reh, regelrecht zerrissen. Keine Bissspuren wie von Wölfen. Eher... als hätten Hände es auseinandergezogen." },
-      sticks: { name: "Ast-Konstrukt", points: 2, desc: "Dicke Äste, sorgfältig gegeneinander gestellt. Das war kein Sturm. Etwas markiert hier sein Revier." },
-      scratch: { name: "Kratzspuren", points: 1, desc: "Tiefe Kratzer in der Rinde, fast drei Meter über dem Boden. Kein Bär reicht so hoch." },
-      lair: { name: "Unterschlupf", points: 5, desc: "Ein Unterschlupf zwischen den Felsen. Knochen, ein Nest aus Zweigen, der Gestank von Aas. Hier schläft es." },
+      carcass: { name: L("Gerissenes Reh", "Torn deer"), points: 2, desc: L("Ein Reh, regelrecht zerrissen. Keine Bissspuren wie von Wölfen. Eher... als hätten Hände es auseinandergezogen.", "A deer, literally torn apart. No bite marks like from wolves. More like... hands pulled it apart.") },
+      sticks: { name: L("Ast-Konstrukt", "Branch structure"), points: 2, desc: L("Dicke Äste, sorgfältig gegeneinander gestellt. Das war kein Sturm. Etwas markiert hier sein Revier.", "Thick branches, carefully leaned against each other. That was no storm. Something is marking its territory here.") },
+      scratch: { name: L("Kratzspuren", "Scratch marks"), points: 1, desc: L("Tiefe Kratzer in der Rinde, fast drei Meter über dem Boden. Kein Bär reicht so hoch.", "Deep scratches in the bark, almost three metres above the ground. No bear reaches that high.") },
+      lair: { name: L("Unterschlupf", "Shelter"), points: 5, desc: L("Ein Unterschlupf zwischen den Felsen. Knochen, ein Nest aus Zweigen, der Gestank von Aas. Hier schläft es.", "A shelter between the rocks. Bones, a nest of twigs, the stench of carrion. This is where it sleeps.") },
     };
     const d = defs[type];
     const c = { type, pos, mesh, name: d.name, desc: d.desc, points: d.points, discovered: false, documented: false, ...extra };
@@ -318,7 +319,7 @@ export class Clues {
     g.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
     this.scene.add(g);
     const c = this.addStatic("carcass", new THREE.Vector3(x, y + 0.3, z), g, { fresh, born: G.clock });
-    if (fresh) c.desc = "Ein frisch gerissenes Reh. Das Blut ist noch warm. Es war gerade eben hier.";
+    if (fresh) c.desc = L("Ein frisch gerissenes Reh. Das Blut ist noch warm. Es war gerade eben hier.", "A freshly killed deer. The blood is still warm. It was here just now.");
     return c;
   }
 
@@ -435,7 +436,7 @@ export class Clues {
       if (seen(c.pos, maxD)) {
         c.documented = true;
         c.discovered = true;
-        res.push({ text: `Foto: ${c.name}`, points: c.points });
+        res.push({ text: L(`Foto: ${c.name}`, `Photo: ${c.name}`), points: c.points });
       }
     }
     const done = new Set();
@@ -448,11 +449,11 @@ export class Clues {
         tr.discovered = true;
         tr.x = p.x; tr.z = p.z;
         done.add(p.trackId);
-        res.push({ text: "Foto: riesige Fußspuren", points: 1 });
+        res.push({ text: L("Foto: riesige Fußspuren", "Photo: huge footprints"), points: 1 });
       }
     }
     // Tierfährten: kein Beweis, aber Rückmeldung, was auf dem Foto ist
-    const NAMES = { deer: "Rehfährte", wolf: "Wolfsfährte", boar: "Wildschweinfährte" };
+    const NAMES = { deer: L("Rehfährte", "Deer tracks"), wolf: L("Wolfsfährte", "Wolf tracks"), boar: L("Wildschweinfährte", "Wild boar tracks") };
     const kinds = new Set();
     for (const ap of Object.values(this.animalPrints || {})) {
       for (const p of ap.data) {
@@ -460,10 +461,10 @@ export class Clues {
         if (seen({ x: p.x, y: p.y + 0.05, z: p.z }, 9, 0.85)) kinds.add(p.kind);
       }
     }
-    for (const k of kinds) res.push({ text: `${NAMES[k]} (nur ein Tier, kein Beweis)`, points: 0 });
+    for (const k of kinds) res.push({ text: L(`${NAMES[k]} (nur ein Tier, kein Beweis)`, `${NAMES[k]} (just an animal, no evidence)`), points: 0 });
     // Notizbuch des Försters
     const note = G.world.interactables?.find((i) => i.id === "note");
-    if (note && seen(note.pos, 5, 0.8)) res.push({ text: "Notizbuch des Försters – mit [E] lesen", points: 0 });
+    if (note && seen(note.pos, 5, 0.8)) res.push({ text: L("Notizbuch des Försters – mit [E] lesen", "Forester's notebook – read with [E]"), points: 0 });
     return res;
   }
 
@@ -472,7 +473,7 @@ export class Clues {
     const pp = G.player.pos;
     for (const c of this.list) {
       if (Math.abs(c.pos.x - pp.x) > 5 || Math.abs(c.pos.z - pp.z) > 5) continue;
-      const label = c.type === "scratch" && !c.hair ? "Kratzspuren untersuchen – Haarprobe nehmen" : `${c.name} untersuchen`;
+      const label = c.type === "scratch" && !c.hair ? L("Kratzspuren untersuchen – Haarprobe nehmen", "Examine scratch marks – take a hair sample") : L(`${c.name} untersuchen`, `Examine ${c.name.toLowerCase()}`);
       out.push({ pos: c.pos, label, use: () => this.inspect(c) });
     }
     let best = null, bd = 2.2;
@@ -487,26 +488,26 @@ export class Clues {
       const canCast = tr && !tr.cast && gips > 0;
       out.push({
         pos: new THREE.Vector3(best.x, best.y, best.z),
-        label: canCast ? `Gipsabdruck nehmen (Gips: ${gips})` : "Fußabdruck untersuchen",
+        label: canCast ? L(`Gipsabdruck nehmen (Gips: ${gips})`, `Make a plaster cast (plaster: ${gips})`) : L("Fußabdruck untersuchen", "Examine footprint"),
         use: () => this.inspectPrint(best, canCast),
       });
     }
     else {
       const ap = this.nearestAnimalPrint(pp, 1.8);
-      if (ap) out.push({ pos: new THREE.Vector3(ap.x, ap.y, ap.z), label: `${ANIMAL_PRINTS[ap.kind].name} untersuchen`, use: () => this.inspectAnimalPrint(ap) });
+      if (ap) out.push({ pos: new THREE.Vector3(ap.x, ap.y, ap.z), label: L(`${ANIMAL_PRINTS[ap.kind].name} untersuchen`, `Examine ${ANIMAL_PRINTS[ap.kind].name.toLowerCase()}`), use: () => this.inspectAnimalPrint(ap) });
     }
     return out;
   }
 
   inspect(c) {
     c.discovered = true;
-    const extra = c.documented ? "" : " (Mit der Kamera [2] fotografieren, um es als Beweis zu sichern.)";
+    const extra = c.documented ? "" : L(" (Mit der Kamera [2] fotografieren, um es als Beweis zu sichern.)", " (Photograph it with the camera [2] to secure it as evidence.)");
     G.hud.note(c.desc + extra, 9);
     // Haarprobe: an jedem Kratzbaum einmal
     if (c.type === "scratch" && !c.hair) {
       c.hair = true;
       G.audio.click();
-      G.addEvidence("Haarprobe von einem Kratzbaum – dunkel, grob, fast 20 cm lang", 2);
+      G.addEvidence(L("Haarprobe von einem Kratzbaum – dunkel, grob, fast 20 cm lang", "Hair sample from a scratched tree – dark, coarse, almost 20 cm long"), 2);
     }
   }
 
@@ -518,18 +519,18 @@ export class Clues {
         tr.discovered = true; tr.x = p.x; tr.z = p.z;
         G.items.counts.plaster--;
         G.audio.place?.("bait");
-        G.addEvidence("Gipsabdruck eines Fußabdrucks (48 cm, fünf Zehen)", 3);
+        G.addEvidence(L("Gipsabdruck eines Fußabdrucks (48 cm, fünf Zehen)", "Plaster cast of a footprint (48 cm, five toes)"), 3);
         return;
       }
     }
     const now = G.time;
     const age = now - p.time;
-    const fresh = age < 1 ? "Ganz frisch." : age < 6 ? "Ein paar Stunden alt." : "Schon älter, die Ränder sind verwischt.";
+    const fresh = age < 1 ? L("Ganz frisch.", "Very fresh.") : age < 6 ? L("Ein paar Stunden alt.", "A few hours old.") : L("Schon älter, die Ränder sind verwischt.", "Older, the edges are blurred.");
     const deg = (-p.heading * 180) / Math.PI;
     const dir = compassName(deg);
     const tr = this.tracks.get(p.trackId);
     if (tr) { tr.discovered = true; tr.x = p.x; tr.z = p.z; }
-    G.hud.note(`Ein Fußabdruck, fast 50 cm lang. Fünf Zehen, tief eingedrückt. ${fresh}${(G.weather?.k.rain ?? 0) > 0.5 && age < 2 ? " Im nassen Schlamm gestochen scharf." : ""} Die Spur führt nach ${dir}.` + (tr && !tr.documented ? " [Foto = Beweis]" : ""), 9);
+    G.hud.note(L(`Ein Fußabdruck, fast 50 cm lang. Fünf Zehen, tief eingedrückt. ${fresh}${(G.weather?.k.rain ?? 0) > 0.5 && age < 2 ? " Im nassen Schlamm gestochen scharf." : ""} Die Spur führt nach ${dir}.`, `A footprint, almost 50 cm long. Five toes, pressed in deep. ${fresh}${(G.weather?.k.rain ?? 0) > 0.5 && age < 2 ? " Razor-sharp in the wet mud." : ""} The trail leads ${dir}.`) + (tr && !tr.documented ? L(" [Foto = Beweis]", " [photo = evidence]") : ""), 9);
   }
 
   update() {
@@ -537,7 +538,7 @@ export class Clues {
     for (const c of this.list) {
       if (c.type === "carcass" && c.fresh && G.clock - c.born > 240) {
         c.fresh = false;
-        c.desc = "Ein Reh, regelrecht zerrissen. Keine Bissspuren wie von Wölfen. Eher... als hätten Hände es auseinandergezogen.";
+        c.desc = L("Ein Reh, regelrecht zerrissen. Keine Bissspuren wie von Wölfen. Eher... als hätten Hände es auseinandergezogen.", "A deer, literally torn apart. No bite marks like from wolves. More like... hands pulled it apart.");
       }
     }
   }

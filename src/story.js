@@ -7,18 +7,19 @@ import { heightAt, slopeAt, inLake, forestDensity } from "./terrain.js";
 import { addCollider, removeCollider, CLEARINGS } from "./world.js";
 import { mergeStatic } from "./render/batch.js";
 import { mulberry32 } from "./util.js";
+import { L } from "./i18n.js";
 
 const lam = (c, e = {}) => new THREE.MeshLambertMaterial({ color: c, ...e });
 
 /** Seiten 1–7 (17.–23. Oktober). Seite 4 liegt im Lager, Seite 7 im Unterschlupf. */
 export const PAGES = [
-  { date: "17. Okt.", text: "Ich bin nicht ins Tal gegangen. Heute Nacht hat jemand um Hilfe gerufen, draußen im Wald. Eine Frauenstimme, ganz deutlich. Ich bin mit der Lampe hin. Da war niemand – nur Abdrücke, größer als meine. Ich reiße die Seiten aus und lasse sie an meiner Strecke, falls mich jemand sucht. Die Stellen markiere ich mit Absperrband." },
-  { date: "18. Okt.", text: "Die Rufe kommen jede Nacht, immer aus einer anderen Richtung. Einmal klang es wie das Klopfen, mit dem ich es gerufen habe – aber falsch. Zu schnell. Wie ein Kind, das etwas nachmacht, das es nicht versteht." },
-  { date: "19. Okt.", text: "Es hat meine Schritte nachgemacht. Ich bleibe stehen – es bleibt stehen. Ich gehe weiter – es geht weiter. Vierzig Meter hinter mir, im Dunkeln. Ich habe mich nicht umgedreht. Ich weiß nicht, ob das richtig war." },
-  { date: "20. Okt.", text: "Lager am Hang. Das Funkgerät rauscht nachts, obwohl ich es ausgeschaltet habe. Eine Stimme sagt „Hier Talbach“. Talbach meldet sich nie nach zehn Uhr. Ich habe nicht geantwortet." },
-  { date: "21. Okt.", text: "Es war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch. Es will, dass ich weiß, dass es da war. Ich folge seinen Spuren weiter." },
-  { date: "22. Okt.", text: "Ich habe das Nest gesehen. Unter den Felsen am Fuß der Berge. Dort schläft es, dort heilen seine Wunden. Wer das Nest anzündet, nimmt ihm den einzigen Ort, an dem es sicher ist. Ich habe noch zwei Fackeln." },
-  { date: "23. Okt.", text: "Es hat meinen Namen gerufen. Mit meiner Stimme. Ich stand am Eingang und habe mich selbst aus der Dunkelheit rufen hören.\n\nWenn du das liest: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.\n\n– K. A." },
+  { date: L("17. Okt.", "Oct 17."), text: L("Ich bin nicht ins Tal gegangen. Heute Nacht hat jemand um Hilfe gerufen, draußen im Wald. Eine Frauenstimme, ganz deutlich. Ich bin mit der Lampe hin. Da war niemand – nur Abdrücke, größer als meine. Ich reiße die Seiten aus und lasse sie an meiner Strecke, falls mich jemand sucht. Die Stellen markiere ich mit Absperrband.", "I didn't go down to the valley. Tonight someone called for help, out in the forest. A woman's voice, very clear. I went over with the lamp. There was no one – only footprints, bigger than mine. I'm tearing out the pages and leaving them along my route, in case someone comes looking for me. I'm marking the spots with barrier tape.") },
+  { date: L("18. Okt.", "Oct 18."), text: L("Die Rufe kommen jede Nacht, immer aus einer anderen Richtung. Einmal klang es wie das Klopfen, mit dem ich es gerufen habe – aber falsch. Zu schnell. Wie ein Kind, das etwas nachmacht, das es nicht versteht.", "The calls come every night, always from a different direction. Once it sounded like the knocking I used to call it – but wrong. Too fast. Like a child copying something it doesn't understand.") },
+  { date: L("19. Okt.", "Oct 19."), text: L("Es hat meine Schritte nachgemacht. Ich bleibe stehen – es bleibt stehen. Ich gehe weiter – es geht weiter. Vierzig Meter hinter mir, im Dunkeln. Ich habe mich nicht umgedreht. Ich weiß nicht, ob das richtig war.", "It copied my footsteps. I stop – it stops. I walk on – it walks on. Forty metres behind me, in the dark. I didn't turn around. I don't know if that was right.") },
+  { date: L("20. Okt.", "Oct 20."), text: L("Lager am Hang. Das Funkgerät rauscht nachts, obwohl ich es ausgeschaltet habe. Eine Stimme sagt „Hier Talbach“. Talbach meldet sich nie nach zehn Uhr. Ich habe nicht geantwortet.", "Camp on the slope. The radio hisses at night, even though I switched it off. A voice says 'Talbach here'. Talbach never calls after ten. I didn't answer.") },
+  { date: L("21. Okt.", "Oct 21."), text: L("Es war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch. Es will, dass ich weiß, dass es da war. Ich folge seinen Spuren weiter.", "It was in the camp while I slept. The fire stamped out, the backpack torn open, the lantern broken. All it took was the meat. It wants me to know it was there. I keep following its tracks.") },
+  { date: L("22. Okt.", "Oct 22."), text: L("Ich habe das Nest gesehen. Unter den Felsen am Fuß der Berge. Dort schläft es, dort heilen seine Wunden. Wer das Nest anzündet, nimmt ihm den einzigen Ort, an dem es sicher ist. Ich habe noch zwei Fackeln.", "I have seen the nest. Under the rocks at the foot of the mountains. That's where it sleeps, where its wounds heal. Whoever sets the nest on fire takes away the only place where it is safe. I have two flares left.") },
+  { date: L("23. Okt.", "Oct 23."), text: L("Es hat meinen Namen gerufen. Mit meiner Stimme. Ich stand am Eingang und habe mich selbst aus der Dunkelheit rufen hören.\n\nWenn du das liest: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.\n\n– K. A.", "It called my name. With my voice. I stood at the entrance and heard myself calling from the darkness.\n\nIf you are reading this: don't answer if someone calls you. And don't turn around if someone is walking behind you.\n\n– K. A.") },
 ];
 
 /** Pfahl mit Absperrband und angenagelter Seite */
@@ -235,12 +236,12 @@ export class Story {
     if (m) m.m.userData.page.visible = false;
     this.read(i);
     const n = this.found.size;
-    G.hud.note(n < PAGES.length ? `Albrechts Tagebuch: ${n}/${PAGES.length} Seiten. Die Seiten liegen an seiner Strecke Richtung ${CFG.LAIR.dir} – achte auf rot-weißes Band.` : "Du hast alle Seiten gefunden. Jetzt weißt du, was mit Albrecht geschehen ist.", 8);
+    G.hud.note(n < PAGES.length ? L(`Albrechts Tagebuch: ${n}/${PAGES.length} Seiten. Die Seiten liegen an seiner Strecke Richtung ${CFG.LAIR.dir} – achte auf rot-weißes Band.`, `Albrecht's diary: ${n}/${PAGES.length} pages. The pages lie along his route towards ${CFG.LAIR.dir} – look out for red-and-white tape.`) : L("Du hast alle Seiten gefunden. Jetzt weißt du, was mit Albrecht geschehen ist.", "You have found all the pages. Now you know what happened to Albrecht."), 8);
   }
 
   read(i) {
     const p = PAGES[i];
-    G.hud.showText(`<h2>Albrechts Tagebuch – Seite ${i + 1}</h2><p><b>${p.date}</b> ${p.text.replace(/\n\n/g, "</p><p>")}</p>`);
+    G.hud.showText(L(`<h2>Albrechts Tagebuch – Seite ${i + 1}</h2>`, `<h2>Albrecht's diary – page ${i + 1}</h2>`) + `<p><b>${p.date}</b> ${p.text.replace(/\n\n/g, "</p><p>")}</p>`);
   }
 
   interactables() {
@@ -249,20 +250,20 @@ export class Story {
     for (let i = 0; i < PAGES.length; i++) {
       const pos = this.pagePos(i);
       if (Math.abs(pos.x - pp.x) > 4 || Math.abs(pos.z - pp.z) > 4) continue;
-      out.push({ pos, label: this.found.has(i) ? `Albrechts Seite ${i + 1} nochmal lesen` : "Eine Tagebuchseite – lesen [E]", use: () => this.takePage(i) });
+      out.push({ pos, label: this.found.has(i) ? L(`Albrechts Seite ${i + 1} nochmal lesen`, `Read Albrecht's page ${i + 1} again`) : L("Eine Tagebuchseite – lesen [E]", "A diary page – read [E]"), use: () => this.takePage(i) });
     }
     if (!this.campFound && this.campPos.distanceTo(pp) < 5) {
-      out.push({ pos: this.campPos, label: "Verlassenes Lager untersuchen", use: () => {
+      out.push({ pos: this.campPos, label: L("Verlassenes Lager untersuchen", "Examine abandoned camp"), use: () => {
         this.campFound = true;
-        G.addEvidence("Albrechts verlassenes Lager", 2);
-        G.hud.note("Ein eingefallenes Zelt, die Feuerstelle kalt, der Rucksack aufgerissen. Albrechts Lager. Etwas hat hier gewütet.", 8);
+        G.addEvidence(L("Albrechts verlassenes Lager", "Albrecht's abandoned camp"), 2);
+        G.hud.note(L("Ein eingefallenes Zelt, die Feuerstelle kalt, der Rucksack aufgerissen. Albrechts Lager. Etwas hat hier gewütet.", "A collapsed tent, the fireplace cold, the backpack torn open. Albrecht's camp. Something went on a rampage here."), 8);
       } });
     }
     if (!this.remainsFound && this.remainsPos.distanceTo(pp) < 3.5) {
-      out.push({ pos: this.remainsPos, label: "Ein grüner Hut …", use: () => {
+      out.push({ pos: this.remainsPos, label: L("Ein grüner Hut …", "A green hat …"), use: () => {
         this.remainsFound = true;
-        G.addEvidence("Albrechts Überreste im Unterschlupf", 3);
-        G.hud.note("Sein Hut. Seine Jacke, zerrissen. Seine Stiefel. Albrecht ist nie ins Tal gekommen.", 9, true);
+        G.addEvidence(L("Albrechts Überreste im Unterschlupf", "Albrecht's remains in the shelter"), 3);
+        G.hud.note(L("Sein Hut. Seine Jacke, zerrissen. Seine Stiefel. Albrecht ist nie ins Tal gekommen.", "His hat. His jacket, torn. His boots. Albrecht never made it to the valley."), 9, true);
       } });
     }
     return out;
@@ -285,7 +286,7 @@ export class Story {
       if (i < 0 || this.found.has(i) || this.nearNoted.has(i)) continue;
       if (Math.hypot(m.position.x - pp.x, m.position.z - pp.z) < 35) {
         this.nearNoted.add(i);
-        G.hud.note("Zwischen den Bäumen flattert etwas Rot-Weißes. Absperrband?", 6);
+        G.hud.note(L("Zwischen den Bäumen flattert etwas Rot-Weißes. Absperrband?", "Something red and white is fluttering between the trees. Barrier tape?"), 6);
       }
     }
     // Absperrband flattert im Wind

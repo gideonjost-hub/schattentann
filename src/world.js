@@ -15,6 +15,7 @@ import { buildWater } from "./render/water.js";
 import { barkTexture } from "./render/textures.js";
 import { buildTent, buildPickup, buildCrate } from "./campProps.js";
 import { buildCabin, CABIN } from "./cabin.js";
+import { L } from "./i18n.js";
 
 const HALF = CFG.HALF;
 
@@ -661,7 +662,7 @@ function buildCamp(scene, world) {
   world.interactables.push({
     id: "crate",
     pos: crate.position.clone().setY(crate.position.y + 0.6),
-    label: () => G.progress?.crateLabel() ?? (G.crateReadyDay <= G.day ? "Ausrüstung auffüllen" : "Kiste leer (morgen wieder)"),
+    label: () => G.progress?.crateLabel() ?? (G.crateReadyDay <= G.day ? L("Ausrüstung auffüllen", "Restock equipment") : L("Kiste leer (morgen wieder)", "Crate empty (refilled tomorrow)")),
     use: () => G.items.restock(),
   });
   // Im Bauwagen: Pritsche (ausruhen), Funkstation (Beweise melden), Monitore (Wildkameras)
@@ -671,12 +672,12 @@ function buildCamp(scene, world) {
     pos: W(cab.spots.bed),
     label: () => {
       const t = G.time % 24;
-      return t >= 6 && t < 18.5 ? "Auf der Pritsche ausruhen (bis 19:00)" : "Pritsche (nachts kein Schlaf)";
+      return t >= 6 && t < 18.5 ? L("Auf der Pritsche ausruhen (bis 19:00)", "Rest on the cot (until 19:00)") : L("Pritsche (nachts kein Schlaf)", "Cot (no sleep at night)");
     },
     use: () => G.items.rest(),
   });
-  world.interactables.push({ id: "radio", pos: W(cab.spots.radio), label: () => G.progress?.radioLabel() ?? "Funkgerät", use: () => G.progress?.openRadio() });
-  world.interactables.push({ id: "monitor", pos: W(cab.spots.monitor), label: () => "Kamera-Monitore (Wildkameras groß ansehen)", use: () => G.monitor?.open() });
+  world.interactables.push({ id: "radio", pos: W(cab.spots.radio), label: () => G.progress?.radioLabel() ?? L("Funkgerät", "Radio"), use: () => G.progress?.openRadio() });
+  world.interactables.push({ id: "monitor", pos: W(cab.spots.monitor), label: () => L("Kamera-Monitore (Wildkameras groß ansehen)", "Camera monitors (view trail cameras full size)"), use: () => G.monitor?.open() });
 
   return {
     update(dt, t) {
@@ -881,7 +882,7 @@ function buildHut(scene, world) {
   world.interactables.push({
     id: "note",
     pos: notePos,
-    label: () => "Notizbuch des Försters lesen",
+    label: () => L("Notizbuch des Försters lesen", "Read the forester's notebook"),
     use: () => G.hud.showNote(),
   });
   // Zustand in G (wird gespeichert): sonst liegt die Munition nach dem Laden wieder da
@@ -889,7 +890,7 @@ function buildHut(scene, world) {
   world.interactables.push({
     id: "ammo",
     pos: ammoPos,
-    label: () => (G.hutAmmoTaken ? "Leere Munitionsschachtel" : "Munition nehmen (+10)"),
+    label: () => (G.hutAmmoTaken ? L("Leere Munitionsschachtel", "Empty ammo box") : L("Munition nehmen (+10)", "Take ammo (+10)")),
     use: () => {
       if (G.hutAmmoTaken) return;
       G.hutAmmoTaken = true;

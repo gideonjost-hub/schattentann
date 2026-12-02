@@ -1,4 +1,5 @@
-// Gemeinsamer Spielzustand + Konfiguration (keine Imports -> keine Zyklen)
+// Gemeinsamer Spielzustand + Konfiguration (nur i18n importiert -> keine Zyklen)
+import { L } from "./i18n.js";
 
 export const CFG = {
   SIZE: 800,
@@ -8,12 +9,13 @@ export const CFG = {
   CAMP: { x: -60, z: 170 },
   // Höhle: einer von vier Plätzen am Fuß der Berge, je Welt (world.setLair); CFG.LAIR wird dabei umgesetzt
   LAIR_SPOTS: [
-    { x: 238, z: -238, dir: "Nordosten" },
-    { x: 0, z: -322, dir: "Norden" },
-    { x: 326, z: 8, dir: "Osten" },
-    { x: 292, z: 188, dir: "Südosten" },
+    // dir: "im/aus/Richtung …" – Englisch mit Artikel ("in/from/towards the northeast")
+    { x: 238, z: -238, dir: L("Nordosten", "the northeast") },
+    { x: 0, z: -322, dir: L("Norden", "the north") },
+    { x: 326, z: 8, dir: L("Osten", "the east") },
+    { x: 292, z: 188, dir: L("Südosten", "the southeast") },
   ],
-  LAIR: { x: 238, z: -238, dir: "Nordosten", index: 0 },
+  LAIR: { x: 238, z: -238, dir: L("Nordosten", "the northeast"), index: 0 },
   LAKE: { x: 110, z: 30, r: 62 },
   HUT: { x: -225, z: -165 },
   SECONDS_PER_HOUR: 40, // 16 Minuten pro Spieltag
@@ -25,9 +27,9 @@ export const CFG = {
 
 /** Schwierigkeitsgrade: Schaden an dir, Leben der Kreatur, Feuerverbrauch, Beweis-Schwellen der Phasen, Angriffspause */
 export const DIFFS = {
-  wanderer: { name: "Wanderer", desc: "Mehr Luft zum Erkunden: weniger Schaden, Feuer hält länger, es wird später aggressiv.", dmg: 0.65, hp: 0.8, fire: 0.8, phase: 5, cool: 1.3 },
-  jaeger: { name: "Jäger", desc: "So ist es gedacht.", dmg: 1, hp: 1, fire: 1, phase: 0, cool: 1 },
-  albtraum: { name: "Albtraum", desc: "Es trifft härter, hält mehr aus und wird früher wütend. Das Feuer frisst Holz.", dmg: 1.35, hp: 1.25, fire: 1.2, phase: -3, cool: 0.75 },
+  wanderer: { name: L("Wanderer", "Hiker"), desc: L("Mehr Luft zum Erkunden: weniger Schaden, Feuer hält länger, es wird später aggressiv.", "More room to explore: less damage, the fire lasts longer, it gets aggressive later."), dmg: 0.65, hp: 0.8, fire: 0.8, phase: 5, cool: 1.3 },
+  jaeger: { name: L("Jäger", "Hunter"), desc: L("So ist es gedacht.", "The way it is meant to be played."), dmg: 1, hp: 1, fire: 1, phase: 0, cool: 1 },
+  albtraum: { name: L("Albtraum", "Nightmare"), desc: L("Es trifft härter, hält mehr aus und wird früher wütend. Das Feuer frisst Holz.", "It hits harder, takes more punishment and gets angry sooner. The fire eats wood."), dmg: 1.35, hp: 1.25, fire: 1.2, phase: -3, cool: 0.75 },
 };
 
 /** Spieler-Einstellungen (Start-/Pausemenü), gespeichert in localStorage */

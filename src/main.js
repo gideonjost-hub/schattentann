@@ -28,6 +28,9 @@ import { deleteSave, saveGame, AutoSave } from "./save.js";
 import { initMenus } from "./menu.js";
 import { RunLog } from "./runlog.js";
 import { Events } from "./events.js";
+import { L, applyHtml } from "./i18n.js";
+
+applyHtml(); // englische Texte aus data-en (index.html) einsetzen, bevor HUD/Menüs ihre Elemente suchen
 
 const $ = (id) => document.getElementById(id);
 
@@ -108,7 +111,7 @@ applyQuality(qualityName);
 G.addEvidence = (text, points) => {
   G.evidence += points;
   G.evidenceLog.unshift({ text, points, time: G.time, day: G.day });
-  G.hud.note(`+${points} Beweis – ${text}`, 6, true);
+  G.hud.note(`+${points} ${L("Beweis", "evidence")} – ${text}`, 6, true);
 };
 
 const captures = [];
@@ -171,11 +174,11 @@ G.advanceTime = function advanceTime(dt) {
   const pt = prev % 24, nt = G.time % 24;
   if (pt < 21 && nt >= 21) {
     G.nights++;
-    G.hud.note(G.nights === 1 ? "Die erste Nacht bricht herein. Bleib in der Nähe des Feuers – oder geh auf die Jagd." : `Nacht ${G.nights}. Der Wald wird still.`, 7, true);
+    G.hud.note(G.nights === 1 ? L("Die erste Nacht bricht herein. Bleib in der Nähe des Feuers – oder geh auf die Jagd.", "The first night falls. Stay near the fire – or go hunting.") : L(`Nacht ${G.nights}. Der Wald wird still.`, `Night ${G.nights}. The forest goes quiet.`), 7, true);
   }
   if (pt < 6 && nt >= 6) {
     G.day++;
-    G.hud.note(`Tag ${G.day}. Die Sonne geht auf. Die Kiste im Camp ist wieder gefüllt.`, 7);
+    G.hud.note(L(`Tag ${G.day}. Die Sonne geht auf. Die Kiste im Camp ist wieder gefüllt.`, `Day ${G.day}. The sun rises. The crate at camp has been refilled.`), 7);
   }
 }
 
@@ -187,12 +190,12 @@ function overlayKeys(before) {
     if (Input.down("ShiftLeft")) {
       let bi = -1, bd = 40;
       G.marks.forEach((m, i) => { const d = Math.hypot(m.x - p.x, m.z - p.z); if (d < bd) { bd = d; bi = i; } });
-      if (bi >= 0) { G.marks.splice(bi, 1); G.hud.note("Markierung gelöscht.", 3); }
-      else G.hud.note("Keine Markierung in der Nähe (40 m).", 3);
+      if (bi >= 0) { G.marks.splice(bi, 1); G.hud.note(L("Markierung gelöscht.", "Marker removed."), 3); }
+      else G.hud.note(L("Keine Markierung in der Nähe (40 m).", "No marker nearby (40 m)."), 3);
     } else {
       G.marks.push({ x: p.x, z: p.z, n: (G.markN = (G.markN || 0) + 1) });
       if (G.marks.length > 6) G.marks.shift();
-      G.hud.note(`Markierung ${G.markN} gesetzt (Karte + Kompass). [Shift+P] löscht die nächste.`, 4);
+      G.hud.note(L(`Markierung ${G.markN} gesetzt (Karte + Kompass). [Shift+P] löscht die nächste.`, `Marker ${G.markN} set (map + compass). [Shift+P] removes the nearest.`), 4);
     }
     G.audio.click?.();
     if (G.overlay === "map") G.hud.drawMap();

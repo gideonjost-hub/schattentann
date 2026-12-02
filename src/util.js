@@ -1,3 +1,4 @@
+import { EN } from "./i18n.js";
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smoothstep = (e0, e1, x) => {
@@ -38,6 +39,6 @@ export const fmtTime = (h) => {
 };
 
 export const compassName = (yawDeg) => {
-  const names = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
+  const names = EN ? ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] : ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
   return names[Math.round((((yawDeg % 360) + 360) % 360) / 45) % 8];
 };
