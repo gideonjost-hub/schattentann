@@ -153,6 +153,15 @@ func _make_all() -> void:
 	streams["sting"] = _wav(_sting(2.4))
 	streams["swipe"] = _wav(_env(_noise(0.35, 0.3, 0.9), 0.08, 0.1))
 	streams["crash"] = _wav(_env(_noise(0.9, 0.25), 0.005, 0.25))
+	streams["gunshot"] = _wav(_gunshot())
+	streams["clack"] = _wav(_env(_noise(0.12, 0.7), 0.001, 0.03))
+	streams["shutter"] = _wav(_shutter())
+	streams["beep"] = _wav(_tone(0.18, 1650.0, 0.35))
+	streams["squelch"] = _wav(_env(_noise(0.35, 0.45), 0.005, 0.12))
+	streams["voice"] = _wav(_voice(1.6))
+	streams["trap"] = _wav(_trap())
+	streams["place"] = _wav(_thud(0.25, 90.0, 0.06))
+	streams["flare"] = _wav(_env(_noise(1.2, 0.8, 0.5), 0.02, 0.6))
 
 func _step(surf: String) -> PackedFloat32Array:
 	match surf:
@@ -357,3 +366,78 @@ func update_ambience(night: float, in_cabin: bool) -> void:
 	w.volume_db = lerpf(-12.0, -16.0, night) + (-8.0 if in_cabin else 0.0)
 	var c := loop("crickets", -60.0)
 	c.volume_db = lerpf(-60.0, -24.0, smoothstep(0.3, 0.8, night))
+
+# ---------------- Ausrüstung (M2) ----------------
+func _gunshot() -> PackedFloat32Array:
+	var a := _buf(2.6)
+	var ph := 0.0
+	var lp := 0.0
+	for i in a.size():
+		var t := float(i) / RATE
+		ph += (55.0 + 90.0 * exp(-t * 18.0)) / RATE
+		var crack := rng.randf_range(-1, 1) * exp(-t / 0.012)
+		var boom := sin(ph * TAU) * exp(-t / 0.18)
+		lp += (rng.randf_range(-1, 1) - lp) * 0.04
+		var tail := lp * 2.5 * exp(-t / 0.9) * smoothstep(0.0, 0.05, t)
+		a[i] = clampf(crack * 1.2 + boom * 0.9 + tail * 0.5, -1.0, 1.0)
+	# Wald-Echos
+	for e in [[0.32, 0.3], [0.61, 0.2], [1.05, 0.12]]:
+		var d := int(e[0] * RATE)
+		for i in range(a.size() - 1, d, -1):
+			a[i] += a[i - d] * e[1]
+	return a
+
+func _shutter() -> PackedFloat32Array:
+	var a := _buf(0.18)
+	for k in [0.0, 0.09]:
+		var p := int(k * RATE)
+		for j in int(0.02 * RATE):
+			if p + j < a.size():
+				a[p + j] += rng.randf_range(-1, 1) * exp(-j / 40.0) * 0.8
+	return a
+
+func _tone(sec: float, f: float, vol: float) -> PackedFloat32Array:
+	var a := _buf(sec)
+	for i in a.size():
+		var t := float(i) / RATE
+		a[i] = sin(t * f * TAU) * vol * smoothstep(0.0, 0.01, t) * (1.0 - smoothstep(sec - 0.03, sec, t))
+	return a
+
+## Funkstimme: gefilterte Formant-Silben, keine echten Wörter
+func _voice(sec: float) -> PackedFloat32Array:
+	var a := _buf(sec)
+	var ph := 0.0
+	var y := 0.0
+	var syl := 0.0
+	var f0 := 120.0
+	for i in a.size():
+		var t := float(i) / RATE
+		syl += 1.0 / RATE
+		if syl > 0.16:
+			syl = 0.0
+			f0 = rng.randf_range(105, 150)
+		ph += f0 / RATE
+		var src := (fmod(ph, 1.0) * 2.0 - 1.0) + rng.randf_range(-1, 1) * 0.25
+		y += (src - y) * 0.3
+		var env := sin(PI * syl / 0.16)
+		a[i] = clampf(y * env * 1.6, -0.8, 0.8) * 0.5 + rng.randf_range(-1, 1) * 0.04
+	return a
+
+func _trap() -> PackedFloat32Array:
+	var a := _buf(0.6)
+	for i in a.size():
+		var t := float(i) / RATE
+		a[i] = (sin(t * 1240.0 * TAU) * 0.4 + sin(t * 1870.0 * TAU) * 0.3) * exp(-t / 0.12) + rng.randf_range(-1, 1) * exp(-t / 0.01)
+	return a
+
+func gunshot(pos: Vector3) -> void: play3d("gunshot", pos, 2.0, rng.randf_range(0.95, 1.05), 1200.0, 40.0)
+func clack() -> void: play2d("clack", -6.0, rng.randf_range(0.9, 1.1))
+func shutter() -> void: play2d("shutter", -6.0)
+func beep() -> void: play2d("beep", -14.0)
+func squelch() -> void: play2d("squelch", -12.0)
+func radio_voice(sec: float) -> void:
+	for i in int(ceil(sec / 1.6)):
+		get_tree().create_timer(0.3 + i * 1.6).timeout.connect(func(): play2d("voice", -10.0, rng.randf_range(0.95, 1.05)))
+func trap_snap(pos: Vector3) -> void: play3d("trap", pos, 0.0, 1.0, 300.0, 12.0)
+func place_snd() -> void: play2d("place", -8.0)
+func flare(pos: Vector3) -> void: play3d("flare", pos, -6.0, 1.0, 60.0, 5.0)

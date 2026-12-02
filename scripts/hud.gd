@@ -77,6 +77,7 @@ func _ready() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(fade)
 	G.note_posted.connect(note)
+	_build_m2()
 	G.hud = self
 
 ## Verankern über Offsets (Elterngröße ist beim Aufbau noch 0)
@@ -181,5 +182,286 @@ func _process(dt: float) -> void:
 	hurt_a = maxf(0.0, hurt_a - dt * 0.5)
 	var low := clampf((35.0 - p.hp) / 35.0, 0.0, 1.0) * (0.35 + 0.15 * sin(Time.get_ticks_msec() / 300.0))
 	(hurt_rect.material as ShaderMaterial).set_shader_parameter("a", maxf(hurt_a, low))
+	_update_m2()
 	if G.progress and G.progress.has_method("objective_text"):
 		obj_label.text = G.progress.objective_text()
+
+# ======================= M2: Ausrüstung, Fenster, Karte =======================
+var item_labels: Array = []
+var scope_rect: ColorRect
+var flash_rect: ColorRect
+var shot_box: VBoxContainer
+var panel: PanelContainer
+var panel_text: RichTextLabel
+var map_root: Control
+var map_tex: TextureRect
+var map_draw: Control
+var closed_frame := -1
+const MAP_PX := 560.0
+
+func _build_m2() -> void:
+	# Ausrüstungsleiste unten Mitte
+	var bar := HBoxContainer.new()
+	_at(bar, 0.5, 1.0, -470, -44, 940, 30)
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 14)
+	root.add_child(bar)
+	for i in 9:
+		var l := Label.new()
+		var ls := LabelSettings.new()
+		ls.font_size = 13
+		ls.outline_size = 4
+		ls.outline_color = Color(0, 0, 0, 0.8)
+		l.label_settings = ls
+		bar.add_child(l)
+		item_labels.append(l)
+	# Zielfernrohr / Fernglas
+	scope_rect = ColorRect.new()
+	scope_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scope_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = SCOPE_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	scope_rect.material = sm
+	scope_rect.visible = false
+	root.add_child(scope_rect)
+	flash_rect = ColorRect.new()
+	flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash_rect.color = Color(1, 1, 1, 0)
+	root.add_child(flash_rect)
+	shot_box = VBoxContainer.new()
+	_at(shot_box, 1.0, 1.0, -320, -300, 300, 190)
+	root.add_child(shot_box)
+	# Fenster (Funkgerät, Tagebuch, Notizbuch)
+	panel = PanelContainer.new()
+	_at(panel, 0.5, 0.5, -420, -320, 840, 640)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.085, 0.07, 0.94)
+	sb.border_color = Color(0.45, 0.4, 0.3)
+	sb.set_border_width_all(1)
+	sb.set_content_margin_all(22)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel_text = RichTextLabel.new()
+	panel_text.bbcode_enabled = true
+	panel_text.add_theme_font_size_override("normal_font_size", 16)
+	panel_text.add_theme_font_size_override("bold_font_size", 16)
+	panel_text.add_theme_color_override("default_color", Color(0.9, 0.87, 0.78))
+	panel.add_child(panel_text)
+	panel.visible = false
+	root.add_child(panel)
+	# Karte
+	map_root = Control.new()
+	_at(map_root, 0.5, 0.5, -MAP_PX * 0.5, -MAP_PX * 0.5, MAP_PX, MAP_PX)
+	map_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_tex = TextureRect.new()
+	map_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	map_tex.modulate = Color(1, 1, 1, 0.93)
+	map_root.add_child(map_tex)
+	map_draw = Control.new()
+	map_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	map_draw.clip_contents = true
+	map_draw.draw.connect(_draw_map)
+	map_root.add_child(map_draw)
+	map_root.visible = false
+	root.add_child(map_root)
+
+const SCOPE_SHADER := """shader_type canvas_item;
+uniform float k = 0.0;
+uniform bool bino = false;
+uniform vec2 res = vec2(1600.0, 900.0);
+void fragment() {
+	vec2 p = (UV - 0.5) * vec2(res.x / res.y, 1.0);
+	if (bino) {
+		float d = min(length(p - vec2(-0.2, 0.0)), length(p - vec2(0.2, 0.0)));
+		COLOR = vec4(0.0, 0.0, 0.0, smoothstep(0.38, 0.42, d));
+	} else {
+		float d = length(p);
+		float a = smoothstep(0.43, 0.45, d);
+		float cross = ((abs(p.x) < 0.0012 || abs(p.y) < 0.0012) && d < 0.43) ? 1.0 : 0.0;
+		float post = (abs(p.x) < 0.004 && p.y > 0.03 && d < 0.43) ? 1.0 : 0.0;
+		COLOR = vec4(0.0, 0.0, 0.0, max(a, max(cross, post) * 0.9) * k);
+	}
+}"""
+
+func set_scope(k: float, bino: bool) -> void:
+	scope_rect.visible = k > 0.0 or bino
+	var sm := scope_rect.material as ShaderMaterial
+	sm.set_shader_parameter("k", k)
+	sm.set_shader_parameter("bino", bino)
+	sm.set_shader_parameter("res", get_viewport().get_visible_rect().size)
+
+func flash() -> void:
+	flash_rect.color.a = 0.85
+	var tw := create_tween()
+	tw.tween_property(flash_rect, "color:a", 0.0, 0.35)
+
+func show_cam_shot(tex: Texture2D, label: String) -> void:
+	for c in shot_box.get_children():
+		c.queue_free()
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.custom_minimum_size = Vector2(288, 162)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	shot_box.add_child(tr)
+	var l := Label.new()
+	l.text = label
+	l.add_theme_font_size_override("font_size", 12)
+	shot_box.add_child(l)
+	shot_box.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_interval(7.0)
+	tw.tween_property(shot_box, "modulate:a", 0.0, 1.0)
+
+func fade_out(cb: Callable) -> void:
+	var tw := create_tween()
+	tw.tween_property(fade, "color:a", 1.0, 1.2)
+	tw.tween_callback(cb)
+	tw.tween_interval(0.8)
+	tw.tween_property(fade, "color:a", 0.0, 1.5)
+
+# ---------------- Fenster ----------------
+func open_overlay(oname: String) -> void:
+	G.overlay = oname
+	panel.visible = oname in ["radio", "journal", "read"]
+	map_root.visible = oname == "map"
+	if oname == "journal":
+		_render_journal()
+	if oname == "map":
+		if map_tex.texture == null:
+			map_tex.texture = _make_map_texture()
+		map_draw.queue_redraw()
+
+func close_overlay() -> void:
+	G.overlay = ""
+	panel.visible = false
+	map_root.visible = false
+	closed_frame = Engine.get_process_frames()
+
+func set_panel_text(bb: String) -> void:
+	panel_text.clear()
+	panel_text.append_text(bb)
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not G.running or G.paused:
+		return
+	if e.is_action_pressed("journal"):
+		if G.overlay == "journal":
+			close_overlay()
+		elif G.overlay == "":
+			open_overlay("journal")
+		get_viewport().set_input_as_handled()
+	elif e.is_action_pressed("map"):
+		if G.overlay == "map":
+			close_overlay()
+		elif G.overlay == "":
+			open_overlay("map")
+	elif e.is_action_pressed("use") and G.overlay in ["radio", "journal", "read", "map"]:
+		close_overlay()
+		get_viewport().set_input_as_handled()
+
+func _render_journal() -> void:
+	panel_text.clear()
+	var t := "[font_size=24][b]%s[/b][/font_size]\n\n" % G.L("Tagebuch", "Journal")
+	if G.progress:
+		t += G.progress.journal_text() + "\n"
+	t += "[b]%s[/b] (%d)\n" % [G.L("Beweise", "Evidence"), G.evidence]
+	for e in G.evidence_log:
+		t += "+%d  %s  [color=#888]%s[/color]\n" % [e["points"], e["text"], G.fmt_time(e["time"])]
+	panel_text.append_text(t)
+	var shots: Array = []
+	if G.items:
+		shots = G.items.cam_shots + G.items.photos
+	if shots.size() > 0:
+		panel_text.append_text("\n[b]%s[/b]\n" % G.L("Fotos & Wildkamera-Aufnahmen", "Photos & trail camera pictures"))
+		for s in shots.slice(0, 12):
+			panel_text.add_image(s["tex"], 240, 135)
+			panel_text.append_text("  [color=#aaa]%s[/color]\n" % s["label"])
+	panel_text.append_text("\n[b]%s[/b]\n" % G.L("Meldungen", "Messages"))
+	for n in note_log.slice(0, 20):
+		panel_text.append_text("[color=#999]%s[/color]  %s\n" % [G.fmt_time(n["time"]), n["text"]])
+	panel_text.append_text("\n[color=#888]%s[/color]" % G.L("[Tab] oder [E] schließen", "[Tab] or [E] close"))
+
+# ---------------- Karte ----------------
+func _make_map_texture() -> ImageTexture:
+	var n := 200
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	for iz in n:
+		for ix in n:
+			var x := (ix + 0.5) / n * G.SIZE - G.HALF
+			var z := (iz + 0.5) / n * G.SIZE - G.HALF
+			var h := Terrain.height_at(x, z)
+			var c := Color(0.62, 0.6, 0.46).lerp(Color(0.27, 0.34, 0.24), clampf(Terrain.forest_density(x, z), 0.0, 1.0))
+			if h > 30.0:
+				c = c.lerp(Color(0.5, 0.47, 0.42), clampf((h - 30.0) / 40.0, 0.0, 1.0))
+			if Terrain.road_dist(x, z) < 2.5:
+				c = Color(0.72, 0.66, 0.52)
+			if h < G.WATER:
+				c = Color(0.25, 0.36, 0.42)
+			if fmod(absf(h), 10.0) < 0.6:
+				c = c.darkened(0.15)
+			img.set_pixel(ix, iz, c)
+	return ImageTexture.create_from_image(img)
+
+func _w2m(x: float, z: float) -> Vector2:
+	return Vector2((x + G.HALF) / G.SIZE * MAP_PX, (z + G.HALF) / G.SIZE * MAP_PX)
+
+func _draw_map() -> void:
+	var d := map_draw
+	var font := ThemeDB.fallback_font
+	var ink := Color(0.15, 0.1, 0.05)
+	d.draw_rect(Rect2(Vector2.ZERO, Vector2(MAP_PX, MAP_PX)), Color(0.1, 0.08, 0.05), false, 2.0)
+	var cp := _w2m(G.CAMP.x, G.CAMP.y)
+	d.draw_circle(cp, 6.0, Color(1.0, 0.6, 0.2))
+	d.draw_string(font, cp + Vector2(9, 5), "Camp", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	var hp := _w2m(G.HUT.x, G.HUT.y)
+	d.draw_rect(Rect2(hp - Vector2(4, 4), Vector2(8, 8)), Color(0.35, 0.22, 0.12))
+	d.draw_string(font, hp + Vector2(8, 5), G.L("Försterhütte", "Forester's hut"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	for b in G.bearings:
+		var a := _w2m(b["x"], b["z"])
+		var e := _w2m(b["x"] + sin(b["ang"]) * 600.0, b["z"] + cos(b["ang"]) * 600.0)
+		d.draw_line(a, e, Color(0.75, 0.1, 0.1, 0.8), 2.0)
+	if G.clues:
+		for m in G.clues.map_markers():
+			var p := _w2m(m["x"], m["z"])
+			if m["type"] == "lair":
+				d.draw_circle(p, 8.0, Color(0.3, 0.0, 0.0))
+				d.draw_string(font, p + Vector2(10, 5), G.L("Höhle", "Cave"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.3, 0, 0))
+			else:
+				d.draw_circle(p, 3.5, Color(0.15, 0.45, 0.15) if m["documented"] else Color(0.6, 0.15, 0.1))
+	var pcol := {"trailcam": Color(0.1, 0.3, 0.7), "trap": Color(0.3, 0.3, 0.3), "bait": Color(0.6, 0.1, 0.1), "lure": Color(0.1, 0.6, 0.2)}
+	for o in G.placed:
+		var p := _w2m(o["pos"].x, o["pos"].z)
+		d.draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), pcol[o["type"]])
+	if G.progress and not G.progress.heli.is_empty():
+		var lz: Vector3 = G.progress.heli["lz"]
+		var p := _w2m(lz.x, lz.z)
+		d.draw_arc(p, 8.0, 0.0, TAU, 20, Color(0.9, 0.1, 0.1), 2.0)
+		d.draw_string(font, p + Vector2(10, 5), "LZ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.6, 0.05, 0.05))
+	var pp := _w2m(G.player.global_position.x, G.player.global_position.z)
+	var y: float = G.player.yaw
+	var f := Vector2(-sin(y), -cos(y))
+	var s := Vector2(-f.y, f.x)
+	var tri := PackedVector2Array([pp + f * 11.0, pp - f * 6.0 + s * 6.0, pp - f * 6.0 - s * 6.0])
+	d.draw_colored_polygon(tri, Color(0.95, 0.95, 0.95))
+	tri.append(tri[0])
+	d.draw_polyline(tri, Color(0, 0, 0), 1.5)
+	d.draw_string(font, Vector2(8, MAP_PX - 10), G.L("[M] schließen · Norden oben", "[M] close · north up"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+
+func _update_m2() -> void:
+	if G.items:
+		for i in 9:
+			var id: String = G.items.SLOTS[i][0]
+			var l: Label = item_labels[i]
+			var cnt: String = G.items.count_label(id)
+			l.text = "%d %s%s" % [i + 1, G.items.slot_name(i), (" " + cnt) if cnt != "" else ""]
+			var on: bool = i == G.items.sel
+			l.label_settings.font_color = Color(1.0, 0.86, 0.5) if on else Color(0.8, 0.78, 0.72, 0.75)
+			l.label_settings.font_size = 15 if on else 13
+	if G.overlay == "map":
+		map_draw.queue_redraw()

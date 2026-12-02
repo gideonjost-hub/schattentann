@@ -37,6 +37,7 @@ func _ready() -> void:
 	gen_pos = c + Vector3(13.0, 0, -1.0)
 	_box(gen_pos + Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 0.6), _mat(Color(0.75, 0.45, 0.1), 0.6), 0.0, true)
 	G.camp = self
+	call_deferred("_register")
 
 func _mat(col: Color, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -457,3 +458,92 @@ func add_wood() -> bool:
 	if was <= 0.0:
 		G.note(G.L("Das Feuer brennt wieder. Solange es brennt, hält es Abstand.", "The fire is burning again. As long as it burns, it keeps its distance."), 5)
 	return true
+
+# ---------------- Interaktionen [E] (M2) ----------------
+const PILE_DAILY := 5
+var pile_day := 1
+
+func _register() -> void:
+	var W = G.world
+	W.add_interactable(fire_pos + Vector3.UP * 0.4, _fire_label, _feed_fire, 3.2)
+	W.add_interactable(pile_pos + Vector3.UP * 0.5, _pile_label, _take_pile, 3.2)
+	W.add_interactable(gen_pos + Vector3.UP * 0.6, _gen_label, _use_gen, 3.0)
+	W.add_interactable(crate_pos + Vector3.UP * 0.6, _crate_label, func(): G.items.restock(), 3.0)
+	var door := cabin_door + Vector3.UP * 1.5
+	W.add_interactable(door, func(): return G.progress.radio_label(), func(): G.progress.open_radio(), 3.2)
+	W.add_interactable(cabin.to_global(Vector3(-1.4, 1.4, 1.6)), func(): return G.L("Auf der Pritsche ausruhen (bis zum Abend)", "Rest on the cot (until evening)"), func(): G.items.rest(), 2.6)
+
+func _crate_label() -> String:
+	var d: String = G.progress.crate_label()
+	if d != "":
+		return d
+	return G.L("Ausrüstung auffüllen", "Restock equipment") if G.crate_ready_day <= G.day else G.L("Kiste leer (morgen wieder)", "Crate empty (refilled tomorrow)")
+
+func _fire_label() -> String:
+	var f := int(round(fuel))
+	if wood > 0:
+		return G.L("Holz nachlegen (Feuer %d %%, Holz: %d)" % [f, wood], "Add wood (fire %d %%, wood: %d)" % [f, wood]) if fuel > 0.0 else G.L("Feuer neu entfachen (Holz: %d)" % wood, "Relight the fire (wood: %d)" % wood)
+	return G.L("Lagerfeuer %d %% – Holz vom Stapel holen" % f, "Campfire %d %% – get wood from the pile" % f) if fuel > 0.0 else G.L("Feuer aus – du brauchst Holz", "Fire out – you need wood")
+
+func _feed_fire() -> void:
+	if wood <= 0:
+		G.note(G.L("Kein Holz. Am Holzstapel im Camp sammeln [E].", "No wood. Collect some at the woodpile in camp [E]."), 6)
+		return
+	add_wood()
+	_warned = false
+	Sfx.snap(fire_pos, 1.0)
+	Sfx.place_snd()
+
+func _refill_pile() -> void:
+	if G.day != pile_day:
+		pile_day = G.day
+		pile = maxi(pile, PILE_DAILY)
+
+func _pile_label() -> String:
+	_refill_pile()
+	if wood >= CARRY_MAX:
+		return G.L("Holzstapel (%d) – du trägst schon %d Scheite" % [pile, CARRY_MAX], "Woodpile (%d) – you're already carrying %d logs" % [pile, CARRY_MAX])
+	return G.L("Holz nehmen (Stapel: %d)" % pile, "Take wood (pile: %d)" % pile) if pile > 0 else G.L("Holzstapel leer – morgen wieder", "Woodpile empty – refilled tomorrow")
+
+func _take_pile() -> void:
+	_refill_pile()
+	if pile <= 0 or wood >= CARRY_MAX:
+		return
+	pile -= 1
+	wood += 1
+	Sfx.snap(pile_pos, 0.7)
+
+func _gen_label() -> String:
+	if cable_cut:
+		return G.L("Generator: Kabel herausgerissen – flicken", "Generator: cable ripped out – patch it")
+	var g := int(round(gas))
+	if cans > 0 and gas < 75.0:
+		return G.L("Generator: Benzin nachfüllen (Tank %d %%, Kanister: %d)" % [g, cans], "Generator: refuel (tank %d %%, cans: %d)" % [g, cans])
+	return G.L("Generator %s (Tank %d %%)" % ["ausschalten" if gen_on else "einschalten", g], "Generator: switch %s (tank %d %%)" % ["off" if gen_on else "on", g])
+
+func _use_gen() -> void:
+	if cable_cut:
+		cable_cut = false
+		Sfx.place_snd()
+		G.note(G.L("Kabel notdürftig geflickt. Der Generator läuft wieder.", "Cable patched up. The generator is running again."), 5)
+		return
+	if cans > 0 and gas < 75.0:
+		cans -= 1
+		gas = minf(100.0, gas + 60.0)
+		Sfx.place_snd()
+		return
+	if gas <= 0.0:
+		G.note(G.L("Kein Benzin. Kanister gibt es an der Kiste.", "No fuel. Cans are in the crate."), 5)
+		return
+	gen_on = not gen_on
+	Sfx.play2d("click", -6.0)
+
+func hud_alerts() -> Array:
+	var a: Array = []
+	if fuel <= 0.0:
+		a.append(G.L("Lagerfeuer aus – Camp nicht sicher!", "Campfire out – camp not safe!"))
+	elif fuel < 25.0:
+		a.append(G.L("Lagerfeuer %d %% – Holz nachlegen" % int(fuel), "Campfire %d %% – add wood" % int(fuel)))
+	if cable_cut:
+		a.append(G.L("Generator: Kabel herausgerissen", "Generator: cable ripped out"))
+	return a

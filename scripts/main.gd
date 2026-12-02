@@ -48,10 +48,20 @@ func _ready() -> void:
 	add_child(cr)
 	var hud := preload("res://scripts/hud.gd").new()
 	add_child(hud)
+	for s in ["items", "clues", "progress"]:
+		var n: Node = load("res://scripts/%s.gd" % s).new()
+		n.name = s.capitalize()
+		world.add_child(n)
 	apply_quality(quality)
 	_apply_debug_args()
 	G.running = true
 	G.time = float(args.get("time", G.START_TIME))
+	if args.has("selftest"):
+		var st: Node = load("res://scripts/selftest.gd").new()
+		st.out_dir = str(args["selftest"]) if str(args["selftest"]) != "1" else ""
+		add_child(st)
+		st.run()
+		return
 	if not args.has("shot"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_tree().create_timer(0.6).timeout.connect(func(): G.note(G.L("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", "Day 1, noon. Use the daylight to look around – it gets dark around half past seven."), 8))

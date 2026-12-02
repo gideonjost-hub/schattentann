@@ -1,0 +1,841 @@
+extends Node3D
+## Inventar, Werkzeuge, platzierbare Objekte (Wildkamera, Falle, Köder, Lockruf), Leuchtfackeln, Interaktion [E].
+## Port von items.js. Platzierte Objekte liegen als Dictionary in G.placed (type, pos, yaw, node, ...).
+
+const SLOTS := [
+	["rifle", "Gewehr", "Rifle"], ["camera", "Kamera", "Camera"], ["trailcam", "Wildkamera", "Trail camera"],
+	["trap", "Bärenfalle", "Bear trap"], ["bait", "Köder", "Bait"], ["flare", "Leuchtfackel", "Flare"],
+	["binoculars", "Fernglas", "Binoculars"], ["knocker", "Klopfholz", "Knocking stick"], ["lure", "Lockruf", "Lure call"],
+]
+const MAX := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "reserve": 20}
+
+var sel := 0
+var last_sel := 1
+var counts := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "meat": 0, "lure": 0, "plaster": 2}
+var pelts := 0
+var mag := 5
+var reserve := 20
+var cool := 0.0
+var reloading := 0.0
+var aiming := false
+var aim_k := 0.0
+var scoped := false
+var cam_num := 0
+var creature_photos := 0
+var last_creature_photo := -99.0
+var swap := 0.0
+var use_anim := 0.0
+var recoil := 0.0
+var flares: Array = [] # {node, light, vel, life, resting}
+var photos: Array = [] # {tex, label, day, time}
+var cam_shots: Array = []
+
+var vm: Node3D # Ego-Modelle an der Kamera
+var models := {}
+var muzzle_light: OmniLight3D
+var _capturing := false
+var _mats := {}
+
+func _ready() -> void:
+	G.items = self
+	vm = Node3D.new()
+	G.player.cam.add_child(vm)
+	models = {
+		"rifle": _rifle_model(), "camera": _camera_model(), "trailcam": _trailcam_model(), "trap": _trap_model(),
+		"bait": _bait_model(false), "flare": _flare_model(), "binoculars": _binocular_model(), "knocker": _knocker_model(),
+		"lure": _lure_model(),
+	}
+	var scales := {"rifle": 0.85, "trap": 0.5, "trailcam": 0.8, "bait": 0.7, "lure": 0.45}
+	for id in models:
+		var m: Node3D = models[id]
+		m.scale = Vector3.ONE * scales.get(id, 1.0)
+		vm.add_child(m)
+		for mi in m.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	models["trap"].rotation.x = 0.9
+	muzzle_light = OmniLight3D.new()
+	muzzle_light.light_color = Color(1.0, 0.76, 0.48)
+	muzzle_light.omni_range = 25.0
+	muzzle_light.light_energy = 0.0
+	G.player.cam.add_child(muzzle_light)
+	muzzle_light.position = Vector3(0.2, -0.1, -1.0)
+	_update_visibility()
+
+func slot_id() -> String:
+	return SLOTS[sel][0]
+
+func slot_name(i := -1) -> String:
+	var s: Array = SLOTS[sel if i < 0 else i]
+	return G.L(s[1], s[2])
+
+func count_label(id: String) -> String:
+	if id == "rifle":
+		return "%d/%d" % [mag, reserve]
+	if id == "bait":
+		return ("%dF+%d" % [counts["meat"], counts["bait"]]) if counts["meat"] > 0 else str(counts["bait"])
+	if counts.has(id):
+		return str(counts[id])
+	return ""
+
+func select(i: int) -> void:
+	if i == sel or i < 0 or i >= SLOTS.size():
+		return
+	last_sel = sel
+	sel = i
+	swap = 1.0
+	aiming = false
+	reloading = 0.0
+	_update_visibility()
+	Sfx.play2d("click", -10.0)
+
+func _update_visibility() -> void:
+	for id in models:
+		models[id].visible = id == slot_id()
+
+func add_ammo(n: int) -> void:
+	reserve = mini(MAX["reserve"] + 10, reserve + n)
+	G.note("+%d %s." % [n, G.L("Patronen", "rounds")])
+	Sfx.play2d("click", -8.0)
+
+## Ausrüstungskiste im Camp
+func restock() -> void:
+	if G.progress and G.progress.collect_delivery():
+		return
+	if G.crate_ready_day > G.day:
+		G.note(G.L("Die Kiste ist leer. Morgen früh kommt Nachschub.", "The crate is empty. More supplies arrive tomorrow morning."))
+		return
+	G.crate_ready_day = G.day + 1
+	reserve = maxi(reserve, MAX["reserve"])
+	G.player.battery = 100.0
+	for k in ["trailcam", "trap"]:
+		var n := 0
+		for p in G.placed:
+			if p["type"] == k and not p.get("broken", false):
+				n += 1
+		counts[k] = maxi(counts[k], MAX[k] - n)
+	counts["bait"] = maxi(counts["bait"], MAX["bait"])
+	counts["flare"] = maxi(counts["flare"], MAX["flare"])
+	counts["plaster"] = maxi(counts["plaster"], 2)
+	if G.camp:
+		G.camp.cans = maxi(G.camp.cans, 1)
+	G.note(G.L("Ausrüstung aufgefüllt: Munition, Batterien, Köder, Fackeln, Gips, 1 Benzinkanister.", "Equipment restocked: ammo, batteries, bait, flares, plaster, 1 fuel can."))
+	Sfx.play2d("click", -8.0)
+
+## Ausruhen auf der Pritsche (nur tagsüber)
+func rest() -> void:
+	var t := fmod(G.time, 24.0)
+	if not (t >= 6.0 and t < 18.5):
+		G.note(G.L("Nachts schläft hier draußen niemand.", "Nobody sleeps out here at night."))
+		return
+	if G.creature.distance_to_player() < 70.0:
+		G.note(G.L("Du kannst nicht ruhen... irgendetwas ist ganz in der Nähe.", "You can't rest... something is very close."))
+		return
+	G.hud.fade_out(func():
+		G.time = floorf(G.time / 24.0) * 24.0 + 19.0
+		G.player.hp = 100.0
+		G.player.stamina = 100.0
+		G.note(G.L("Du wachst auf. Die Sonne geht bald unter.", "You wake up. The sun will set soon.")))
+
+# ---------------- Eingabe ----------------
+func _can_act() -> bool:
+	return G.running and not G.paused and G.overlay == "" and G.player.hp > 0.0
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not _can_act():
+		return
+	for i in SLOTS.size():
+		if e.is_action_pressed("slot_%d" % (i + 1)):
+			select(i)
+	if e.is_action_pressed("prev_item"):
+		select(last_sel)
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			select((sel + 1) % SLOTS.size())
+		elif e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			select((sel - 1 + SLOTS.size()) % SLOTS.size())
+
+func _process(dt: float) -> void:
+	if not G.running:
+		return
+	var act := _can_act()
+	cool = maxf(0.0, cool - dt)
+	swap = maxf(0.0, swap - dt * 4.0)
+	use_anim = maxf(0.0, use_anim - dt * 3.0)
+	recoil = maxf(0.0, recoil - dt * 5.0)
+	var id := slot_id()
+	var rmb := act and Input.is_action_pressed("aim")
+	var lmb_hit := act and Input.is_action_just_pressed("fire")
+	var lmb_held := act and Input.is_action_pressed("fire")
+	var p = G.player
+	p.fov_target = -1.0
+	var bino := false
+	aiming = false
+	match id:
+		"rifle":
+			aiming = rmb and reloading <= 0.0
+			if reloading > 0.0:
+				reloading -= dt
+				if reloading <= 0.0:
+					var n := mini(5 - mag, reserve)
+					mag += n
+					reserve -= n
+					Sfx.clack()
+			elif act and Input.is_action_just_pressed("reload") and mag < 5 and reserve > 0:
+				_start_reload()
+			elif lmb_hit and cool <= 0.0:
+				if mag > 0:
+					fire()
+				elif reserve > 0:
+					_start_reload()
+				else:
+					Sfx.play2d("click", -4.0, 1.5)
+					cool = 0.3
+					G.note(G.L("Keine Munition mehr. Nachschub an der Kiste im Camp.", "Out of ammo. More at the crate in camp."), 4)
+		"camera":
+			if lmb_hit and cool <= 0.0:
+				take_photo()
+		"binoculars":
+			if rmb or lmb_held:
+				p.fov_target = 13.0
+				bino = true
+		"knocker":
+			if lmb_hit and cool <= 0.0:
+				cool = 7.0
+				use_anim = 1.0
+				Sfx.knock(p.global_position + Vector3.UP * 1.5, 3, 1.0)
+				G.creature.hear_knock(p.global_position)
+		"flare":
+			if lmb_hit and cool <= 0.0 and counts["flare"] > 0:
+				throw_flare()
+		"trailcam", "trap", "bait", "lure":
+			if lmb_hit and cool <= 0.0:
+				place(id)
+	# Zielfernrohr: Anlegen, ab 85 % Scope-Ansicht (FOV 12 = 6×)
+	aim_k = clampf(aim_k + (dt * 4.0 if aiming else -dt * 7.0), 0.0, 1.0)
+	scoped = aim_k > 0.85
+	vm.visible = not scoped
+	p.aim_k = aim_k
+	if aiming:
+		p.fov_target = 12.0 if scoped else float(G.settings["fov"]) * 0.7
+	if G.hud and G.hud.has_method("set_scope"):
+		G.hud.set_scope((aim_k - 0.85) / 0.15 if scoped else 0.0, bino)
+	muzzle_light.light_energy = maxf(0.0, muzzle_light.light_energy - dt * 60.0)
+	_update_interact(act)
+	_update_placed(dt)
+	_update_flares(dt)
+	_update_viewmodel(dt)
+
+func _start_reload() -> void:
+	reloading = 2.0
+	for i in mini(5 - mag, reserve):
+		get_tree().create_timer(0.35 + i * 0.3).timeout.connect(Sfx.clack)
+
+# ---------------- Gewehr ----------------
+func fire() -> void:
+	mag -= 1
+	cool = 1.15
+	G.stats["shots"] += 1
+	recoil = 1.0
+	G.player.shake = maxf(G.player.shake, 0.35)
+	muzzle_light.light_energy = 8.0
+	var cam: Camera3D = G.player.cam
+	Sfx.gunshot(cam.global_position)
+	get_tree().create_timer(0.5).timeout.connect(Sfx.clack)
+	G.creature.hear_noise(G.player.global_position, 500.0, "shot")
+	if G.wildlife and G.wildlife.has_method("scare"):
+		G.wildlife.scare(G.player.global_position, 120.0)
+	var origin := cam.global_position
+	var dir := -cam.global_transform.basis.z
+	var spread := 0.0005 if scoped else (0.003 if aiming else 0.018)
+	dir = (dir + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * spread).normalized()
+	var spheres: Array = G.creature.hit_spheres().map(func(s): s["who"] = G.creature; return s)
+	if G.wildlife and G.wildlife.has_method("hit_spheres"):
+		spheres.append_array(G.wildlife.hit_spheres())
+	var best = null
+	var best_t := 400.0
+	for s in spheres:
+		var oc: Vector3 = origin - s["center"]
+		var b := oc.dot(dir)
+		var c: float = oc.length_squared() - s["r"] * s["r"]
+		var disc: float = b * b - c
+		if disc < 0.0:
+			continue
+		var t := -b - sqrt(disc)
+		if t > 0.0 and t < best_t:
+			best_t = t
+			best = s
+	if best != null:
+		var hit := origin + dir * best_t
+		if not G.creature.line_blocked(origin, hit):
+			var mult := 1.7 if G.progress and G.progress.big_caliber else 1.0
+			best["who"].take_damage(best["dmg"] * mult, best["part"], hit)
+
+# ---------------- Kamera ----------------
+func take_photo() -> void:
+	cool = 1.4
+	muzzle_light.light_color = Color(0.9, 0.94, 1.0)
+	muzzle_light.omni_range = 40.0
+	muzzle_light.light_energy = 14.0
+	get_tree().create_timer(0.08).timeout.connect(func(): muzzle_light.light_color = Color(1.0, 0.76, 0.48); muzzle_light.omni_range = 25.0)
+	Sfx.shutter()
+	if G.hud.has_method("flash"):
+		G.hud.flash()
+	G.stats["photos"] += 1
+	var cam: Camera3D = G.player.cam
+	var origin := cam.global_position
+	var dir := -cam.global_transform.basis.z
+	var results: Array = []
+	var cr = G.creature
+	if cr.alive or true:
+		var info: Dictionary = cr.visibility_from(origin, dir, 24.0, true)
+		if info.get("visible", false) and info["dist"] < 70.0:
+			cr.on_photographed(info["dist"])
+			if G.clock - last_creature_photo > 25.0 and creature_photos < 3 and cr.alive:
+				last_creature_photo = G.clock
+				creature_photos += 1
+				var dm := int(round(info["dist"]))
+				results.append({"text": G.L("Foto: Der Hohle (%d m)" % dm, "Photo: the Hollow One (%d m)" % dm), "points": 6})
+				G.stats["sightings"] += 1
+			else:
+				results.append({"text": G.L("Noch ein Foto vom Hohlen", "Another photo of the Hollow One"), "points": 0})
+	if G.clues:
+		results.append_array(G.clues.photo_check(origin, dir))
+	var label := " · ".join(results.map(func(r): return r["text"])) if results.size() > 0 else G.L("Nichts Besonderes", "Nothing special")
+	_capture_screen(label)
+	var gained := 0
+	for r in results:
+		if r["points"] > 0:
+			G.add_evidence(r["text"], r["points"])
+			gained += r["points"]
+	if gained == 0:
+		G.note(label if results.size() > 0 else G.L("Foto gespeichert. Nichts Ungewöhnliches darauf.", "Photo saved. Nothing unusual on it."))
+
+func _capture_screen(label: String) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.resize(384, 216, Image.INTERPOLATE_BILINEAR)
+	photos.push_front({"tex": ImageTexture.create_from_image(img), "label": label, "day": G.day, "time": G.time})
+	if photos.size() > 24:
+		photos.pop_back()
+
+# ---------------- Platzieren ----------------
+func place_point(dist := 2.2) -> Vector3:
+	var p = G.player
+	var x: float = p.global_position.x - sin(p.yaw) * dist
+	var z: float = p.global_position.z - cos(p.yaw) * dist
+	return Vector3(x, Terrain.height_at(x, z), z)
+
+func place(type: String) -> void:
+	var use_meat: bool = type == "bait" and counts["meat"] > 0
+	if (counts["meat"] if use_meat else counts[type]) <= 0:
+		if type == "lure":
+			G.note(G.L("Noch kein Lockruf. Die Försterei schickt einen ab 12 gemeldeten Beweispunkten (Funkgerät im Bauwagen).", "No lure call yet. The forestry office sends one from 12 reported evidence points (radio in the trailer)."))
+		else:
+			G.note(G.L("Keine %s mehr. Hol Nachschub im Camp." % slot_name(), "No %s left. Get more at camp." % slot_name().to_lower()))
+		cool = 0.5
+		return
+	var pos := place_point(1.4 if type == "trailcam" else 2.0)
+	if type == "trailcam":
+		cam_num += 1
+	var o := spawn_placed(type, pos, G.player.yaw, {"strong": use_meat, "num": cam_num})
+	if use_meat:
+		counts["meat"] -= 1
+	else:
+		counts[type] -= 1
+	cool = 0.6
+	use_anim = 1.0
+	Sfx.place_snd()
+	var heavy: bool = G.progress != null and G.progress.heavy_trap
+	var msg := ""
+	match type:
+		"trailcam": msg = G.L("Wildkamera %d aufgestellt." % o["num"], "Trail camera %d set up." % o["num"])
+		"trap": msg = G.L("Schweres Fangeisen gespannt.", "Heavy leg-hold trap set.") if heavy else G.L("Bärenfalle gespannt.", "Bear trap set.")
+		"bait":
+			msg = G.L("Frisches Fleisch ausgelegt. Der Geruch lockt es schon in der Dämmerung – und von weit her.", "Fresh meat put out. The smell draws it in already at dusk – and from far away.") if use_meat else G.L("Dosenköder ausgelegt. Nachts lockt der Geruch.", "Canned bait put out. At night the smell draws it in.")
+			if G.player.in_camp:
+				msg += G.L(" Aber so nah am Feuer traut es sich nicht heran.", " But this close to the fire it won't dare come near.")
+		"lure": msg = G.L("Lockruf aufgestellt. Nachts ruft er alle paar Minuten in den Wald.", "Lure call set up. At night it calls into the forest every few minutes.")
+	G.note(msg)
+	if G.progress:
+		G.progress.on_place(type, o)
+
+## Platziertes Objekt erzeugen (auch beim Laden eines Spielstands)
+func spawn_placed(type: String, pos: Vector3, yaw: float, o := {}) -> Dictionary:
+	var root := Node3D.new()
+	var obj := {"type": type, "pos": pos, "yaw": yaw, "node": root}
+	match type:
+		"trailcam":
+			var post := _cyl(0.04, 0.05, 1.0, _mat(Color(0.29, 0.22, 0.15)))
+			post.position.y = 0.5
+			root.add_child(post)
+			var cam := _trailcam_model()
+			cam.position.y = 1.05
+			root.add_child(cam)
+			obj.merge({"num": o.get("num", 0), "cool": 0.0, "scan": 0.0, "led": cam.get_meta("led"), "night_hit": -1, "broken": false, "cam": cam})
+		"trap":
+			var t := _trap_model()
+			t.position.y = 0.02
+			root.add_child(t)
+			obj.merge({"armed": true, "jaws": t.get_meta("jaws")})
+		"lure":
+			var l := _lure_model()
+			root.add_child(l)
+			obj.merge({"call_t": 4.0, "led": l.get_meta("led")})
+		_:
+			var b := _bait_model(o.get("strong", false))
+			root.add_child(b)
+			obj.merge({"eaten": false, "placed_at": o.get("placed_at", G.clock), "strong": o.get("strong", false)})
+	add_child(root)
+	root.global_position = pos
+	root.rotation.y = yaw
+	G.placed.append(obj)
+	if o.get("broken", false) and type == "trailcam":
+		_break_cam(obj)
+	if o.get("armed", true) == false and type == "trap":
+		_close_jaws(obj)
+	if o.get("eaten", false) and type == "bait":
+		obj["eaten"] = true
+		root.visible = false
+	return obj
+
+func _break_cam(obj: Dictionary) -> void:
+	obj["broken"] = true
+	var c: Node3D = obj["cam"]
+	c.rotation.z = 1.3
+	c.position.y = 0.1
+
+func pick_up(obj: Dictionary) -> void:
+	obj["node"].queue_free()
+	G.placed.erase(obj)
+	if obj["type"] == "trailcam" and obj.get("broken", false):
+		G.note(G.L("Die Wildkamera ist zerstört.", "The trail camera is destroyed."))
+		return
+	if obj["type"] == "bait" and obj.get("eaten", false):
+		return
+	if obj["type"] == "bait" and obj.get("strong", false):
+		counts["meat"] += 1
+	else:
+		counts[obj["type"]] += 1
+	Sfx.play2d("click", -8.0)
+	for i in SLOTS.size():
+		if SLOTS[i][0] == obj["type"]:
+			G.note(G.L("%s eingesammelt." % slot_name(i), "%s collected." % slot_name(i)))
+
+func _update_placed(dt: float) -> void:
+	for o in G.placed.duplicate():
+		match o["type"]:
+			"trailcam":
+				if o["broken"]:
+					o["led"].visible = false
+					continue
+				o["led"].visible = sin(G.clock * 3.0 + o["num"]) > 0.85
+				o["cool"] -= dt
+				o["scan"] -= dt
+				if o["cool"] > 0.0 or o["scan"] > 0.0 or _capturing:
+					continue
+				o["scan"] = 0.3
+				var lens: Vector3 = o["pos"] + Vector3.UP * 1.05
+				var fwd := Vector2(-sin(o["yaw"]), -cos(o["yaw"]))
+				var targets: Array = []
+				if G.creature.alive:
+					targets.append({"p": G.creature.global_position, "h": 1.9, "who": "creature"})
+				if G.wildlife and G.wildlife.has_method("cam_targets"):
+					targets.append_array(G.wildlife.cam_targets())
+				for t in targets:
+					var d2 := Vector2(t["p"].x - o["pos"].x, t["p"].z - o["pos"].z)
+					var d := d2.length()
+					if d > 22.0 or d < 1.0 or d2.dot(fwd) / d < 0.82:
+						continue
+					if G.creature.line_blocked(lens, t["p"] + Vector3.UP * t["h"]):
+						continue
+					_trail_capture(o, t)
+					break
+			"lure":
+				var active := G.night_factor() > 0.35
+				o["led"].visible = active and sin(G.clock * 4.0) > 0.0
+				if not active:
+					continue
+				o["call_t"] -= dt
+				if o["call_t"] <= 0.0:
+					o["call_t"] = randf_range(45.0, 80.0)
+					var p: Vector3 = o["pos"] + Vector3.UP * 0.9
+					Sfx.knock(p, 3, 0.9)
+					get_tree().create_timer(2.2).timeout.connect(func(): Sfx.howl(p, 0.72))
+					G.creature.hear_noise(o["pos"], 650.0, "lure")
+			"trap":
+				if o["armed"]:
+					var pp: Vector3 = G.player.global_position
+					if Vector2(pp.x - o["pos"].x, pp.z - o["pos"].z).length() < 0.45:
+						snap_trap(o)
+						G.player.damage(25.0)
+						G.note(G.L("Au! Du bist in deine eigene Falle getreten.", "Ouch! You stepped into your own trap."))
+
+func snap_trap(o: Dictionary) -> void:
+	o["armed"] = false
+	_close_jaws(o)
+	Sfx.trap_snap(o["pos"])
+
+func _close_jaws(o: Dictionary) -> void:
+	o["armed"] = false
+	var j: Array = o["jaws"]
+	j[0].rotation = Vector3(0, 0, 0)
+	j[1].rotation = Vector3(0, PI, 0)
+
+## Bild aus Sicht einer Wildkamera (nachts IR = grünlich-grau, mit Infrarot-Strahler)
+func render_cam(o: Dictionary) -> ImageTexture:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(256, 144)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	var c := Camera3D.new()
+	c.fov = 62.0
+	c.far = 260.0
+	vp.add_child(c)
+	add_child(vp)
+	var lens: Vector3 = o["pos"] + Vector3.UP * 1.05
+	c.global_position = lens
+	c.look_at(lens + Vector3(-sin(o["yaw"]) * 10.0, -0.3, -cos(o["yaw"]) * 10.0))
+	var night := G.night_factor() > 0.5
+	var ir: OmniLight3D = null
+	if G.night_factor() > 0.3:
+		ir = OmniLight3D.new()
+		ir.omni_range = 45.0
+		ir.light_energy = 6.0 * smoothstep(0.3, 0.8, G.night_factor())
+		add_child(ir)
+		ir.global_position = lens
+	vm.visible = false
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	vp.queue_free()
+	if ir:
+		ir.queue_free()
+	vm.visible = not scoped
+	img.convert(Image.FORMAT_RGB8)
+	for y in img.get_height():
+		for x in img.get_width():
+			var col := img.get_pixel(x, y)
+			var l := col.r * 0.3 + col.g * 0.59 + col.b * 0.11
+			if night:
+				l = clampf(l * 1.6 + randf_range(-0.04, 0.04), 0.0, 1.0)
+				img.set_pixel(x, y, Color(l * 0.85, l, l * 0.82))
+			else:
+				img.set_pixel(x, y, Color(lerpf(l, col.r, 0.7), lerpf(l, col.g, 0.7), lerpf(l, col.b, 0.7)))
+	return ImageTexture.create_from_image(img)
+
+func _trail_capture(o: Dictionary, target: Dictionary) -> void:
+	o["cool"] = 18.0
+	_capturing = true
+	var tex: ImageTexture = await render_cam(o)
+	_capturing = false
+	var lbl := G.L("Wildkamera %d – Tag %d, %s" % [o["num"], G.day, G.fmt_time(G.time)], "Trail camera %d – day %d, %s" % [o["num"], G.day, G.fmt_time(G.time)])
+	cam_shots.push_front({"tex": tex, "label": lbl})
+	if cam_shots.size() > 20:
+		cam_shots.pop_back()
+	if G.hud.has_method("show_cam_shot"):
+		G.hud.show_cam_shot(tex, G.L("WILDKAMERA %d · %s", "TRAIL CAM %d · %s") % [o["num"], G.fmt_time(G.time)])
+	G.note(G.L("Wildkamera %d hat etwas fotografiert. Alle Aufnahmen: Tagebuch [Tab]." % o["num"], "Trail camera %d took a picture. All pictures: journal [Tab]." % o["num"]))
+	Sfx.beep()
+	if target["who"] == "creature":
+		if G.progress:
+			G.progress.on_cam_creature()
+		if o["night_hit"] != G.nights:
+			o["night_hit"] = G.nights
+			G.add_evidence(G.L("Wildkamera %d: große, aufrechte Gestalt" % o["num"], "Trail camera %d: large, upright figure" % o["num"]), 4)
+
+# ---------------- Leuchtfackeln ----------------
+func throw_flare() -> void:
+	counts["flare"] -= 1
+	cool = 1.0
+	use_anim = 1.0
+	var cam: Camera3D = G.player.cam
+	var dir := -cam.global_transform.basis.z
+	var n := _flare_model()
+	n.scale = Vector3.ONE * 1.6
+	add_child(n)
+	n.global_position = cam.global_position + dir * 0.6
+	var glow := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.06
+	sm.height = 0.12
+	glow.mesh = sm
+	var gm := StandardMaterial3D.new()
+	gm.emission_enabled = true
+	gm.emission = Color(1.0, 0.25, 0.15)
+	gm.emission_energy_multiplier = 30.0
+	gm.albedo_color = Color(1, 0.3, 0.2)
+	glow.material_override = gm
+	n.add_child(glow)
+	glow.position.z = -0.14
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.23, 0.13)
+	l.omni_range = 34.0
+	l.omni_attenuation = 1.5
+	add_child(l)
+	if flares.size() >= 3:
+		_extinguish(flares[0])
+	flares.append({"node": n, "light": l, "vel": dir * 15.0 + Vector3(0, 3.5, 0), "life": 60.0, "resting": false})
+	Sfx.flare(n.global_position)
+	G.note(G.L("Leuchtfackel geworfen. Licht hält es auf Abstand.", "Flare thrown. Light keeps it at a distance."))
+
+func _extinguish(f: Dictionary) -> void:
+	f["node"].queue_free()
+	f["light"].queue_free()
+	flares.erase(f)
+
+func _update_flares(dt: float) -> void:
+	for f in flares.duplicate():
+		f["life"] -= dt
+		if f["life"] <= 0.0:
+			_extinguish(f)
+			continue
+		var n: Node3D = f["node"]
+		if not f["resting"]:
+			f["vel"].y -= 15.0 * dt
+			n.global_position += f["vel"] * dt
+			n.rotation.x += dt * 8.0
+			var g := Terrain.height_at(n.global_position.x, n.global_position.z) + 0.05
+			if n.global_position.y < g:
+				n.global_position.y = g
+				f["vel"] *= 0.35
+				f["vel"].y = absf(f["vel"].y) * 0.25
+				if f["vel"].length() < 0.6:
+					f["resting"] = true
+					n.rotation = Vector3(0, randf() * TAU, 0)
+		var fl := randf_range(0.75, 1.0)
+		var fade := minf(1.0, f["life"] / 6.0)
+		f["light"].global_position = n.global_position + Vector3.UP * 0.5
+		f["light"].light_energy = 3.0 * fl * fade
+
+func near_flare(pos: Vector3, r: float) -> bool:
+	for f in flares:
+		var p: Vector3 = f["node"].global_position
+		if Vector2(p.x - pos.x, p.z - pos.z).length() < r:
+			return true
+	return false
+
+# ---------------- Interaktion [E] ----------------
+func _update_interact(act: bool) -> void:
+	var cam: Camera3D = G.player.cam
+	var cp := cam.global_position
+	var dir := -cam.global_transform.basis.z
+	var best = null
+	var best_score := 1e9
+	var cands: Array = []
+	for it in G.world.interactables:
+		cands.append({"pos": it["pos"], "label": it["label"].call(), "use": it["use"], "r": 3.0})
+	for o in G.placed:
+		var lbl := ""
+		match o["type"]:
+			"trailcam": lbl = G.L("Zerstörte Wildkamera entfernen", "Remove destroyed trail camera") if o["broken"] else G.L("Wildkamera %d abbauen" % o["num"], "Take down trail camera %d" % o["num"])
+			"trap": lbl = G.L("Falle aufheben", "Pick up trap") if o["armed"] else G.L("Zugeschnappte Falle aufheben", "Pick up sprung trap")
+			"bait": lbl = G.L("Reste", "Leftovers") if o["eaten"] else (G.L("Fleisch aufheben", "Pick up meat") if o["strong"] else G.L("Köder aufheben", "Pick up bait"))
+			"lure": lbl = G.L("Lockruf abbauen", "Take down lure call")
+		cands.append({"pos": o["pos"] + Vector3.UP * (1.0 if o["type"] == "trailcam" else 0.1), "label": lbl, "use": pick_up.bind(o), "r": 2.6})
+	for sys in [G.clues, G.camp, G.wildlife, G.hunt, G.story, G.events]:
+		if sys != null and sys.has_method("interactables"):
+			for c in sys.interactables():
+				cands.append({"pos": c["pos"], "label": c["label"], "use": c["use"], "r": c.get("r", 3.2)})
+	for c in cands:
+		if c["label"] == "" or c["label"] == null:
+			continue
+		var d3: Vector3 = c["pos"] - cp
+		var d := d3.length()
+		if d > c["r"]:
+			continue
+		var dot := d3.dot(dir) / maxf(d, 0.001)
+		if dot < 0.8 and d > 1.3:
+			continue
+		var score := d * (2.0 - dot)
+		if score < best_score:
+			best_score = score
+			best = c
+	G.hud.set_prompt(("[E] " + best["label"]) if best != null and act else "")
+	if best != null and act and Input.is_action_just_pressed("use") and G.hud.closed_frame != Engine.get_process_frames():
+		best["use"].call()
+
+# ---------------- Ego-Modell ----------------
+func _update_viewmodel(dt: float) -> void:
+	var id := slot_id()
+	var m: Node3D = models[id]
+	var p = G.player
+	var hs := Vector2(p.velocity.x, p.velocity.z).length()
+	var bob := sin(p.bob * 2.0) * 0.012 * minf(1.0, hs / 3.0)
+	var bob_x := cos(p.bob) * 0.01 * minf(1.0, hs / 3.0)
+	var base := {
+		"rifle": Vector3(0.2, -0.22, -0.42), "camera": Vector3(0.13, -0.2, -0.42), "trailcam": Vector3(0.17, -0.2, -0.42),
+		"trap": Vector3(0.2, -0.26, -0.45), "bait": Vector3(0.2, -0.22, -0.4), "flare": Vector3(0.17, -0.19, -0.38),
+		"binoculars": Vector3(0.0, -0.17, -0.3), "knocker": Vector3(0.2, -0.2, -0.5), "lure": Vector3(0.18, -0.5, -0.45),
+	}
+	var t: Vector3 = base[id]
+	if id == "rifle" and aiming:
+		t = Vector3(0, -0.07, -0.25)
+	if id == "binoculars" and p.fov_target > 0.0 and p.fov_target < 20.0:
+		t = Vector3(0, -0.05, -0.12)
+	if id == "rifle" and reloading > 0.0:
+		t += Vector3(-0.08, -0.02, 0.04)
+	t.y -= swap * 0.3
+	t += Vector3(bob_x, bob, recoil * 0.06)
+	m.position = m.position.lerp(t, minf(1.0, dt * 14.0))
+	if id == "rifle":
+		var rl := 1.0 if reloading > 0.0 else 0.0
+		m.rotation = m.rotation.lerp(Vector3(recoil * 0.12 + rl * 0.15, rl * 0.25, rl * 0.7), minf(1.0, dt * 10.0))
+	elif id == "knocker":
+		m.rotation.x = -0.4 - use_anim * 1.2
+	elif id == "flare":
+		m.rotation.x = 1.1 - use_anim * 1.5
+
+# ---------------- Modelle ----------------
+func _mat(c: Color, emit := 0.0) -> StandardMaterial3D:
+	var key := "%s_%f" % [c.to_html(), emit]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.7
+	if emit > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = emit
+	_mats[key] = m
+	return m
+
+func _bx(parent: Node3D, size: Vector3, m: Material, pos := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+func _cyl(r1: float, r2: float, h: float, m: Material, seg := 10) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = r1
+	c.bottom_radius = r2
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	mi.mesh = c
+	mi.material_override = m
+	return mi
+
+## Zylinder entlang -z
+func _tube(parent: Node3D, r1: float, r2: float, h: float, m: Material, pos: Vector3, seg := 10) -> MeshInstance3D:
+	var c := _cyl(r1, r2, h, m, seg)
+	c.rotation.x = PI * 0.5
+	c.position = pos
+	parent.add_child(c)
+	return c
+
+func _rifle_model() -> Node3D:
+	var g := Node3D.new()
+	var wood := _mat(Color(0.35, 0.23, 0.13))
+	var metal := _mat(Color(0.15, 0.16, 0.17))
+	_bx(g, Vector3(0.055, 0.1, 0.34), wood, Vector3(0, -0.02, 0.12))
+	_bx(g, Vector3(0.05, 0.065, 0.32), metal, Vector3(0, 0.01, -0.18))
+	_bx(g, Vector3(0.045, 0.05, 0.3), wood, Vector3(0, -0.02, -0.38))
+	_tube(g, 0.011, 0.013, 0.62, metal, Vector3(0, 0.03, -0.55), 8)
+	var SY := 0.082
+	var SZ := -0.16
+	_tube(g, 0.0165, 0.0165, 0.2, metal, Vector3(0, SY, SZ), 14)
+	_tube(g, 0.026, 0.0165, 0.05, metal, Vector3(0, SY, SZ - 0.125), 14)
+	_tube(g, 0.026, 0.026, 0.05, metal, Vector3(0, SY, SZ - 0.175), 16)
+	_tube(g, 0.022, 0.022, 0.06, metal, Vector3(0, SY, SZ + 0.14), 14)
+	for dz in [-0.065, 0.06]:
+		_bx(g, Vector3(0.03, 0.026, 0.016), metal, Vector3(0, SY - 0.026, SZ + dz))
+	var bolt := _bx(g, Vector3(0.05, 0.015, 0.015), metal, Vector3(0.04, 0.03, -0.06))
+	g.set_meta("bolt", bolt)
+	_bx(g, Vector3(0.006, 0.03, 0.008), metal, Vector3(0, -0.07, -0.04))
+	return g
+
+func _camera_model() -> Node3D:
+	var g := Node3D.new()
+	_bx(g, Vector3(0.15, 0.095, 0.06), _mat(Color(0.23, 0.23, 0.24)))
+	_tube(g, 0.032, 0.035, 0.06, _mat(Color(0.05, 0.05, 0.05)), Vector3(0.02, -0.005, -0.05), 14)
+	_bx(g, Vector3(0.04, 0.02, 0.03), _mat(Color(0.47, 0.47, 0.48)), Vector3(-0.045, 0.055, 0))
+	return g
+
+func _trailcam_model() -> Node3D:
+	var g := Node3D.new()
+	_bx(g, Vector3(0.16, 0.24, 0.1), _mat(Color(0.29, 0.29, 0.19)))
+	_bx(g, Vector3(0.165, 0.06, 0.105), _mat(Color(0.2, 0.21, 0.12)), Vector3(0, 0.05, 0))
+	_tube(g, 0.03, 0.03, 0.02, _mat(Color(0.02, 0.02, 0.02)), Vector3(0, 0.02, -0.055), 12)
+	var led := _bx(g, Vector3(0.014, 0.014, 0.01), _mat(Color(1.0, 0.12, 0.12), 8.0), Vector3(0.05, -0.07, -0.052))
+	g.set_meta("led", led)
+	return g
+
+func _trap_model() -> Node3D:
+	var g := Node3D.new()
+	var metal := _mat(Color(0.35, 0.34, 0.31))
+	metal.metallic = 0.6
+	_bx(g, Vector3(0.5, 0.03, 0.12), metal)
+	var jaws: Array = []
+	for k in 2:
+		var j := Node3D.new()
+		g.add_child(j)
+		# Bügel aus 7 Segmenten (halber Ring)
+		for s in 7:
+			var a := PI * (s + 0.5) / 7.0
+			var seg := _bx(j, Vector3(0.03, 0.025, 0.1), metal, Vector3(cos(a) * 0.22, 0, sin(a) * 0.22))
+			seg.rotation.y = -a
+		jaws.append(j)
+	# offen: flach nach beiden Seiten aufgeklappt
+	jaws[0].rotation = Vector3(-PI * 0.5, 0, 0)
+	jaws[1].rotation = Vector3(-PI * 0.5, PI, 0)
+	var plate := _cyl(0.06, 0.06, 0.02, metal, 10)
+	g.add_child(plate)
+	g.set_meta("jaws", jaws)
+	return g
+
+func _bait_model(strong: bool) -> Node3D:
+	var g := Node3D.new()
+	var meat := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.17
+	sm.height = 0.34
+	sm.radial_segments = 8
+	sm.rings = 4
+	meat.mesh = sm
+	meat.material_override = _mat(Color(0.43, 0.12, 0.09))
+	meat.scale = Vector3(1.4, 0.6, 1.0)
+	meat.position.y = 0.08
+	g.add_child(meat)
+	var bone := _cyl(0.025, 0.025, 0.45, _mat(Color(0.85, 0.82, 0.74)), 6)
+	bone.rotation.z = PI * 0.5
+	bone.position.y = 0.1
+	g.add_child(bone)
+	if strong:
+		g.scale = Vector3(1.6, 1.3, 1.6)
+	return g
+
+func _lure_model() -> Node3D:
+	var g := Node3D.new()
+	var post := _cyl(0.03, 0.04, 0.7, _mat(Color(0.29, 0.22, 0.15)), 6)
+	post.position.y = 0.35
+	g.add_child(post)
+	_bx(g, Vector3(0.2, 0.24, 0.14), _mat(Color(0.23, 0.27, 0.19)), Vector3(0, 0.82, 0))
+	_tube(g, 0.075, 0.03, 0.07, _mat(Color(0.08, 0.09, 0.1)), Vector3(0, 0.84, -0.09), 14)
+	var led := _bx(g, Vector3(0.02, 0.02, 0.02), _mat(Color(0.25, 1.0, 0.38), 8.0), Vector3(0.07, 0.92, -0.072))
+	g.set_meta("led", led)
+	return g
+
+func _flare_model() -> Node3D:
+	var g := Node3D.new()
+	_tube(g, 0.022, 0.022, 0.24, _mat(Color(0.69, 0.16, 0.11)), Vector3.ZERO, 8)
+	_tube(g, 0.024, 0.024, 0.04, _mat(Color(0.13, 0.13, 0.13)), Vector3(0, 0, -0.13), 8)
+	return g
+
+func _binocular_model() -> Node3D:
+	var g := Node3D.new()
+	var m := _mat(Color(0.11, 0.13, 0.12))
+	for x in [-0.04, 0.04]:
+		_tube(g, 0.028, 0.032, 0.13, m, Vector3(x, 0, 0), 10)
+	_bx(g, Vector3(0.05, 0.02, 0.05), m)
+	return g
+
+func _knocker_model() -> Node3D:
+	var g := Node3D.new()
+	_tube(g, 0.025, 0.035, 0.55, _mat(Color(0.42, 0.29, 0.17)), Vector3.ZERO, 7)
+	return g

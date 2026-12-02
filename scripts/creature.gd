@@ -28,6 +28,7 @@ var prog_d := -1.0
 var via := {}
 var detour := 0
 var pending_knock := {}
+var track_id := 0
 var state := "rest"
 var state_time := 0.0
 var data := {}
@@ -59,6 +60,8 @@ func set_state(s: String, d := {}) -> void:
 	state = s
 	state_time = 0.0
 	data = d
+	if s in ["roam", "stalk", "leave", "flee", "charge", "investigate"] and G.clues:
+		track_id = G.clues.new_track()
 	if G.runlog and G.runlog.has_method("on_state"):
 		G.runlog.on_state(s, distance_to_player())
 
@@ -244,7 +247,7 @@ func move_to(tx: float, tz: float, speed: float, dt: float, avoid_camp := true) 
 		step_acc = 0.0
 		side = -side
 		if G.clues and G.clues.has_method("add_footprint"):
-			G.clues.add_footprint(nx, nz, heading, side)
+			G.clues.add_footprint(nx, nz, heading, side, track_id)
 		if distance_to_player() < 55.0:
 			Sfx.thump(global_position, clampf(speed / 7.0, 0.25, 1.2))
 	return dist
@@ -328,6 +331,12 @@ func _process(dt: float) -> void:
 	_ambience(dt)
 
 func think(dt: float) -> void:
+	_answer_knock(dt)
+	if state != "trapped":
+		for o in G.placed:
+			if o.get("type") == "trap" and o.get("armed") and Vector2(o["pos"].x - global_position.x, o["pos"].z - global_position.z).length() < 1.1:
+				trapped(o)
+				return
 	var pd := distance_to_player()
 	var night := G.night_factor()
 	var pp := G.player.global_position
@@ -642,9 +651,56 @@ func _s_trapped(dt: float) -> void:
 
 func trapped(trap: Dictionary) -> void:
 	trap["armed"] = false
+	if G.items and G.items.has_method("snap_trap"):
+		G.items.snap_trap(trap)
 	set_state("trapped", {"trap": trap})
 	G.note(G.L("Ein metallisches Schnappen... dann ein Brüllen, das durch den ganzen Wald hallt.", "A metallic snap... then a roar that echoes through the whole forest."), 7, true)
 	roar()
 
 func _ambience(_dt: float) -> void:
 	pass
+
+# ---------------- Treffer, Klopfen (M2) ----------------
+const DMG := {"head": 70.0, "chest": 30.0, "legs": 18.0}
+
+## Trefferkugeln für Schüsse: [{center, r, part, dmg}]
+func hit_spheres() -> Array:
+	if not alive:
+		return []
+	return [
+		{"center": head_marker.global_position, "r": 0.3, "part": "head", "dmg": DMG["head"]},
+		{"center": chest_marker.global_position, "r": 0.62, "part": "chest", "dmg": DMG["chest"]},
+		{"center": global_position + Vector3.UP * 0.75, "r": 0.5, "part": "legs", "dmg": DMG["legs"]},
+	]
+
+func hear_knock(p: Vector3) -> void:
+	if not alive:
+		return
+	if Vector2(p.x - global_position.x, p.z - global_position.z).length() > 480.0:
+		return
+	var active := G.night_factor() > 0.3
+	if not active and randf() > 0.3:
+		return
+	pending_knock = {"t": randf_range(2.5, 5.0), "n": randi_range(2, 4), "from": Vector2(p.x, p.z)}
+	if active and state in ["roam", "rest"] and randf() < 0.4 + phase * 0.15:
+		set_state("investigate", {"x": p.x + randf_range(-25, 25), "z": p.z + randf_range(-25, 25)})
+
+func _answer_knock(dt: float) -> void:
+	if pending_knock.is_empty():
+		return
+	pending_knock["t"] -= dt
+	if pending_knock["t"] > 0.0:
+		return
+	Sfx.knock(global_position + Vector3.UP * 2.0, pending_knock["n"], 1.0)
+	var f: Vector2 = pending_knock["from"]
+	var d := Vector2(global_position.x - f.x, global_position.z - f.y).length()
+	var ang := atan2(global_position.x - f.x, global_position.z - f.y) + randf_range(-0.12, 0.12) * minf(1.0, d / 150.0)
+	G.bearings = G.bearings.filter(func(b): return G.time - b["time"] < 3.0).slice(-3)
+	G.bearings.append({"x": f.x, "z": f.y, "ang": ang, "time": G.time})
+	var deg := fposmod(rad_to_deg(atan2(global_position.x - f.x, -(global_position.z - f.y))), 360.0)
+	var dirs_de := ["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"]
+	var dirs_en := ["the north", "the northeast", "the east", "the southeast", "the south", "the southwest", "the west", "the northwest"]
+	var k := int(round(deg / 45.0)) % 8
+	var hint := G.L(" Wo sich die Linien kreuzen, ist es.", " Where the lines cross, that's where it is.") if G.bearings.size() >= 2 else G.L(" Klopf an einem zweiten Ort – wo sich die Linien kreuzen, ist es.", " Knock at a second spot – where the lines cross, that's where it is.")
+	G.note(G.L("Antwort aus %s. Peilung auf der Karte [M] eingetragen.%s" % [dirs_de[k], hint], "Answer from %s. Bearing marked on the map [M].%s" % [dirs_en[k], hint]), 8)
+	pending_knock = {}

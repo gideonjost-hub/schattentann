@@ -27,6 +27,7 @@ var elevated := false # auf dem Hochsitz
 var in_camp := false
 var in_cabin := false
 var aim_k := 0.0
+var fov_target := -1.0 # von items.gd gesetzt (Zielfernrohr, Fernglas)
 var noise := 0.0 # wie laut man gerade ist (KI)
 
 func _ready() -> void:
@@ -171,7 +172,8 @@ func _process(dt: float) -> void:
 	var sy := (randf() - 0.5) * shake * 0.05
 	rotation = Vector3(0, yaw, 0)
 	head.rotation = Vector3(pitch + flinch.y + sy, flinch.x + sx, flinch.x * 0.6)
-	cam.fov = lerpf(float(G.settings["fov"]), float(G.settings["fov"]) * 0.7, aim_k)
+	var ft: float = fov_target if fov_target > 0.0 else float(G.settings["fov"])
+	cam.fov = lerpf(cam.fov, ft, minf(1.0, dt * 12.0))
 
 	# Taschenlampe: Batterie, Flackern bei wenig Strom, Abdunkeln bei nahen Flächen
 	if flash_on:
