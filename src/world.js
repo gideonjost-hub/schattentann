@@ -7,6 +7,7 @@ import { makeNoise } from "./noise.js";
 import { smoothstep, hash3, mulberry32, clamp } from "./util.js";
 import { makeHalo } from "./render/halo.js";
 import { buildTrees, buildBushes, Grass, FallingLeaves } from "./vegetation.js";
+import { Lawn } from "./lawn.js";
 import { patchTerrain, patchTriplanar, plankDetail } from "./render/ground.js";
 import { rockTex } from "./render/groundTex.js";
 import { buildWater } from "./render/water.js";
@@ -993,6 +994,7 @@ export function buildWorld(scene) {
   world.trees = veg.trees;
   world.logs = veg.logs; // umgestürzte Stämme: dort gibt es Feuerholz (camp.js)
   world.grass = new Grass(scene);
+  world.lawn = new Lawn(scene);
   world.camp = buildCamp(scene, world);
   buildHut(scene, world);
   world.lair = buildLair(scene, world);
@@ -1018,6 +1020,7 @@ export function buildWorld(scene) {
     world.terrain.water.update(t);
     world.trees.update(camPos, world.quality.treeNear);
     world.grass.update(camPos);
+    world.lawn.update(camPos);
   };
   return world;
 }

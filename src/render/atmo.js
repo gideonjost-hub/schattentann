@@ -10,6 +10,8 @@ export const ATMO = {
   fogHeight: { value: new THREE.Vector3(0.02, 0, 0.22) },
   uTime: { value: 0 },
   uWind: { value: 1 },
+  // 0 = Tag, 1 = Nacht: Pflanzen verlieren nachts ihre Farbe (Dämmerungssehen)
+  uNight: { value: 0 },
   // Taschenlampe: Streulicht im Nebel
   flashPos: { value: new THREE.Vector3() },
   flashDir: { value: new THREE.Vector3(0, 0, -1) },
@@ -152,7 +154,9 @@ export function patchFoliage(mat, opts = {}) {
         transformed *= smoothstep( ${o.fade[1].toFixed(1)}, ${o.fade[0].toFixed(1)}, camD );` : ""}`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
-        uniform float uTranslucency;`)
+        uniform float uTranslucency; uniform float uNight;`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) ) * vec3( 0.86, 0.95, 1.08 ), uNight * 0.5 );`)
       .replace("#include <normal_fragment_begin>", NO_FLIP_NORMAL)
       .replace("#include <fog_fragment>", `
         #ifdef USE_FOG

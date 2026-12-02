@@ -1,7 +1,7 @@
 // Entwickler-Hilfe: rendert feste Kontrollansichten in ein einziges Rasterbild (spart viele Screenshots).
 // Aufruf in der Konsole: await G.debugSheet()  -> zeigt ein Overlay; Klick schließt es.
 import * as THREE from "three";
-import { G } from "./state.js";
+import { G, nightFactor } from "./state.js";
 
 /** Rasterbild als Vollbild-Overlay zeigen (Klick schließt) */
 function showSheet(sheet) {
@@ -17,6 +17,7 @@ function showSheet(sheet) {
 function hideGrass(world) {
   const hidden = [];
   for (const s of world.grass?.slots || []) for (const m of Object.values(s)) if (m?.isObject3D && m.visible) { m.visible = false; hidden.push(m); }
+  for (const s of world.lawn?.slots || []) if (s.mesh.visible) { s.mesh.visible = false; hidden.push(s.mesh); }
   return hidden;
 }
 
@@ -55,7 +56,7 @@ export async function debugSheet(views = VIEWS, cols = 3, w = 400, h = 300) {
       camera.updateMatrixWorld(true);
       world.update(0.016, performance.now() / 1000, camera.position);
       sky.update(G.time, camera.position, G.heightAt(v.x, v.z));
-      post.update(performance.now() / 1000, sky, 0);
+      post.update(performance.now() / 1000, sky, nightFactor()); // wie im Spiel (Nacht-Farbkorrektur)
       world.terrain.water.renderReflection?.(renderer, G.scene, camera, 0.5);
       G.sky.light.shadow.needsUpdate = true;
       post.render();

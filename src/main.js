@@ -98,6 +98,7 @@ function applyQuality(name) {
   G.player.flash.castShadow = q.flashShadow;
   G.world.quality.treeNear = q.treeNear;
   G.world.grass.setRadius(q.grassRadius);
+  G.world.lawn.setQuality(...q.lawn);
   G.world.terrain.water.setReflection(q.reflection);
   document.querySelectorAll(".qsel").forEach((s) => (s.value = name));
 }

@@ -142,6 +142,7 @@ export class Story {
     // nur die eigenen Freiflächen entfernen (Hütte usw. bleiben)
     for (let k = CLEARINGS.length - 1; k >= 0; k--) if (CLEARINGS[k].owner === "story") CLEARINGS.splice(k, 1);
     G.world?.grass?.refresh?.();
+    G.world?.lawn?.refresh?.();
     this.found = new Set();
     this.campFound = false;
     this.remainsFound = false;

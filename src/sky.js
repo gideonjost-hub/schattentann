@@ -5,7 +5,7 @@ import { ATMO } from "./render/atmo.js";
 import { CFG, G, nightFactor } from "./state.js";
 
 const C = (h) => new THREE.Color(h);
-const NIGHT_TOP = C(0x04070e), NIGHT_HOR = C(0x2a3340);
+const NIGHT_TOP = C(0x050c1e), NIGHT_HOR = C(0x2b3f68); // Nachthimmel heller als der Wald → Kronen als Silhouette
 const DAY_TOP = C(0x4f6680), DAY_HOR = C(0x9ea7a6);
 const DUSK_HOR = C(0xa8785e), DUSK_TOP = C(0x3a3c5a);
 const MIST = C(0x8a9096);
@@ -74,9 +74,9 @@ export class Sky {
             vec3 q = vec3(cr * d.x - sr * d.z, d.y, sr * d.x + cr * d.z) * 260.0;
             vec3 ci = floor(q);
             float hs = hash3(ci);
-            if (hs > 0.9962) {
+            if (hs > 0.9935) {
               float r = length(fract(q) - 0.5);
-              float b = (hs - 0.9962) / 0.0038;
+              float b = (hs - 0.9935) / 0.0065;
               float tw = 0.65 + 0.35 * sin(uTime * (2.0 + b * 3.0) + hs * 80.0);
               col += vec3(0.82, 0.88, 1.0) * smoothstep(0.32, 0.0, r) * (0.35 + b * 1.4) * tw * starAmt * smoothstep(0.0, 0.15, h);
             }
@@ -87,7 +87,7 @@ export class Sky {
             float disc = smoothstep(0.99955, 0.99972, m);
             vec2 mp = (d - normalize(moonDir) * m).xz * 900.0;
             float spots = 0.82 + 0.18 * vnoise(mp * 0.6) ;
-            col += vec3(0.9, 0.94, 1.0) * disc * 2.4 * spots * moonAmt;
+            col += vec3(0.9, 0.94, 1.0) * disc * 1.5 * spots * moonAmt;
             col += vec3(0.5, 0.58, 0.75) * (pow(max(m, 0.0), 600.0) * 0.5 + pow(max(m, 0.0), 30.0) * 0.06) * moonAmt;
           }
 
@@ -196,7 +196,7 @@ export class Sky {
     if (flash > 0) this.fogColor.lerp(C(0x56617a), flash * 0.35);
     this.scene.fog.color.copy(this.fogColor);
     // Nebel nachts lichter als früher (Sichtweite statt Wand), dichter erst spät
-    this.scene.fog.density = 0.0033 + Math.pow(nfT, 1.4) * 0.0095 + mist * 0.0025 + W.fog * 0.016 + W.rain * 0.005;
+    this.scene.fog.density = 0.0033 + Math.pow(nfT, 1.4) * 0.0075 + mist * 0.0025 + W.fog * 0.016 + W.rain * 0.005;
     this.mist = mist;
     this.uniforms.sunAmt.value = smoothstep(-0.08, 0.05, elev);
 
@@ -209,8 +209,8 @@ export class Sky {
       L.position.copy(this.sunDir).multiplyScalar(200).add(camPos);
     } else {
       const k = smoothstep(-0.04, -0.3, elev);
-      L.intensity = 0.45 * k;
-      L.color.setRGB(0.55, 0.66, 0.95);
+      L.intensity = 0.8 * k * (1 - W.dark * 0.6);
+      L.color.setRGB(0.5, 0.62, 1.0);
       L.position.copy(this.sunDir).multiplyScalar(-200).add(camPos);
     }
     // Schattenkamera auf Texel-Raster einrasten (weniger Flimmern)
@@ -229,9 +229,9 @@ export class Sky {
       L.target.position.copy(this._lt);
     }
 
-    this.hemi.intensity = (0.22 + day * 0.8) * (1 - W.dark * 0.25) + flash * 1.5;
-    this.hemi.color.copy(top).lerp(C(0xb0bccc), 0.5 * day).lerp(C(0x334466), 1 - day);
-    this.hemi.groundColor.setRGB(0.09 * day + 0.02, 0.08 * day + 0.02, 0.06 * day + 0.02);
+    this.hemi.intensity = (0.36 + day * 0.66) * (1 - W.dark * 0.25) + flash * 1.5;
+    this.hemi.color.copy(top).lerp(C(0xb0bccc), 0.5 * day).lerp(C(0x40568a), 1 - day);
+    this.hemi.groundColor.setRGB(0.09 * day + 0.02, 0.08 * day + 0.025, 0.06 * day + 0.04);
 
     this.dome.position.copy(camPos);
     this.stars.position.copy(camPos);
@@ -242,16 +242,16 @@ export class Sky {
     const u = this.uniforms;
     u.moonDir.value.copy(this.sunDir).negate();
     u.moonAmt.value = smoothstep(0.1, -0.1, elev);
-    u.starAmt.value = clamp(1 - day * 1.6, 0, 1) * 0.9;
+    u.starAmt.value = clamp(1 - day * 1.6, 0, 1) * 1.25;
     u.starRot.value = time * 0.01;
     // Wolken: Bedeckung schwankt über die Tage, Farbe nach Tageszeit
-    u.cloudCover.value = Math.min(0.98, 0.44 + 0.08 * Math.sin(time * 0.11) + 0.04 * Math.sin(time * 0.37 + 1.3) + W.cloud * 0.5);
+    u.cloudCover.value = Math.min(0.98, 0.44 + 0.2 * nfT + 0.08 * Math.sin(time * 0.11) + 0.04 * Math.sin(time * 0.37 + 1.3) + W.cloud * 0.5);
     const night = (1 - day) * (1 - dusk * 0.85); // in der Dämmerung bleiben die Wolken farbig
     u.cloudLit.value.setRGB(1.02, 0.99, 0.95).multiplyScalar(0.25 + 0.95 * day)
-      .lerp(new THREE.Color(0.045, 0.052, 0.07), night * 0.95)
+      .lerp(new THREE.Color(0.075, 0.088, 0.12), night * 0.95) // vom Mond angeleuchtet
       .lerp(new THREE.Color(1.2, 0.74, 0.56), dusk * 0.65);
     u.cloudDark.value.copy(hor).multiplyScalar(0.7).lerp(new THREE.Color(0.46, 0.48, 0.52), 0.4 * day)
-      .lerp(new THREE.Color(0.02, 0.025, 0.04), night * 0.9)
+      .lerp(new THREE.Color(0.045, 0.055, 0.08), night * 0.9)
       .lerp(new THREE.Color(0.28, 0.2, 0.26), dusk * 0.45);
 
     // Atmosphären-Uniforms: Streulicht der Sonne (tags) bzw. des Mondes (nachts)
@@ -260,9 +260,10 @@ export class Sky {
       ATMO.fogSunColor.value.copy(L.color).multiplyScalar(L.intensity * 0.2);
     } else {
       ATMO.fogSunDir.value.copy(this.sunDir).negate();
-      ATMO.fogSunColor.value.setRGB(0.05, 0.06, 0.09).multiplyScalar(smoothstep(-0.04, -0.3, elev));
+      ATMO.fogSunColor.value.setRGB(0.07, 0.09, 0.15).multiplyScalar(smoothstep(-0.04, -0.3, elev)); // Mondschein im Dunst
     }
     // Bodennebel: liegt in Senken rund um die Höhe des Spielers, nachts & morgens dichter
+    ATMO.uNight.value = nfT;
     const h = ATMO.fogHeight.value;
     const dens = lerp(0.004, 0.02, nfT) + mist * 0.018;
     h.x = dens + W.fog * 0.025;

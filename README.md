@@ -141,6 +141,7 @@ Dann **http://localhost:3000** im Browser öffnen. Kopfhörer empfohlen.
 | `src/audio.js` | gesamter Ton, synthetisch |
 | `src/wildlife.js` · `src/fauna.js` | Verhalten und Modelle der Wildtiere |
 | `src/vegetation.js` | Bäume, Gras, Farne, Falllaub |
+| `src/lawn.js` | Dichter Grasteppich um den Spieler (je Grafikstufe) |
 | `src/cabin.js` | begehbarer Bauwagen |
 | `src/hunt.js` | Hochsitze, Blutspur, Nest |
 | `src/weather.js` | Wetter |

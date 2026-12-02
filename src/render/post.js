@@ -95,11 +95,11 @@ const GradeShader = {
 
 export const QUALITY = {
   // msaa = Kantenglättung (Mehrfachabtastung); zusammen mit Alpha-to-Coverage glättet sie auch Blätter & Gras
-  niedrig: { pixelRatio: 0.85, msaa: 2, bloom: false, rays: false, shadow: 1024, grassRadius: 2, treeNear: 70, flashShadow: false, reflection: false },
-  mittel: { pixelRatio: 1.0, msaa: 4, bloom: true, rays: true, shadow: 2048, grassRadius: 3, treeNear: 110, flashShadow: false, reflection: false },
+  niedrig: { pixelRatio: 0.85, msaa: 2, bloom: false, rays: false, shadow: 1024, grassRadius: 2, lawn: [2, 420], treeNear: 70, flashShadow: false, reflection: false },
+  mittel: { pixelRatio: 1.0, msaa: 4, bloom: true, rays: true, shadow: 2048, grassRadius: 3, lawn: [3, 650], treeNear: 110, flashShadow: false, reflection: false },
   // "hoch" rendert nativ (früher 1,5-fach + 8× MSAA = auf 1440p intern über 4K mal 8 – zu viel für 60 FPS)
-  hoch: { pixelRatio: 1.0, msaa: 4, bloom: true, rays: true, shadow: 4096, grassRadius: 4, treeNear: 150, flashShadow: true, reflection: true },
-  ultra: { pixelRatio: 1.5, msaa: 8, bloom: true, rays: true, shadow: 4096, grassRadius: 4, treeNear: 150, flashShadow: true, reflection: true },
+  hoch: { pixelRatio: 1.0, msaa: 4, bloom: true, rays: true, shadow: 4096, grassRadius: 4, lawn: [3, 950], treeNear: 150, flashShadow: true, reflection: true },
+  ultra: { pixelRatio: 1.5, msaa: 8, bloom: true, rays: true, shadow: 4096, grassRadius: 4, lawn: [4, 1000], treeNear: 150, flashShadow: true, reflection: true },
 };
 
 export class Post {
@@ -163,10 +163,10 @@ export class Post {
 
     const g = this.grade.uniforms;
     g.time.value = t % 100;
-    g.saturation.value = 1.08 - night * 0.38;
+    g.saturation.value = 1.08 - night * 0.42; // nachts wenig Farbe – das Mondblau bleibt
     g.contrast.value = 1.06 + night * 0.06;
-    // Tag: kühle Schatten, warme Lichter · Nacht: Schatten fast schwarz, leicht warm
-    g.shadowTint.value.set(-0.012 + night * 0.01, 0.004 - night * 0.004, 0.022 - night * 0.012);
+    // Tag: kühle Schatten, warme Lichter · Nacht: wenig Farbe, Schatten blau (Mondlicht)
+    g.shadowTint.value.set(-0.012 + night * 0.002, 0.004 + night * 0.002, 0.022 + night * 0.012); // nachts blaue Schatten
     g.highTint.value.set(0.035 + night * 0.02, 0.018, -0.02 - night * 0.01);
     this.bloom.strength = 0.45 + night * 0.35;
   }
