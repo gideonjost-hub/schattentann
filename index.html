@@ -69,33 +69,60 @@
 
     <div id="start" class="overlay screen title-screen">
       <div class="intro-black"></div>
-      <div class="title">
+      <!-- links: dunkle Spalte mit Titel und Hauptmenü; rechts die Szene (titlescreen.js); Unterseiten dazwischen -->
+      <aside class="menu-col">
         <h1 class="logo">SCHATTENTANN</h1>
         <p class="sub reveal">Etwas geht zwischen den Tannen.</p>
-        <div class="reveal r2">
-          <p class="story">
-            Herbst. Der Revierförster Albrecht ist seit zwei Wochen verschwunden.
-            Im Tal erzählt man von gerissenen Rehen, von Klopfen in der Nacht und von Abdrücken,
-            die kein Bär hinterlässt.<br />
-            <b>Finde Beweise. Dann finde es.</b>
-          </p>
-          <div id="slots"></div>
-          <div class="diff"><label>Schwierigkeit (neues Spiel)</label>
-            <select id="diffSel"><option value="wanderer">Wanderer</option><option value="jaeger">Jäger</option><option value="albtraum">Albtraum</option></select>
-            <span id="diffDesc"></span></div>
-          <details class="fold"><summary>Einstellungen</summary><div class="volume"></div></details>
-          <details class="fold"><summary>Steuerung</summary>
-            <div class="controls">
-              <div><b>WASD</b> laufen · <b>Shift</b> sprinten · <b>C</b> ducken · <b>Leertaste</b> springen</div>
-              <div><b>Maus</b> umsehen · <b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen</div>
-              <div><b>1–9 / Mausrad</b> Ausrüstung · <b>Q</b> vorige · <b>F</b> Taschenlampe · <b>E</b> untersuchen / aufheben</div>
-              <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht (später) · <b>P</b> Markierung · <b>Esc</b> Pause · <b>F9</b> Entwickler</div>
-              <div>Im Bauwagen (begehbar): <b>Funkgerät</b> (Beweise melden → Nachschub) · <b>Kamera-Monitore</b> (Wildkameras live) · <b>Pritsche</b></div>
-            </div>
-          </details>
-          <p class="tip">Kopfhörer empfohlen.</p>
+        <nav class="main-menu reveal r2">
+          <button data-page="continue" id="mContinue">Fortsetzen<small id="mContinueInfo"></small></button>
+          <button data-page="new">Neues Spiel</button>
+          <button data-page="load">Spiel laden</button>
+          <button data-page="settings">Einstellungen</button>
+          <button data-page="quit">Verlassen</button>
+        </nav>
+        <p class="tip reveal r2">Kopfhörer empfohlen.</p>
+      </aside>
+
+      <section class="menu-page hidden" id="page-new">
+        <h2>Neues Spiel</h2>
+        <p class="story">
+          Herbst. Der Revierförster Albrecht ist seit zwei Wochen verschwunden.
+          Im Tal erzählt man von gerissenen Rehen, von Klopfen in der Nacht und von Abdrücken,
+          die kein Bär hinterlässt.<br />
+          <b>Finde Beweise. Dann finde es.</b>
+        </p>
+        <div class="diff"><label>Schwierigkeit</label>
+          <select id="diffSel"><option value="wanderer">Wanderer</option><option value="jaeger">Jäger</option><option value="albtraum">Albtraum</option></select>
+          <span id="diffDesc"></span></div>
+        <label class="pick-label">Speicherplatz</label>
+        <div id="newSlots" class="slot-pick"></div>
+        <button id="newGo" class="go">Los geht's</button>
+      </section>
+
+      <section class="menu-page hidden" id="page-load">
+        <h2>Spiel laden</h2>
+        <div id="slots"></div>
+      </section>
+
+      <section class="menu-page hidden" id="page-settings">
+        <h2>Einstellungen</h2>
+        <div class="volume"></div>
+        <h3>Steuerung</h3>
+        <div class="controls">
+          <div><b>WASD</b> laufen · <b>Shift</b> sprinten · <b>C</b> ducken · <b>Leertaste</b> springen</div>
+          <div><b>Maus</b> umsehen · <b>LMB</b> benutzen · <b>RMB</b> zielen · <b>R</b> nachladen</div>
+          <div><b>1–9 / Mausrad</b> Ausrüstung · <b>Q</b> vorige · <b>F</b> Taschenlampe · <b>E</b> untersuchen / aufheben</div>
+          <div><b>M</b> Karte · <b>Tab</b> Tagebuch · <b>N</b> Nachtsicht (später) · <b>P</b> Markierung · <b>Esc</b> Pause · <b>F9</b> Entwickler</div>
+          <div>Im Bauwagen (begehbar): <b>Funkgerät</b> (Beweise melden → Nachschub) · <b>Kamera-Monitore</b> (Wildkameras live) · <b>Pritsche</b></div>
         </div>
-      </div>
+      </section>
+
+      <section class="menu-page hidden" id="page-quit">
+        <h2>Verlassen</h2>
+        <p class="story">Dein Browser lässt sich vom Spiel aus nicht schließen –
+          schließ einfach diesen Tab.</p>
+        <p class="story"><i>Das Feuer brennt weiter. Bis zum nächsten Mal.</i></p>
+      </section>
     </div>
 
     <div id="pause" class="overlay screen hidden">

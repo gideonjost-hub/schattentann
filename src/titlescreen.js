@@ -1,27 +1,29 @@
-// Titelbildschirm-Szene: Dämmerung am Waldrand, Nebel, langsame Kamerafahrt. Ab und zu steht etwas zwischen
-// den Bäumen – mit Geweih und leuchtenden Augen – und ist beim nächsten Flackern wieder weg. Fernes Klopfen.
-// Läuft nur, solange das Spiel nicht gestartet ist (main.js ruft update() im Startbildschirm).
+// Titelbildschirm-Szene: das Camp am Nachmittag – der Forst-Bauwagen rechts im Bild, langsame Kamerafahrt.
+// Selten steht etwas mit Geweih hinten an der Waldkante, sieht herüber und geht zurück zwischen die Stämme.
+// Fernes Klopfen. Läuft nur, solange das Spiel nicht gestartet ist (main.js ruft update() im Startbildschirm).
 import * as THREE from "three";
 import { G } from "./state.js";
 import { heightAt } from "./terrain.js";
+import { lineBlocked } from "./world.js";
 
-const TIME = 20.5; // Abenddämmerung: noch Restlicht am Himmel, Augen leuchten schon
-// Kamera am Rand der Wiese, Blick auf die Waldkante
-const CAM_A = new THREE.Vector3(-138, 0, 56), CAM_B = new THREE.Vector3(-124, 0, 50);
-const LOOK = new THREE.Vector3(-152, 0, 8);
+const TIME = 15.5; // Nachmittag, warmes Licht
+// Kamera und Blickpunkt in Bauwagen-Koordinaten (Tür vorn = +z): schräg vorn, Blick links am Wagen vorbei,
+// damit der Wagen rechts vom Menü steht
+const CAM_A = [5.5, 8.5], CAM_B = [8.5, 6.5], LOOK = [-5.5, -1], LOOK_H = 2.2;
 
 export class TitleScene {
   constructor() {
     this.t = 0;
-    this.A = CAM_A; this.B = CAM_B; this.look = LOOK; // Blickpunkt (zum Ausprobieren änderbar)
+    const cab = G.world.cabin.group, w = ([x, z]) => cab.localToWorld(new THREE.Vector3(x, 0, z));
+    this.A = w(CAM_A); this.B = w(CAM_B); this.look = w(LOOK); // Weltpunkte (zum Ausprobieren änderbar)
     this.on = true;
-    this.next = 9; // erster Auftritt nach ein paar Sekunden
+    this.next = 14; // erster Auftritt nach einer Weile
     this.shown = 0; // Restzeit des Auftritts
     this.knockT = 14;
     this.flick = document.getElementById("fade");
     this._v = new THREE.Vector3();
     G.time = TIME;
-    if (G.weather) G.weather.k.fog = 0.42; // Bodennebel
+    if (G.weather) G.weather.k.fog = 0.05; // nur ein Hauch Dunst
     // Spieler/Kreatur leihen wir uns aus und geben sie beim Start zurück
     this.saved = { p: G.player.pos.clone(), yaw: G.player.yaw, c: G.creature.pos.clone(), heading: G.creature.heading };
     G.creature.root.visible = false;
@@ -51,27 +53,26 @@ export class TitleScene {
     const f = this.flick;
     f.style.transition = "none";
     f.style.background = "#000";
-    f.style.opacity = "0.85";
+    f.style.opacity = "0.35";
     setTimeout(() => { f.style.transition = "opacity 0.35s"; f.style.opacity = "0"; }, 90);
   }
 
-  /** Stelle an der Waldkante im Blickfeld, 32–48 m vor der Kamera, nicht in einem Stamm */
-  spot(cam) {
+  /** Stelle an der Wiese/Waldkante 24–42 m entfernt, im Bild rechts vom Menü, frei sichtbar (kein Stamm, nicht hinter dem Wagen) */
+  spot(camera) {
+    const cam = camera.position;
     const dir = this._v.copy(this.look).sub(cam).setY(0).normalize();
     const side = new THREE.Vector3(-dir.z, 0, dir.x);
     const trees = G.world.treeColliders || [];
-    for (let k = 0; k < 60; k++) {
-      const d = 24 + Math.random() * 22, s = 3 + Math.random() * 13; // rechts der Mitte (links liegt das Menü)
+    const q = new THREE.Vector3();
+    for (let k = 0; k < 80; k++) {
+      const d = 24 + Math.random() * 18, s = -12 + Math.random() * 40;
       const x = cam.x + dir.x * d + side.x * s, z = cam.z + dir.z * d + side.z * s;
       if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + 1.2)) continue;
-      // von der Kamera aus ab der Brust sichtbar (nicht hinter der Kuppe der Wiese)
-      const ey = cam.y, ty = heightAt(x, z) + 1.5;
-      let seen = true;
-      for (let i = 1; i < 14 && seen; i++) {
-        const f = i / 14, sx = cam.x + (x - cam.x) * f, sz = cam.z + (z - cam.z) * f;
-        if (heightAt(sx, sz) > ey + (ty - ey) * f - 0.15) seen = false;
-      }
-      if (seen) return { x, z };
+      const y = heightAt(x, z);
+      q.set(x, y + 1.6, z).project(camera);
+      if (q.x < -0.2 || q.x > 0.85 || Math.abs(q.y) > 0.8) continue; // links liegt das Menü
+      if (lineBlocked(cam.x, cam.y, cam.z, x, y + 2.2, z, 0.5) || lineBlocked(cam.x, cam.y, cam.z, x, y + 1.2, z, 0.5)) continue;
+      return { x, z };
     }
     return null;
   }
@@ -87,7 +88,7 @@ export class TitleScene {
     const p = camera.position.lerpVectors(this.A, this.B, k);
     p.y = heightAt(p.x, p.z) + 1.75 + Math.sin(t * 0.6) * 0.03;
     const L = this.look;
-    camera.lookAt(L.x + Math.sin(t * 0.05) * 6, heightAt(L.x, L.z) + 4.5 + Math.sin(t * 0.21) * 0.3, L.z);
+    camera.lookAt(L.x + Math.sin(t * 0.05) * 2, heightAt(L.x, L.z) + LOOK_H + Math.sin(t * 0.21) * 0.1, L.z);
     G.player.pos.set(p.x, heightAt(p.x, p.z), p.z); // Ton-System hört von hier
 
     // die Kreatur: steht still im Nebel, schaut her, verschwindet beim Flackern
@@ -95,20 +96,27 @@ export class TitleScene {
     if (this.shown > 0) {
       this.shown -= dt;
       const dx = p.x - c.pos.x, dz = p.z - c.pos.z;
-      c.heading = Math.atan2(-dx, -dz);
+      if (this.shown > 4) c.heading = Math.atan2(-dx, -dz); // schaut her
+      else { // geht zurück zwischen die Bäume
+        c.state = "roam";
+        c.heading = Math.atan2(dx, dz);
+        c.curSpeed = 1.3;
+        c.pos.x -= Math.sin(c.heading) * 1.3 * dt; c.pos.z -= Math.cos(c.heading) * 1.3 * dt;
+        c.pos.y = heightAt(c.pos.x, c.pos.z);
+      }
       c.animate(dt);
-      if (this.shown <= 0) { this.flicker(); c.root.visible = false; this.next = 18 + Math.random() * 14; }
+      if (this.shown <= 0) { this.flicker(); c.root.visible = false; this.next = 25 + Math.random() * 20; }
     } else {
       this.next -= dt;
       if (this.next <= 0) {
-        const s = this.spot(p);
+        const s = this.spot(camera);
         if (s) {
           c.pos.set(s.x, heightAt(s.x, s.z), s.z);
           c.state = Math.random() < 0.6 ? "freeze" : "stalk";
           c.curSpeed = 0;
           c.alive = true;
           c.root.visible = true;
-          this.shown = 6 + Math.random() * 4;
+          this.shown = 9 + Math.random() * 3;
           if (G.audio.ok && Math.random() < 0.5) G.audio.snap(c.pos, 0.6);
         } else this.next = 3;
       }

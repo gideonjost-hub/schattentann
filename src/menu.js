@@ -1,4 +1,5 @@
-// Menüs: Startbildschirm (Speicherplätze, Schwierigkeit), Pause, Einstellungen (Lautstärke, Grafik, Steuerung)
+// Menüs: Startbildschirm (Hauptmenü links: Fortsetzen, Neues Spiel, Spiel laden, Einstellungen, Verlassen + Unterseiten),
+// Pause, Einstellungen (Lautstärke, Grafik, Steuerung)
 import { CFG, G, DIFFS, SETTINGS, saveSettings } from "./state.js";
 import { QUALITY } from "./render/post.js";
 import { Input } from "./input.js";
@@ -43,37 +44,96 @@ function continueGame(slot) {
   return true;
 }
 
-/** Startmenü: 4 Speicherplätze – Fortsetzen / Löschen bzw. Neues Spiel */
-function buildSlots(diffSel) {
+const SLOTS = 4; // wie SAVE_SLOTS in save.js
+const when = (info) => new Date(info.savedAt).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const slotLine = (info) => `Tag ${info.day}, ${fmtTime(info.time)} · ${info.evidence} Beweise · ${DIFFS[info.diff]?.name ?? "Jäger"} · Albrecht ${info.pages}/7`;
+
+/** zuletzt gespeicherter Platz (für „Fortsetzen“) */
+function latestSlot() {
+  let best = null;
+  for (let slot = 1; slot <= SLOTS; slot++) { const i = saveInfo(slot); if (i && (!best || i.savedAt > best.info.savedAt)) best = { slot, info: i }; }
+  return best;
+}
+
+/** Hauptmenü links: „Fortsetzen“ nur mit Spielstand, Untertitel zeigt welchen */
+function updateContinue() {
+  const L = latestSlot(), btn = $("mContinue");
+  btn.disabled = !L;
+  $("mContinueInfo").textContent = L ? `Spielstand ${L.slot} · ${slotLine(L.info)}` : "kein Spielstand";
+}
+
+/** Seite „Spiel laden“: 4 Plätze mit Fortsetzen / Löschen */
+function buildSlots() {
   const box = $("slots");
   box.innerHTML = "";
-  for (let slot = 1; slot <= 4; slot++) { // 4 Speicherplätze (wie SAVE_SLOTS in save.js)
+  for (let slot = 1; slot <= SLOTS; slot++) {
     const info = saveInfo(slot);
     const row = document.createElement("div");
     row.className = "slot-row" + (info ? "" : " empty");
     const txt = document.createElement("div");
     txt.className = "slot-txt";
-    if (info) {
-      const when = new Date(info.savedAt).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-      txt.innerHTML = `<b>Spielstand ${slot}</b> · Tag ${info.day}, ${fmtTime(info.time)} · ${info.evidence} Beweise · ${DIFFS[info.diff]?.name ?? "Jäger"} · Albrecht ${info.pages}/7<small>gespeichert ${when}</small>`;
-    } else txt.innerHTML = `<b>Spielstand ${slot}</b> · leer`;
+    txt.innerHTML = info ? `<b>Spielstand ${slot}</b> · ${slotLine(info)}<small>gespeichert ${when(info)}</small>` : `<b>Spielstand ${slot}</b> · leer`;
     row.append(txt);
     box.append(row);
+    if (!info) continue;
     const btn = (label, cls, fn) => { const b = document.createElement("button"); b.textContent = label; b.className = cls; b.addEventListener("click", fn); row.append(b); return b; };
-    if (info) {
-      btn("Fortsetzen", "slot-go", () => { if (!continueGame(slot)) buildSlots(diffSel); });
-      const del = btn("Löschen", "slot-del", () => {
-        if (!del.dataset.sure) { // Sicherheitsabfrage
-          del.dataset.sure = "1";
-          del.textContent = "Wirklich?";
-          setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = "Löschen"; } }, 3000);
-          return;
-        }
-        deleteSave(slot);
-        buildSlots(diffSel);
-      });
-    } else btn("Neues Spiel", "slot-go", () => newGame(slot, diffSel.value));
+    btn("Fortsetzen", "slot-go", () => { if (!continueGame(slot)) rebuild(); });
+    const del = btn("Löschen", "slot-del", () => {
+      if (!del.dataset.sure) { // Sicherheitsabfrage
+        del.dataset.sure = "1";
+        del.textContent = "Wirklich?";
+        setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = "Löschen"; } }, 3000);
+        return;
+      }
+      deleteSave(slot);
+      rebuild();
+    });
   }
+}
+
+/** Seite „Neues Spiel“: Platz wählen (erster freier vorgewählt), belegter Platz braucht eine Bestätigung */
+let pickSlot = 1, pickSure = false;
+function buildNewSlots() {
+  const box = $("newSlots");
+  box.innerHTML = "";
+  const infos = Array.from({ length: SLOTS }, (_, i) => saveInfo(i + 1));
+  if (infos[pickSlot - 1] && !box.dataset.touched) pickSlot = (infos.findIndex((i) => !i) + 1) || pickSlot;
+  infos.forEach((info, i) => {
+    const b = document.createElement("button");
+    b.className = "pick" + (pickSlot === i + 1 ? " on" : "") + (info ? " used" : "");
+    b.innerHTML = `<b>${i + 1}</b><small>${info ? `Tag ${info.day} · ${info.evidence} B.` : "leer"}</small>`;
+    b.addEventListener("click", () => { pickSlot = i + 1; pickSure = false; box.dataset.touched = "1"; buildNewSlots(); });
+    box.append(b);
+  });
+  const go = $("newGo");
+  go.textContent = infos[pickSlot - 1] ? (pickSure ? `Spielstand ${pickSlot} wirklich überschreiben?` : `Los geht's – überschreibt Spielstand ${pickSlot}`) : "Los geht's";
+  go.classList.toggle("warn", !!infos[pickSlot - 1]);
+}
+
+function rebuild() {
+  buildSlots();
+  buildNewSlots();
+  updateContinue();
+}
+
+/** Verlassen: abblenden und den Tab schließen; verweigert der Browser das, erscheint der Hinweis */
+function quit() {
+  const f = $("fade");
+  f.style.transition = "opacity 0.8s"; f.style.background = "#000"; f.style.opacity = "1";
+  G.audio.ctx?.suspend();
+  setTimeout(() => {
+    window.close(); // Browser erlauben es nur bei Tabs ohne Vorgeschichte bzw. von Skripten geöffneten Fenstern
+    setTimeout(() => { f.style.opacity = "0"; G.audio.ctx?.resume(); showPage("quit"); }, 300);
+  }, 850);
+}
+
+/** Unterseite neben dem Menü zeigen (nochmal klicken oder Esc = zu) */
+function showPage(name) {
+  const cur = document.querySelector(".menu-page:not(.hidden)");
+  const next = name && $("page-" + name);
+  document.querySelectorAll(".menu-page").forEach((p) => p.classList.add("hidden"));
+  document.querySelectorAll(".main-menu button").forEach((b) => b.classList.toggle("on", !!next && next !== cur && b.dataset.page === name));
+  if (next && next !== cur) next.classList.remove("hidden");
 }
 
 // ---------- Einstellungen (Start- und Pausebildschirm, jeweils ein .volume-Kasten) ----------
@@ -138,11 +198,26 @@ export function initMenus(opts) {
   const logo = document.querySelector("#start .logo");
   if (logo) logo.innerHTML = [...logo.textContent].map((ch, i) => `<span style="--i:${i}">${ch}</span>`).join("");
   const diffSel = $("diffSel");
+  // Hauptmenü
+  for (const b of document.querySelectorAll(".main-menu button")) {
+    b.addEventListener("click", () => {
+      const page = b.dataset.page;
+      if (page === "continue") { const L = latestSlot(); if (L && !continueGame(L.slot)) rebuild(); return; }
+      if (page === "quit") return quit();
+      if (page === "new") { pickSure = false; buildNewSlots(); }
+      showPage(page);
+    });
+  }
+  addEventListener("keydown", (e) => { if (e.code === "Escape" && !G.running) showPage(null); });
+  $("newGo").addEventListener("click", () => {
+    if (saveInfo(pickSlot) && !pickSure) { pickSure = true; buildNewSlots(); return; }
+    newGame(pickSlot, diffSel.value);
+  });
   diffSel.value = localStorage.getItem("schattentann.diff") || "jaeger";
   const showDiff = () => ($("diffDesc").textContent = DIFFS[diffSel.value]?.desc || "");
   diffSel.addEventListener("change", () => { localStorage.setItem("schattentann.diff", diffSel.value); showDiff(); });
   showDiff();
-  buildSlots(diffSel);
+  rebuild();
 
   const volInputs = { master: [], amb: [], sfx: [] };
   for (const box of document.querySelectorAll(".volume")) buildSettings(box, volInputs, opts);
@@ -170,5 +245,5 @@ export function initMenus(opts) {
   };
 
   // für Tests (selftest.js / Konsole): dieselben Abläufe wie die Knöpfe
-  G.menu = { newGame: (slot, diff = diffSel.value) => newGame(slot, diff), continueGame, rebuild: () => buildSlots(diffSel) };
+  G.menu = { newGame: (slot, diff = diffSel.value) => newGame(slot, diff), continueGame, rebuild, showPage };
 }
