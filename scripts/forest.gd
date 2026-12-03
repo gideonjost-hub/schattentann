@@ -3,7 +3,7 @@ extends Node3D
 ## Überblendung bei NEAR_R (gerastert im Shader). Stämme als Kollider (Ebene 2), Abfragen für KI.
 
 const NEAR_R := 55.0 # bis hier nahe Bäume
-const MID_R := 160.0 # ab hier ganz grobe Bäume (LOD 2)
+const MID_R := 80.0 # ab hier Fernansicht (gebackene echte Tanne, LOD 2)
 const GATHER_R := 67.0 # so weit werden nahe Bäume gesammelt (mit Überblendzone)
 const CHUNK := 100.0
 const CELL := 25.0 # Raster für Abfragen
@@ -45,16 +45,16 @@ func _ready() -> void:
 	mat_bark.set_shader_parameter("normal_tex", load(T + "nor_gl_1k.jpg"))
 	mat_bark.set_shader_parameter("uv_scale", Vector2(1.0, 1.0))
 	mat_bark.set_shader_parameter("tint", Color(0.6, 0.55, 0.5)) # Stämme dunkler, weniger orange
-	mat_needle = _foliage_mat(TreeGen.needle_texture(false), Color(0.85, 1.05, 0.75))
-	mat_pine = _foliage_mat(TreeGen.needle_texture(true), Color(0.92, 1.05, 0.78))
+	mat_needle = _foliage_mat(load("res://assets/textures/baked/fir_branch_a.png"), Color(0.95, 1.05, 0.9)) # echter Tannenast (aus CC0 fir_tree_01 gebacken)
+	mat_pine = _foliage_mat(load("res://assets/textures/baked/fir_branch_b.png"), Color(1.0, 1.05, 0.88))
 	for i in 3:
 		near_meshes.append(TreeGen.fir(0, 100 + i))
 		far_meshes.append(TreeGen.fir(1, 100 + i))
-		far2_meshes.append(TreeGen.fir(2, 100 + i))
+		far2_meshes.append(TreeGen.impostor([0, 1, 0][i]))
 	for i in 2:
 		near_meshes.append(TreeGen.pine(0, 200 + i))
 		far_meshes.append(TreeGen.pine(1, 200 + i))
-		far2_meshes.append(TreeGen.pine(2, 200 + i))
+		far2_meshes.append(TreeGen.impostor([2, 1][i]))
 	_scatter()
 	_build_far()
 	_build_near()
@@ -161,6 +161,15 @@ func _build_far() -> void:
 		var fp := _lod(mat_pine, lo, hi)
 		fp.set_shader_parameter("alpha_cut", 0.3)
 		for i in meshes.size():
+			if lod == 2: # Fernansicht: ein Bild je Baumform
+				var im := _foliage_mat(load("res://assets/textures/baked/fir_far_%d.png" % [[0, 1, 0, 2, 1][i]]), Color(0.66, 0.76, 0.6))
+				im.set_shader_parameter("translucency", 0.15)
+				im.set_shader_parameter("lod_near", lo)
+				im.set_shader_parameter("lod_far", hi)
+				im.set_shader_parameter("alpha_cut", 0.35)
+				im.set_shader_parameter("wind", 0.15)
+				meshes[i].surface_set_material(0, im)
+				continue
 			meshes[i].surface_set_material(0, fb)
 			meshes[i].surface_set_material(1, fp if i >= 3 else fn)
 		for k in per:

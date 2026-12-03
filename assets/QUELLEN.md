@@ -31,6 +31,7 @@ Quelle: [Poly Haven](https://polyhaven.com) – Auflösung jeweils 1k.
 | nettle_plant | Brennnesseln | https://polyhaven.com/a/nettle_plant |
 | dry_branches_medium_01 | Totholz (Äste) | https://polyhaven.com/a/dry_branches_medium_01 |
 | dead_tree_trunk | liegende Stämme | https://polyhaven.com/a/dead_tree_trunk |
+| textures/baked/fir_branch_a/b, fir_far_0..2 | Tannenzweig-Karten und Fernansichten, selbst gerendert aus dem CC0-Modell fir_tree_01 | https://polyhaven.com/a/fir_tree_01 |
 
 ## Per Code erzeugt
 

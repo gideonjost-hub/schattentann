@@ -173,3 +173,27 @@ static func pine(lod: int, seed_v: int) -> ArrayMesh:
 			_card(sb, c - d * size * 0.4, d, size, size * 0.8, size * 0.15, rng.randf_range(-1.0, 1.0), center, rng.randf_range(0.75, 1.05), 2 if lod == 0 else 1)
 	sb.commit(mesh)
 	return mesh
+
+## Fernansicht: 3 gekreuzte Flächen mit dem gebackenen Bild einer echten Tanne (CC0 fir_tree_01).
+## img: 0 = volle Tanne, 1 = mittlere, 2 = lichte. Höhe auf 20 normiert wie die übrigen Bäume.
+const FAR_IMG := [[-0.080, 18.925], [-0.087, 14.055], [-0.094, 14.52]] # [y_min, Höhe] der Vorlage
+static func impostor(img: int) -> ArrayMesh:
+	var y0: float = FAR_IMG[img][0]
+	var h: float = FAR_IMG[img][1]
+	var k := 20.0 / h
+	var cy := (y0 + h * 0.5) * k
+	var hh := h * 0.51 * k # halbe Bildhöhe
+	var hw := hh * 0.5 # Bild 1:2
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q in 3:
+		var a := PI * q / 3.0
+		var side := Vector3(cos(a), 0, sin(a))
+		var n := side.cross(Vector3.UP).normalized().lerp(Vector3.UP, 0.6).normalized()
+		var bl := -side * hw + Vector3(0, cy - hh, 0)
+		var br := side * hw + Vector3(0, cy - hh, 0)
+		var tl := -side * hw + Vector3(0, cy + hh, 0)
+		var tr := side * hw + Vector3(0, cy + hh, 0)
+		_v(st, bl, n, Vector2(0, 1)); _v(st, tl, n, Vector2(0, 0)); _v(st, br, n, Vector2(1, 1))
+		_v(st, br, n, Vector2(1, 1)); _v(st, tl, n, Vector2(0, 0)); _v(st, tr, n, Vector2(1, 0))
+	return st.commit()
