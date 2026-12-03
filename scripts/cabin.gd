@@ -1,0 +1,503 @@
+extends Node3D
+## Begehbarer Forst-Bauwagen (Port von cabin.js + monitor.js): Bretterwände mit Türöffnung, Bogendach,
+## Innenraum mit Funkstation, 2×2 Kamera-Monitoren (live, IR-Nachtsicht), Pritsche, Ofen, Pinnwand, Deckenlampe.
+## Lokale Koordinaten: x = Länge (−3.2..3.2), z = Breite (−1.25..1.25, Tür auf +z), y = 0 am Boden.
+
+const LEN := 6.4
+const WID := 2.5
+const HGT := 2.3
+const FY := 0.6 # Fußboden
+const T := 0.08 # Wandstärke
+const DOOR_X := 1.6
+const DW := 0.9
+const DH := 1.95
+
+var camp: Node
+var body: StaticBody3D
+var win_mat: StandardMaterial3D
+var lamp: OmniLight3D
+var lamp_mat: StandardMaterial3D
+var led_mat: StandardMaterial3D
+var door_outside := Vector3.ZERO # global, vor der Treppe
+var radio_pos := Vector3.ZERO
+var monitor_pos := Vector3.ZERO
+var cot_pos := Vector3.ZERO
+
+# Monitore
+var feeds: Array = [] # [{vp, cam, screen_mat}]
+var _next := 0
+var _ir_env: Environment
+var _off_mat: StandardMaterial3D
+var _ui: CanvasLayer
+var _tiles: Array = [] # [{tex, label}]
+
+func build(c: Node, p: Vector3, rot: float) -> void:
+	camp = c
+	position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
+	rotation.y = rot
+	body = StaticBody3D.new()
+	body.collision_layer = 3
+	add_child(body)
+	var wall: StandardMaterial3D = camp._planks(Color(0.42, 0.55, 0.38))
+	var inner: StandardMaterial3D = camp._planks(Color(0.75, 0.62, 0.45))
+	var floor_m: StandardMaterial3D = camp._planks(Color(0.45, 0.34, 0.25))
+	var dark: StandardMaterial3D = camp._mat(Color(0.08, 0.08, 0.08))
+	# Boden + Fahrgestell
+	_box(Vector3(LEN, 0.12, WID), floor_m, Vector3(0, FY - 0.06, 0), true)
+	_box(Vector3(LEN - 0.4, 0.15, WID - 0.3), dark, Vector3(0, FY - 0.2, 0))
+	for x in [-2.2, 2.2]:
+		for z in [-1.1, 1.1]:
+			var wh := _cyl(0.38, 0.38, 0.22, dark, Vector3(x, 0.38, z), 16)
+			wh.rotation.x = PI * 0.5
+	_box(Vector3(0.08, 0.08, 1.4), dark, Vector3(-LEN * 0.5 - 0.7, 0.45, 0)).rotation.y = PI * 0.5
+	# Wände: außen grün gestrichen, innen Holz (zwei Schalen)
+	var wy := FY + HGT * 0.5
+	for m in [[wall, 0.0], [inner, T]]:
+		var mat: StandardMaterial3D = m[0]
+		var o: float = m[1]
+		var col := o == 0.0
+		_box(Vector3(LEN, HGT, T), mat, Vector3(0, wy, -WID * 0.5 + T * 0.5 + o), col) # hinten
+		var dl := DOOR_X - DW * 0.5
+		var dr := DOOR_X + DW * 0.5
+		_box(Vector3(dl + LEN * 0.5, HGT, T), mat, Vector3((-LEN * 0.5 + dl) * 0.5, wy, WID * 0.5 - T * 0.5 - o), col) # vorne links
+		_box(Vector3(LEN * 0.5 - dr, HGT, T), mat, Vector3((LEN * 0.5 + dr) * 0.5, wy, WID * 0.5 - T * 0.5 - o), col) # vorne rechts
+		_box(Vector3(DW, HGT - DH, T), mat, Vector3(DOOR_X, FY + DH + (HGT - DH) * 0.5, WID * 0.5 - T * 0.5 - o), col) # Sturz
+		for sx in [-1.0, 1.0]:
+			_box(Vector3(T, HGT, WID), mat, Vector3(sx * (LEN * 0.5 - T * 0.5 - o), wy, 0), col)
+	# Decke (Kollision) + Bogendach
+	var ceil_c := CollisionShape3D.new()
+	var cs := BoxShape3D.new()
+	cs.size = Vector3(LEN, 0.1, WID)
+	ceil_c.shape = cs
+	ceil_c.position = Vector3(0, FY + HGT + 0.05, 0)
+	body.add_child(ceil_c)
+	_roof(camp._mat(Color(0.22, 0.22, 0.23), 0.55), inner)
+	# Fenster (leuchten, wenn Strom da ist)
+	win_mat = StandardMaterial3D.new()
+	win_mat.albedo_color = Color(0.05, 0.06, 0.07)
+	win_mat.roughness = 0.1
+	win_mat.emission_enabled = true
+	win_mat.emission = Color(1.0, 0.75, 0.4)
+	win_mat.emission_energy_multiplier = 0.0
+	set_meta("win_mat", win_mat)
+	var trim: StandardMaterial3D = camp._mat(Color(0.85, 0.83, 0.76))
+	for w in [[-1.6, 1.0], [0.1, 1.0], [-1.5, -1.0]]: # x, Seite (+1 vorne, −1 hinten)
+		for s in [1.0, -1.0]: # außen/innen
+			var z: float = w[1] * (WID * 0.5 + 0.012 * s - (T * 2.0 if s < 0.0 else 0.0))
+			_box(Vector3(0.9, 0.7, 0.01), win_mat, Vector3(w[0], FY + 1.45, z))
+			_box(Vector3(1.0, 0.06, 0.03), trim, Vector3(w[0], FY + 1.82, z))
+			_box(Vector3(1.0, 0.06, 0.03), trim, Vector3(w[0], FY + 1.08, z))
+			_box(Vector3(0.03, 0.7, 0.03), trim, Vector3(w[0], FY + 1.45, z))
+	# Tür: nach außen aufgeklappt
+	var hinge := Node3D.new()
+	add_child(hinge)
+	hinge.position = Vector3(DOOR_X - DW * 0.5, FY, WID * 0.5)
+	hinge.rotation.y = -1.75
+	var leaf := _box(Vector3(DW, DH, 0.05), camp._mat(Color(0.12, 0.09, 0.07)), Vector3(DW * 0.5, DH * 0.5, 0))
+	remove_child(leaf)
+	hinge.add_child(leaf)
+	# Treppe: sichtbare Stufen + Rampe als Kollision
+	var step_m: StandardMaterial3D = camp._planks(Color(0.5, 0.4, 0.3))
+	for i in 3:
+		_box(Vector3(DW, 0.06, 0.32), step_m, Vector3(DOOR_X, FY - 0.15 - i * 0.18, WID * 0.5 + 0.2 + i * 0.3))
+	var ramp := CollisionShape3D.new()
+	var rs := BoxShape3D.new()
+	rs.size = Vector3(DW + 0.2, 0.1, 1.45)
+	ramp.shape = rs
+	ramp.position = Vector3(DOOR_X, FY * 0.5 - 0.05, WID * 0.5 + 0.62)
+	ramp.rotation.x = atan2(FY, 1.3)
+	body.add_child(ramp)
+	door_outside = to_global(Vector3(DOOR_X, 0, WID * 0.5 + 1.5))
+	_interior(inner, dark)
+	_mast()
+	_build_monitors()
+
+# ---------------- Bausteine ----------------
+func _box(size: Vector3, mat: Material, pos: Vector3, collide := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = mat
+	mi.position = pos
+	add_child(mi)
+	if collide:
+		var c := CollisionShape3D.new()
+		var s := BoxShape3D.new()
+		s.size = size
+		c.shape = s
+		c.position = pos
+		body.add_child(c)
+	return mi
+
+func _cyl(r1: float, r2: float, h: float, mat: Material, pos: Vector3, seg := 10) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = r1
+	c.bottom_radius = r2
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	mi.mesh = c
+	mi.material_override = mat
+	mi.position = pos
+	add_child(mi)
+	return mi
+
+## Bogendach: Halbellipse über die ganze Länge (außen Blech), innen Holz, Stirnseiten zu
+func _roof(metal: StandardMaterial3D, inner: StandardMaterial3D) -> void:
+	var segs := 14
+	var rw := WID * 0.5 + 0.12
+	var rh := 0.55
+	var y0 := FY + HGT
+	for side in [[metal, 1.0, LEN * 0.5 + 0.15], [inner, 0.96, LEN * 0.5 - T]]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var k: float = side[1]
+		var hx: float = side[2]
+		for i in segs:
+			var a0 := PI * i / segs
+			var a1 := PI * (i + 1) / segs
+			var p0 := Vector3(0, y0 + sin(a0) * rh * k, cos(a0) * rw * k)
+			var p1 := Vector3(0, y0 + sin(a1) * rh * k, cos(a1) * rw * k)
+			var n0 := Vector3(0, sin(a0) / rh, cos(a0) / rw).normalized() * (1.0 if k == 1.0 else -1.0)
+			var n1 := Vector3(0, sin(a1) / rh, cos(a1) / rw).normalized() * (1.0 if k == 1.0 else -1.0)
+			var q := [p0 + Vector3(-hx, 0, 0), p1 + Vector3(-hx, 0, 0), p1 + Vector3(hx, 0, 0), p0 + Vector3(hx, 0, 0)]
+			var nn := [n0, n1, n1, n0]
+			var order := [0, 1, 2, 0, 2, 3] if k == 1.0 else [0, 2, 1, 0, 3, 2]
+			for j in order:
+				st.set_normal(nn[j])
+				st.set_uv(Vector2(q[j].x, q[j].z))
+				st.add_vertex(q[j])
+		# Stirnseiten (Fächer), beidseitig
+		for sx in [-1.0, 1.0]:
+			for i in segs:
+				var a0 := PI * i / segs
+				var a1 := PI * (i + 1) / segs
+				var c := Vector3(sx * hx, y0, 0)
+				var p0 := Vector3(sx * hx, y0 + sin(a0) * rh * k, cos(a0) * rw * k)
+				var p1 := Vector3(sx * hx, y0 + sin(a1) * rh * k, cos(a1) * rw * k)
+				for v in [c, p0, p1, c, p1, p0]:
+					st.set_normal(Vector3(sx, 0, 0))
+					st.set_uv(Vector2(v.z, v.y))
+					st.add_vertex(v)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = side[0]
+		add_child(mi)
+	# Rippen
+	for x in range(-3, 4):
+		_box(Vector3(0.04, 0.03, WID + 0.2), metal, Vector3(x * 0.95, y0 + rh + 0.01, 0))
+
+func _interior(inner: StandardMaterial3D, dark: StandardMaterial3D) -> void:
+	var furn: StandardMaterial3D = camp._mat(Color(0.36, 0.26, 0.17))
+	var furn_d: StandardMaterial3D = camp._mat(Color(0.24, 0.17, 0.11))
+	var bz := -WID * 0.5 + T * 2.0 # Innenseite Rückwand
+	# Pritsche (West, an der Rückwand)
+	_box(Vector3(1.9, 0.06, 0.75), furn, Vector3(-2.15, FY + 0.42, bz + 0.4))
+	for lx in [-3.0, -1.3]:
+		for lz in [bz + 0.07, bz + 0.73]:
+			_box(Vector3(0.05, 0.42, 0.05), furn_d, Vector3(lx, FY + 0.21, lz))
+	_box(Vector3(1.85, 0.12, 0.7), camp._mat(Color(0.3, 0.33, 0.24)), Vector3(-2.15, FY + 0.51, bz + 0.4))
+	_box(Vector3(0.4, 0.1, 0.5), camp._mat(Color(0.78, 0.76, 0.7)), Vector3(-2.85, FY + 0.62, bz + 0.4))
+	_box(Vector3(1.1, 0.03, 0.72), camp._mat(Color(0.45, 0.16, 0.12)), Vector3(-1.75, FY + 0.585, bz + 0.4)) # Decke
+	cot_pos = to_global(Vector3(-2.0, FY + 0.6, bz + 0.4))
+	# Schreibtisch (Ost, an der Rückwand) + Stuhl
+	var dx := 1.15
+	var dlen := 2.5
+	var ddep := 0.62
+	var dz := bz + ddep * 0.5
+	_box(Vector3(dlen, 0.05, ddep), furn, Vector3(dx, FY + 0.75, dz))
+	_box(Vector3(0.5, 0.7, ddep - 0.06), furn_d, Vector3(dx - dlen * 0.5 + 0.3, FY + 0.37, dz))
+	for lx in [dx + dlen * 0.5 - 0.05]:
+		for lz in [bz + 0.05, bz + ddep - 0.05]:
+			_box(Vector3(0.05, 0.75, 0.05), furn_d, Vector3(lx, FY + 0.37, lz))
+	_box(Vector3(0.42, 0.05, 0.42), furn_d, Vector3(0.9, FY + 0.46, dz + 0.65))
+	_box(Vector3(0.42, 0.45, 0.04), furn_d, Vector3(0.9, FY + 0.7, dz + 0.86))
+	for lx in [0.72, 1.08]:
+		for lz in [dz + 0.47, dz + 0.83]:
+			_box(Vector3(0.04, 0.46, 0.04), dark, Vector3(lx, FY + 0.23, lz))
+	# Funkstation (links auf dem Tisch)
+	var ty := FY + 0.775
+	var radio_m: StandardMaterial3D = camp._mat(Color(0.2, 0.21, 0.2), 0.5)
+	_box(Vector3(0.46, 0.2, 0.3), radio_m, Vector3(0.25, ty + 0.1, bz + 0.2))
+	_box(Vector3(0.4, 0.12, 0.01), camp._mat(Color(0.1, 0.1, 0.1)), Vector3(0.25, ty + 0.11, bz + 0.355))
+	for i in 3:
+		_cyl(0.022, 0.022, 0.02, camp._mat(Color(0.7, 0.7, 0.68)), Vector3(0.1 + i * 0.12, ty + 0.06, bz + 0.36), 10).rotation.x = PI * 0.5
+	led_mat = StandardMaterial3D.new()
+	led_mat.albedo_color = Color(0.2, 1.0, 0.3)
+	led_mat.emission_enabled = true
+	led_mat.emission = Color(0.2, 1.0, 0.3)
+	_box(Vector3(0.02, 0.02, 0.01), led_mat, Vector3(0.43, ty + 0.17, bz + 0.356))
+	_box(Vector3(0.18, 0.22, 0.16), radio_m, Vector3(-0.1, ty + 0.11, bz + 0.15)) # Lautsprecher
+	_cyl(0.05, 0.06, 0.02, dark, Vector3(0.0, ty + 0.01, bz + 0.48)) # Mikrofon
+	_cyl(0.008, 0.008, 0.18, dark, Vector3(0.0, ty + 0.1, bz + 0.48))
+	_box(Vector3(0.05, 0.06, 0.05), dark, Vector3(0.0, ty + 0.2, bz + 0.48))
+	_box(Vector3(0.3, 0.42, 0.005), camp._mat(Color(0.9, 0.88, 0.8)), Vector3(0.25, FY + 1.35, bz + 0.003)) # Frequenzliste
+	radio_pos = to_global(Vector3(0.25, ty + 0.2, bz + 0.3))
+	# Monitorwand: 2×2 Röhrenmonitore (rechts auf dem Tisch)
+	var crt: StandardMaterial3D = camp._mat(Color(0.75, 0.72, 0.64), 0.6)
+	_off_mat = StandardMaterial3D.new()
+	_off_mat.albedo_color = Color(0.03, 0.04, 0.035)
+	_off_mat.roughness = 0.15
+	for i in 4:
+		var mx := 1.45 + (i % 2) * 0.42
+		var my := ty + 0.17 + (i / 2) * 0.35
+		_box(Vector3(0.4, 0.33, 0.32), crt, Vector3(mx, my, bz + 0.19))
+		var scr := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.33, 0.25)
+		scr.mesh = qm
+		scr.material_override = _off_mat
+		scr.position = Vector3(mx, my + 0.01, bz + 0.352)
+		add_child(scr)
+		feeds.append({"screen": scr})
+	monitor_pos = to_global(Vector3(1.66, ty + 0.35, bz + 0.3))
+	_box(Vector3(0.45, 0.02, 0.15), dark, Vector3(1.66, ty + 0.01, bz + 0.48)) # Tastatur
+	_cyl(0.04, 0.035, 0.09, camp._mat(Color(0.7, 0.2, 0.15)), Vector3(2.2, ty + 0.045, bz + 0.45), 10) # Tasse
+	# Ofen + Holzkiste (Ostecke, rechts neben der Tür)
+	var iron: StandardMaterial3D = camp._mat(Color(0.12, 0.11, 0.1), 0.7)
+	var ox := LEN * 0.5 - T * 2.0 - 0.32
+	var oz := WID * 0.5 - T * 2.0 - 0.32
+	_box(Vector3(0.5, 0.65, 0.5), iron, Vector3(ox, FY + 0.33, oz))
+	_box(Vector3(0.3, 0.2, 0.01), camp._mat(Color(1.0, 0.45, 0.15)), Vector3(ox - 0.255, FY + 0.3, oz)).rotation.y = PI * 0.5
+	_cyl(0.06, 0.06, HGT + 0.9, iron, Vector3(ox, FY + 0.65 + (HGT + 0.9) * 0.5, oz))
+	_box(Vector3(0.45, 0.35, 0.4), furn_d, Vector3(ox, FY + 0.18, oz - 0.6))
+	# Pinnwand an der Stirnwand (Ost)
+	var px := LEN * 0.5 - T * 2.0 - 0.012
+	_box(Vector3(0.02, 0.7, 1.0), camp._mat(Color(0.6, 0.45, 0.28)), Vector3(px, FY + 1.5, -0.35))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 7:
+		var c := Color(0.92, 0.9, 0.82) if i % 3 else Color(0.2, 0.22, 0.2)
+		_box(Vector3(0.006, rng.randf_range(0.12, 0.2), rng.randf_range(0.12, 0.2)), camp._mat(c), Vector3(px - 0.012, FY + 1.5 + rng.randf_range(-0.25, 0.25), -0.35 + rng.randf_range(-0.4, 0.4)))
+	# Haken mit Jacke an der Westwand
+	_box(Vector3(0.12, 0.7, 0.42), camp._mat(Color(0.35, 0.3, 0.16)), Vector3(-LEN * 0.5 + T * 2.0 + 0.07, FY + 1.3, 0.6))
+	# Teppich
+	_box(Vector3(1.8, 0.01, 0.9), camp._mat(Color(0.4, 0.17, 0.12)), Vector3(-0.2, FY + 0.005, 0.25))
+	# Deckenlampe + Licht (ohne Schatten)
+	lamp_mat = StandardMaterial3D.new()
+	lamp_mat.albedo_color = Color(1.0, 0.9, 0.7)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(1.0, 0.85, 0.6)
+	var bulb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.07
+	sm.height = 0.14
+	bulb.mesh = sm
+	bulb.material_override = lamp_mat
+	bulb.position = Vector3(0.0, FY + HGT + 0.15, 0)
+	add_child(bulb)
+	lamp = OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.82, 0.6)
+	lamp.omni_range = 5.5
+	lamp.light_energy = 0.0
+	lamp.position = Vector3(0.0, FY + HGT - 0.05, 0.1)
+	add_child(lamp)
+
+func _mast() -> void:
+	var steel: StandardMaterial3D = camp._mat(Color(0.5, 0.5, 0.52), 0.4)
+	var mx := -LEN * 0.5 - 0.3
+	_cyl(0.03, 0.05, 7.0, steel, Vector3(mx, 3.5, -0.6))
+	_box(Vector3(0.04, 0.04, 1.1), steel, Vector3(mx, 6.6, -0.6)).rotation.x = 0.0
+	for i in 5:
+		_box(Vector3(0.02, 0.3 - i * 0.04, 0.02), steel, Vector3(mx, 6.6, -1.1 + i * 0.25))
+
+# ---------------- Zustand ----------------
+func in_cabin(p: Vector3) -> bool:
+	var l := to_local(p)
+	return absf(l.x) < LEN * 0.5 - T and absf(l.z) < WID * 0.5 - T and l.y > FY - 0.3 and l.y < FY + HGT
+
+func _process(dt: float) -> void:
+	var pw: bool = camp != null and camp.has_power()
+	lamp.light_energy = lerpf(lamp.light_energy, 1.3 if pw else 0.3 * (1.0 - G.night_factor()), minf(1.0, dt * 6.0))
+	lamp_mat.emission_energy_multiplier = 3.0 if pw else 0.0
+	led_mat.emission_energy_multiplier = 4.0 if pw else 0.0
+	win_mat.emission_energy_multiplier = 1.6 if pw else 0.0
+	_update_monitors(pw)
+
+# ---------------- Monitore (monitor.js) ----------------
+## Je Monitor ein kleiner SubViewport mit eigener IR-Umgebung (Nacht wird grau sichtbar).
+## Gerendert wird nur in der Nähe des Bauwagens, und pro Bild höchstens EINE Kamera (reihum).
+func _build_monitors() -> void:
+	_ir_env = Environment.new()
+	_ir_env.background_mode = Environment.BG_COLOR
+	_ir_env.background_color = Color(0.25, 0.25, 0.25)
+	_ir_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_ir_env.ambient_light_color = Color(1, 1, 1)
+	_ir_env.ambient_light_energy = 1.4
+	_ir_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_ir_env.tonemap_exposure = 1.3
+	_ir_env.fog_enabled = true
+	_ir_env.fog_light_color = Color(0.3, 0.3, 0.3)
+	_ir_env.fog_density = 0.012
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform sampler2D feed : source_color, filter_linear;
+uniform float on = 1.0;
+void fragment() {
+	vec2 uv = UV;
+	vec3 c = texture(feed, uv).rgb;
+	float l = dot(c, vec3(0.3, 0.59, 0.11));
+	float n = fract(sin(dot(uv * 431.0 + TIME, vec2(12.9898, 78.233))) * 43758.5453);
+	l = l * 1.25 + (n - 0.5) * 0.08;
+	l *= 0.85 + 0.15 * sin(uv.y * 360.0);
+	float vig = smoothstep(0.85, 0.35, length(uv - 0.5));
+	ALBEDO = vec3(l * 0.82, l, l * 0.78) * vig * on;
+}
+"""
+	for i in feeds.size():
+		var vp := SubViewport.new()
+		vp.size = Vector2i(320, 240)
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		vp.positional_shadow_atlas_size = 0
+		var c := Camera3D.new()
+		c.fov = 62.0
+		c.far = 140.0
+		c.environment = _ir_env
+		vp.add_child(c)
+		add_child(vp)
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("feed", vp.get_texture())
+		feeds[i]["vp"] = vp
+		feeds[i]["cam"] = c
+		feeds[i]["mat"] = m
+		feeds[i]["num"] = -1
+
+func _cams() -> Array:
+	var out := []
+	for o in G.placed:
+		if o.get("type") == "trailcam" and not o.get("broken", false):
+			out.append(o)
+	out.sort_custom(func(a, b): return int(a.get("num", 0)) < int(b.get("num", 0)))
+	return out
+
+func _update_monitors(pw: bool) -> void:
+	if G.player == null:
+		return
+	var near: bool = G.overlay == "monitor" or G.player.global_position.distance_to(global_position) < 14.0
+	var cams := _cams()
+	for i in feeds.size():
+		var f: Dictionary = feeds[i]
+		var live: bool = pw and i < cams.size()
+		var scr: MeshInstance3D = f["screen"]
+		scr.material_override = f["mat"] if live else _off_mat
+		if live:
+			var o: Dictionary = cams[i]
+			f["num"] = o.get("num", 0)
+			var cam: Camera3D = f["cam"]
+			var lens: Vector3 = o["pos"] + Vector3.UP * 1.05
+			cam.global_position = lens
+			cam.look_at(lens + Vector3(-sin(o["yaw"]) * 10.0, -0.3, -cos(o["yaw"]) * 10.0))
+		else:
+			f["num"] = -1
+	if not near or not pw or cams.is_empty():
+		return
+	# eine Kamera pro Bild neu zeichnen
+	var n := mini(cams.size(), feeds.size())
+	_next = (_next + 1) % n
+	var vp: SubViewport = feeds[_next]["vp"]
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if G.overlay == "monitor":
+		_refresh_ui()
+
+## Vollbild-Ansicht [E] am Monitor
+func open_monitor() -> void:
+	if not camp.has_power():
+		G.note(G.L("Kein Strom. Der Generator muss laufen.", "No power. The generator has to run."), 4)
+		return
+	if _cams().is_empty():
+		G.note(G.L("Keine Wildkamera aufgestellt. Die Monitore zeigen nur Rauschen.", "No trail camera set up. The monitors only show static."), 5)
+		return
+	if _ui == null:
+		_make_ui()
+	G.hud.open_overlay("monitor")
+	_ui.visible = true
+	_refresh_ui()
+	Sfx.play2d("click", -10.0)
+
+func _make_ui() -> void:
+	_ui = CanvasLayer.new()
+	_ui.layer = 8
+	add_child(_ui)
+	var bg := ColorRect.new()
+	bg.color = Color(0.02, 0.025, 0.02, 0.94)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(bg)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 60
+	box.offset_right = -60
+	box.offset_top = 30
+	box.offset_bottom = -30
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(box)
+	var head := Label.new()
+	head.text = G.L("ÜBERWACHUNG · BAUWAGEN", "SURVEILLANCE · TRAILER")
+	head.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6))
+	box.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	box.add_child(grid)
+	for i in feeds.size():
+		var tile := Control.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tile.clip_contents = true
+		grid.add_child(tile)
+		var tr := TextureRect.new()
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.material = _ui_mat()
+		tile.add_child(tr)
+		var lb := Label.new()
+		lb.position = Vector2(10, 6)
+		lb.add_theme_color_override("font_color", Color(0.75, 1.0, 0.75))
+		tile.add_child(lb)
+		_tiles.append({"tex": tr, "label": lb})
+	var foot := Label.new()
+	foot.text = G.L("[E] schließen · Kameras laufen weiter, auch wenn du nicht hinsiehst", "[E] close · cameras keep running even when you are not watching")
+	foot.add_theme_color_override("font_color", Color(0.6, 0.75, 0.6))
+	box.add_child(foot)
+
+func _ui_mat() -> ShaderMaterial:
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+void fragment() {
+	vec3 c = texture(TEXTURE, UV).rgb;
+	float l = dot(c, vec3(0.3, 0.59, 0.11)) * 1.25;
+	float n = fract(sin(dot(UV * 431.0 + TIME, vec2(12.9898, 78.233))) * 43758.5453);
+	l += (n - 0.5) * 0.06;
+	l *= 0.9 + 0.1 * sin(UV.y * 500.0);
+	COLOR = vec4(l * 0.82, l, l * 0.78, 1.0);
+}
+"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return m
+
+func _refresh_ui() -> void:
+	if _ui == null:
+		return
+	_ui.visible = G.overlay == "monitor"
+	for i in _tiles.size():
+		var t: Dictionary = _tiles[i]
+		var f: Dictionary = feeds[i]
+		var num: int = f["num"]
+		var tr: TextureRect = t["tex"]
+		var lb: Label = t["label"]
+		tr.texture = f["vp"].get_texture() if num >= 0 else null
+		lb.text = ("CAM %d · %s" % [num, G.fmt_time(fmod(G.time, 24.0))]) if num >= 0 else G.L("KEIN SIGNAL", "NO SIGNAL")
+
+func close_monitor() -> void:
+	if _ui:
+		_ui.visible = false

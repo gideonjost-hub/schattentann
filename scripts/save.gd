@@ -47,6 +47,7 @@ static func collect() -> Dictionary:
 		"clues": docs,
 		"story": G.story.to_save(), "events": G.events.to_save(), "hunt": G.hunt.to_save(),
 		"weather": {"kind": G.weather.kind, "next": G.weather.next},
+		"runlog": G.runlog.to_save() if is_instance_valid(G.runlog) else {},
 	}
 
 static func write(slot: int) -> bool:
@@ -140,3 +141,5 @@ static func apply(d: Dictionary) -> void:
 	G.hunt.from_save(d["hunt"])
 	G.weather.kind = d["weather"]["kind"]
 	G.weather.next = d["weather"]["next"]
+	if is_instance_valid(G.runlog):
+		G.runlog.from_save(d.get("runlog", {}))

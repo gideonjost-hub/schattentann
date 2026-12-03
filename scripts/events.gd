@@ -151,7 +151,7 @@ func night_event(kind := "") -> void:
 			var s := random_spot(pp.x, pp.z, 120.0, 220.0)
 			if s == Vector2.INF:
 				return
-			Sfx.play3d("scream", Vector3(s.x, Terrain.height_at(s.x, s.y) + 1.0, s.y), 4.0, 1.0, 900.0, 60.0)
+			Sfx.scream(Vector3(s.x, Terrain.height_at(s.x, s.y) + 1.0, s.y))
 			var c: Dictionary = G.clues.add_carcass(s.x, s.y, true)
 			c["born"] = G.clock
 			var dir := dir_word(G.compass_name(rad_to_deg(atan2(s.x - pp.x, -(s.y - pp.z)))), true)

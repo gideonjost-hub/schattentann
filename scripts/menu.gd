@@ -317,7 +317,10 @@ func show_end(win: bool, kind: String) -> void:
 	var s: Dictionary = G.stats
 	var nest := G.L(" · Nest verbrannt", " · nest burned") if G.hunt and G.hunt.nest_burned else ""
 	_text(G.L("Tag %d · Beweise: %d · Fotos: %d · Schüsse: %d (Treffer %d) · Albrechts Seiten: %d/7%s · Schwierigkeit: %s", "Day %d · Evidence: %d · Photos: %d · Shots: %d (hits %d) · Albrecht's pages: %d/7%s · Difficulty: %s") % [G.day, G.evidence, int(s["photos"]), int(s["shots"]), int(s["hits"]), pages, nest, G.Lp(G.D["name"])], 15)
-	_gap(20)
+	_gap(10)
+	if is_instance_valid(G.runlog):
+		G.runlog.build_review(box)
+	_gap(14)
 	_btn(G.L("Hauptmenü", "Main menu"), func(): G.main.to_title())
 	_btn(G.L("Beenden", "Quit"), func(): get_tree().quit())
 

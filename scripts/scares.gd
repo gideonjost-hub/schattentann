@@ -37,6 +37,7 @@ func start(cr, force := "") -> bool:
 	if st.is_empty():
 		return false
 	last_scare = G.clock
+	Sfx.hush(10.0)
 	st["kind"] = kind
 	st["step"] = "hush"
 	st["t"] = randf_range(2.5, 4.0)
@@ -50,7 +51,7 @@ func _stage_window(cr) -> Dictionary:
 	var e: Vector3 = G.player.cam.global_position
 	var look: Vector3 = -G.player.cam.global_transform.basis.z
 	var cand := []
-	for l in [Vector3(1.5, 0, 2.85), Vector3(-1.5, 0, -2.85), Vector3(4.8, 0, 0)]:
+	for l in [Vector3(-0.8, 0, 2.9), Vector3(-1.5, 0, -2.9), Vector3(4.6, 0, 0)]:
 		var w := cab.to_global(l)
 		var v := Vector2(w.x - e.x, w.z - e.z)
 		if (v.x * look.x + v.y * look.z) / maxf(v.length(), 0.01) < 0.5:
@@ -109,7 +110,7 @@ func update_scare(cr, dt: float) -> void:
 			if seen:
 				Sfx.sting()
 				cr.last_seen = G.clock
-				if G.runlog and G.runlog.has_method("add"):
+				if is_instance_valid(G.runlog):
 					G.runlog.add("scare", {"fenster": G.L("Es sah durchs Fenster herein", "It looked in through the window"), "quer": G.L("Es lief durch den Lichtkegel", "It walked through the beam of light"), "rand": G.L("Es stand am Rand des Lichts", "It stood at the edge of the light")}[kind])
 				D["step"] = "hold"
 				D["t0"] = cr.state_time

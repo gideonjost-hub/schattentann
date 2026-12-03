@@ -162,6 +162,7 @@ func _make_all() -> void:
 	streams["trap"] = _wav(_trap())
 	streams["place"] = _wav(_thud(0.25, 90.0, 0.06))
 	streams["flare"] = _wav(_env(_noise(1.2, 0.8, 0.5), 0.02, 0.6))
+	_make_more()
 
 func _step(surf: String) -> PackedFloat32Array:
 	match surf:
@@ -365,7 +366,7 @@ func update_ambience(night: float, in_cabin: bool) -> void:
 	var w := loop("wind", -14.0)
 	w.volume_db = lerpf(-12.0, -16.0, night) + (-8.0 if in_cabin else 0.0)
 	var c := loop("crickets", -60.0)
-	c.volume_db = lerpf(-60.0, -24.0, smoothstep(0.3, 0.8, night))
+	c.volume_db = lerpf(-60.0, -24.0, smoothstep(0.3, 0.8, night)) - (30.0 if _hush_t > 0.0 else 0.0)
 
 # ---------------- Ausrüstung (M2) ----------------
 func _gunshot() -> PackedFloat32Array:
@@ -441,3 +442,148 @@ func radio_voice(sec: float) -> void:
 func trap_snap(pos: Vector3) -> void: play3d("trap", pos, 0.0, 1.0, 300.0, 12.0)
 func place_snd() -> void: play2d("place", -8.0)
 func flare(pos: Vector3) -> void: play3d("flare", pos, -6.0, 1.0, 60.0, 5.0)
+
+# ---------------- Tiere, Kreatur, Stimmen (Nachtrag aus audio.js) ----------------
+## Tonhöhen-Gleiter mit Obertönen: f(t) als Callable, Hüllkurve weich
+func _glide(sec: float, f: Callable, harm := [1.0, 0.4, 0.2], rough := 0.0) -> PackedFloat32Array:
+	var a := _buf(sec)
+	var ph := 0.0
+	for i in a.size():
+		var t := float(i) / RATE
+		ph += float(f.call(t / sec)) / RATE
+		var v := 0.0
+		for h in harm.size():
+			v += sin(ph * TAU * (h + 1)) * float(harm[h])
+		v += rng.randf_range(-1, 1) * rough
+		a[i] = v * smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(sec - 0.08, sec, t))
+	return a
+
+func _mix(a: PackedFloat32Array, b: PackedFloat32Array, at := 0.0, g := 1.0) -> PackedFloat32Array:
+	var o := int(at * RATE)
+	if a.size() < o + b.size():
+		a.resize(o + b.size())
+	for i in b.size():
+		a[o + i] += b[i] * g
+	return a
+
+func _make_more() -> void:
+	# Reh: Schreien (gequält, rau) und Schrecken (kurzes Bellen)
+	streams["scream"] = _wav(_glide(1.3, func(k): return 900.0 + 500.0 * sin(k * PI) - 300.0 * k, [1.0, 0.6, 0.4, 0.2], 0.35))
+	# Eule (zwei weiche Rufe) und Singvögel
+	var hoot := _glide(0.45, func(k): return 380.0 - 40.0 * k, [1.0, 0.05])
+	var owl := _mix(_mix(hoot.duplicate(), hoot, 0.7, 0.6), hoot, 1.15, 0.8)
+	streams["owl"] = _wav(owl)
+	var bs := []
+	for v in 4:
+		var b := PackedFloat32Array()
+		var t0 := 0.0
+		for n in rng.randi_range(3, 7):
+			var f0 := rng.randf_range(2800, 4200)
+			var df := rng.randf_range(-1400, 1400)
+			b = _mix(b, _glide(rng.randf_range(0.05, 0.12), func(k): return f0 + df * k, [1.0]), t0, rng.randf_range(0.5, 1.0))
+			t0 += rng.randf_range(0.08, 0.2)
+		bs.append(_wav(b))
+	streams["bird"] = bs
+	# Herzschlag (lub-dub)
+	streams["heart"] = _wav(_mix(_thud(0.25, 45.0, 0.06), _thud(0.25, 38.0, 0.07), 0.16, 0.7))
+	# Gewehr: Nachladen (Schloss auf, Patronen, Schloss zu) und Leerklick
+	var rl := PackedFloat32Array()
+	for t in [0.0, 0.18, 0.55, 0.85, 1.15, 1.6, 1.75]:
+		rl = _mix(rl, _env(_noise(0.08, 0.8, 0.4), 0.001, 0.015), t, rng.randf_range(0.6, 1.0))
+	streams["reload"] = _wav(rl)
+	streams["dry"] = _wav(_env(_noise(0.05, 0.95, 0.6), 0.001, 0.004))
+	# Kreatur: Schmerz, Fressen, Holzschlag, Wurf, Aufprall
+	streams["pain"] = _wav(_roar(0.9))
+	var eat := PackedFloat32Array()
+	for n in 6:
+		eat = _mix(eat, _env(_noise(0.12, 0.3, 0.2), 0.005, 0.04), n * 0.17 + rng.randf() * 0.05, rng.randf_range(0.5, 1.0))
+	streams["eat"] = _wav(eat)
+	streams["wood_bang"] = _wav(_mix(_thud(0.6, 75.0, 0.12), _env(_noise(0.3, 0.6), 0.001, 0.05), 0.0, 0.8))
+	streams["whoosh"] = _wav(_env(_noise(0.5, 0.2, 0.85), 0.15, 0.12))
+	streams["impact"] = _wav(_mix(_thud(0.4, 60.0, 0.08), _env(_noise(0.4, 0.4), 0.001, 0.08), 0.0, 1.0))
+	# Wölfe: Winseln, Beißen
+	streams["bite"] = _wav(_mix(_env(_noise(0.1, 0.9), 0.001, 0.01), _growl(0.5), 0.02, 0.7))
+	# Krähen: Krächzen, Flügelschlag
+	var cs := []
+	for v in 3:
+		var caw := _glide(0.32, func(k): return 520.0 + 120.0 * sin(k * PI) - 80.0 * k, [1.0, 0.8, 0.6, 0.5, 0.3], 0.9)
+		cs.append(_wav(_mix(caw.duplicate(), caw, 0.42, 0.9) if v > 0 else caw))
+	streams["caw"] = cs
+	var wings := PackedFloat32Array()
+	for n in 14:
+		wings = _mix(wings, _env(_noise(0.12, 0.25, 0.6), 0.02, 0.04), n * 0.09 + rng.randf() * 0.03, rng.randf_range(0.4, 1.0))
+	streams["wings"] = _wav(wings)
+	# Nachgeahmte Stimme: Silben mit falscher, schwankender Tonhöhe ("Hallo?" / "Hilfe!" / Name)
+	for kind in ["hallo", "hilfe", "name"]:
+		var syl: Array = {"hallo": [[0.22, 160.0, 175.0], [0.45, 175.0, 230.0]], "hilfe": [[0.25, 210.0, 230.0], [0.35, 230.0, 190.0]],
+			"name": [[0.2, 150.0, 160.0], [0.25, 165.0, 150.0], [0.5, 150.0, 110.0]]}[kind]
+		var v := PackedFloat32Array()
+		var t0 := 0.0
+		for s in syl:
+			var dur: float = s[0]
+			var fa: float = s[1]
+			var fb: float = s[2]
+			var g := _glide(dur, func(k): return lerpf(fa, fb, k) * (1.0 + 0.04 * sin(k * 60.0)), [0.6, 1.0, 0.7, 0.45, 0.3, 0.2], 0.12)
+			v = _mix(v, g, t0)
+			t0 += dur + 0.06
+		var y := 0.0
+		for i in v.size(): # Formant-ähnliches Glätten + leichtes Verzerren
+			y += (v[i] - y) * 0.35
+			v[i] = clampf(y * 1.8, -0.9, 0.9)
+		streams["mimic_" + kind] = _wav(v)
+	# Geisterfunk: Rauschen mit Stimmfetzen
+	var gh := _noise(3.0, 0.5, 0.3)
+	for i in gh.size():
+		gh[i] *= 0.35
+	gh = _mix(gh, _voice(1.2), 0.6, 0.9)
+	gh = _mix(gh, _voice(0.8), 2.0, 0.6)
+	streams["ghost"] = _wav(gh)
+
+func scream(pos: Vector3) -> void: play3d("scream", pos, 4.0, rng.randf_range(0.9, 1.1), 900.0, 50.0)
+func reload() -> void: play2d("reload", -6.0)
+func dry_fire() -> void: play2d("dry", -6.0)
+func creature_pain(pos: Vector3) -> void: play3d("pain", pos + Vector3.UP * 2.4, 2.0, rng.randf_range(1.2, 1.45), 400.0, 20.0)
+func death_howl(pos: Vector3) -> void:
+	howl(pos, 0.75)
+	get_tree().create_timer(2.6).timeout.connect(func(): growl(pos))
+func eat_snd(pos: Vector3) -> void: play3d("eat", pos + Vector3.UP, -2.0, rng.randf_range(0.8, 1.1), 50.0, 3.0)
+func wood_bang(pos: Vector3) -> void: play3d("wood_bang", pos + Vector3.UP, 4.0, rng.randf_range(0.85, 1.05), 300.0, 15.0)
+func whoosh(pos: Vector3) -> void: play3d("whoosh", pos, 0.0, 1.0, 60.0, 5.0)
+func impact(pos: Vector3) -> void: play3d("impact", pos, 0.0, rng.randf_range(0.9, 1.1), 200.0, 10.0)
+func wolf_howl(pos: Vector3) -> void:
+	for i in 3: # Rudel: mehrere Stimmen versetzt
+		get_tree().create_timer(i * rng.randf_range(0.6, 1.4)).timeout.connect(func(): play3d("howl", pos + Vector3(rng.randf_range(-15, 15), 2, rng.randf_range(-15, 15)), 0.0, rng.randf_range(1.45, 1.75), 900.0, 35.0))
+func wolf_growl(pos: Vector3) -> void: play3d("growl", pos + Vector3.UP, -2.0, rng.randf_range(1.7, 2.0), 80.0, 6.0)
+func bite(pos: Vector3) -> void: play3d("bite", pos + Vector3.UP, 0.0, rng.randf_range(1.2, 1.5), 40.0, 4.0)
+func caw(pos: Vector3) -> void: play3d("caw", pos, -2.0, rng.randf_range(0.9, 1.1), 300.0, 15.0)
+func wings(pos: Vector3) -> void: play3d("wings", pos, -4.0, rng.randf_range(0.9, 1.1), 60.0, 5.0)
+func mimic(pos: Vector3, kind: String) -> void: play3d("mimic_" + kind, pos, 0.0, rng.randf_range(0.92, 1.0), 400.0, 20.0)
+func ghost_radio(pos: Vector3) -> void: play3d("ghost", pos, -4.0, 1.0, 40.0, 4.0)
+func footstep_at(pos: Vector3, surf: String, vol := 1.0) -> void: play3d("step_" + surf, pos, linear_to_db(vol) - 2.0, rng.randf_range(0.85, 1.0), 60.0, 4.0)
+
+## Schreckmoment: Umgebung verstummt für ein paar Sekunden
+var _hush_t := 0.0
+func hush(sec := 8.0) -> void: _hush_t = sec
+
+## Herzschlag 0..1 (aus der Nähe der Kreatur), Vögel bei Tag, Eulen bei Nacht
+var heart := 0.0
+var _heart_t := 0.0
+func _process(dt: float) -> void:
+	_hush_t = maxf(0.0, _hush_t - dt)
+	if heart > 0.05 and G.running and not G.paused:
+		_heart_t -= dt
+		if _heart_t <= 0.0:
+			_heart_t = lerpf(1.0, 0.42, heart)
+			play2d("heart", lerpf(-22.0, -8.0, heart), 1.0, "Master")
+	if not G.running or G.paused or G.player == null or _hush_t > 0.0:
+		return
+	var night: float = G.night_factor()
+	var pp: Vector3 = G.player.global_position
+	var rp := func(r0: float, r1: float) -> Vector3:
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(r0, r1)
+		return pp + Vector3(sin(a) * d, rng.randf_range(4, 12), cos(a) * d)
+	if rng.randf() < dt * 0.3 * (1.0 - night):
+		play3d("bird", rp.call(15.0, 50.0), -10.0, rng.randf_range(0.9, 1.15), 80.0, 6.0)
+	if rng.randf() < dt * 0.02 * night:
+		play3d("owl", rp.call(40.0, 90.0), -6.0, rng.randf_range(0.95, 1.05), 200.0, 15.0)

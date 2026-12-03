@@ -53,7 +53,7 @@ func _ready() -> void:
 	add_child(scares)
 	var hud := preload("res://scripts/hud.gd").new()
 	add_child(hud)
-	for s in ["items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt"]:
+	for s in ["runlog", "items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt", "birds"]:
 		var n: Node = load("res://scripts/%s.gd" % s).new()
 		n.name = s.capitalize()
 		world.add_child(n)
@@ -99,7 +99,14 @@ func _ready() -> void:
 			match str(args["menu"]):
 				"pause": G.menu.show_pause()
 				"settings": G.menu.show_settings("title")
-				"end": G.menu.show_end(false, "death")
+				"end":
+					for i in 40:
+						G.time += 0.5
+						G.player.hp = 100.0 - i * 1.5
+						G.runlog.sample()
+					for m in ["Es schleicht dir nach (32 m)", "−24 Gesundheit (Der Hohle)", "Treffer: Brust (−30)", "Die Kreatur erreicht Phase 2", "Das Feuer ist erloschen"]:
+						G.runlog.add("enc" if m.begins_with("Es") else ("hurt" if m.begins_with("−") else ("hit" if m.begins_with("Tr") else ("phase" if m.begins_with("Die") else "fire"))), m, 20)
+					G.menu.show_end(false, "death")
 				_: G.menu.show_title()
 		return
 	if not G.pending_load.is_empty():
@@ -179,6 +186,32 @@ func _apply_debug_args() -> void:
 		G.player.spawn(Vector3(float(p[0]), 0, float(p[1])), float(p[2]) if p.size() > 2 else 0.0)
 		if p.size() > 3:
 			G.player.pitch = deg_to_rad(float(p[3]))
+		if p.size() > 4:
+			G.player.global_position.y += float(p[4])
+	if args.has("animal"):
+		var wlf = world.get_node("Wildlife")
+		var i := 0
+		for kd in ["deer", "wolf", "boar"]:
+			var fw: Vector3 = G.player.global_position + Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw)) * 5.0 + Vector3(cos(G.player.yaw), 0, -sin(G.player.yaw)) * (i - 1) * 2.2
+			var an = wlf.make(kd, fw.x, fw.z, 1)
+			wlf.animals.erase(an)
+			an.heading = G.player.yaw + PI * 0.5
+			an.rotation.y = an.heading
+			an.legs[0].rotation.x = 0.4
+			an.legs[3].rotation.x = 0.4
+			an.legs[1].rotation.x = -0.4
+			an.legs[2].rotation.x = -0.4
+			i += 1
+	if args.has("crows"):
+		var bd = world.get_node("Birds")
+		bd.flocks.clear()
+		var fw: Vector3 = G.player.global_position + Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw)) * 12.0
+		bd.spawn_flock(true)
+		var fk: Dictionary = bd.flocks[0]
+		for b in fk["birds"]:
+			var q: Vector3 = fw + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+			b["pos"] = Vector3(q.x, Terrain.height_at(q.x, q.z), q.z)
+		fk["c"] = fw
 	if args.has("flash"):
 		G.player.flash_on = true
 	if args.has("creature"):
@@ -248,6 +281,8 @@ func end_game(win: bool, kind: String) -> void:
 	G.running = false
 	SaveGame.remove(0)
 	Platform.on_end(kind)
+	if is_instance_valid(G.runlog):
+		G.runlog.on_end(kind)
 	get_tree().create_timer(2.0).timeout.connect(func(): G.menu.show_end(win, kind))
 
 func _notification(what: int) -> void:

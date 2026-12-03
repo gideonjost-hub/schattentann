@@ -62,7 +62,7 @@ func set_state(s: String, d := {}) -> void:
 	data = d
 	if s in ["roam", "stalk", "leave", "flee", "charge", "investigate"] and G.clues:
 		track_id = G.clues.new_track()
-	if G.runlog and G.runlog.has_method("on_state"):
+	if is_instance_valid(G.runlog):
 		G.runlog.on_state(s, distance_to_player())
 
 ## Sichtlinie (Stämme, Gebäude, Felsen auf Ebene 2)
@@ -292,11 +292,13 @@ func take_damage(dmg: float, part := "chest", _point := Vector3.ZERO) -> void:
 	if not alive:
 		return
 	hp -= dmg
+	if is_instance_valid(G.runlog):
+		G.runlog.on_hit(part, dmg)
 	encounter_dmg += dmg
 	G.stats["hits"] += 1
 	wound += 1
 	bleed = minf(1.0, bleed + dmg / 60.0)
-	Sfx.growl(global_position)
+	Sfx.creature_pain(global_position)
 	if hp <= 0.0:
 		die()
 		return
@@ -313,6 +315,7 @@ func die() -> void:
 	state = "dead"
 	death_t = 0.0
 	Sfx.roar(global_position)
+	get_tree().create_timer(1.8).timeout.connect(func(): Sfx.death_howl(global_position))
 	if G.main:
 		get_tree().create_timer(6.0).timeout.connect(func(): G.main.end_game(true, "kill"))
 
@@ -463,6 +466,8 @@ func _s_roam(dt: float, pd: float, night: float) -> void:
 			Sfx.howl(global_position, randf_range(0.85, 1.1))
 		elif r < 0.36:
 			Sfx.knock(global_position + Vector3.UP * 2.0, 2 + randi() % 3)
+		elif phase >= 2 and r < 0.62:
+			mimic(pd)
 		else:
 			set_state("stalk", {"timer": randf_range(25, 50), "offset": randf_range(-0.9, 0.9), "dist": 45.0})
 
@@ -541,6 +546,28 @@ func _s_charge(dt: float, pd: float) -> void:
 	var sp := minf(10.5 if phase >= 3 else 9.5, 4.0 + state_time * 6.0)
 	hunch = 0.55
 	var pp: Vector3 = p.global_position
+	# Spieler im Bauwagen: zu groß für die Tür – es greift hinein oder hämmert gegen den Wagen
+	if p.in_cabin and G.camp and G.camp.cabin:
+		var door: Vector3 = G.camp.cabin.door_outside
+		var dd := move_to(door.x, door.z, sp, dt)
+		if dd < 1.6 and not data.has("hit"):
+			data["hit"] = true
+			last_strike = G.clock
+			attack_t = 0.0
+			Sfx.swipe(global_position)
+			if pd < 3.6:
+				p.damage([24.0, 30.0, 36.0, 44.0][phase], global_position)
+			else:
+				Sfx.wood_bang(global_position)
+				p.shake = maxf(p.shake, 0.9)
+				G.note(G.L("Es hämmert gegen den Wagen! Bleib weg von der Tür.", "It's hammering against the trailer! Stay away from the door."), 5, true)
+			if randf() < 0.6:
+				set_state("leave")
+			else:
+				set_state("stalk", {"timer": randf_range(14, 24), "offset": randf_range(-1, 1), "dist": 30.0})
+		elif state_time > 14.0:
+			set_state("leave")
+		return
 	move_to(pp.x, pp.z, sp, dt)
 	if not data.has("hit"):
 		windup = maxf(windup, clampf((7.0 - pd) / 4.0, 0.0, 1.0))
@@ -592,6 +619,7 @@ func _throw_rock() -> void:
 	rock.global_position = from
 	rocks.append({"node": rock, "vel": vel, "t": 0.0})
 	Sfx.swipe(from)
+	Sfx.whoosh(from)
 
 func _update_rocks(dt: float) -> void:
 	for r in rocks.duplicate():
@@ -607,7 +635,7 @@ func _update_rocks(dt: float) -> void:
 			n.queue_free()
 			rocks.erase(r)
 		elif n.global_position.y < Terrain.height_at(n.global_position.x, n.global_position.z) or r["t"] > 4.0:
-			Sfx.thump(n.global_position, 0.6)
+			Sfx.impact(n.global_position)
 			n.queue_free()
 			rocks.erase(r)
 
@@ -624,6 +652,8 @@ func _s_bait(dt: float) -> void:
 	if d < 1.6:
 		cur_speed = 0.0
 		eat += dt
+		if randf() < dt * 0.6:
+			Sfx.eat_snd(global_position)
 		if eat > (24.0 if b.get("strong") else 14.0):
 			b["eaten"] = true
 			if b.has("node"):
@@ -657,8 +687,69 @@ func trapped(trap: Dictionary) -> void:
 	G.note(G.L("Ein metallisches Schnappen... dann ein Brüllen, das durch den ganzen Wald hallt.", "A metallic snap... then a roar that echoes through the whole forest."), 7, true)
 	roar()
 
-func _ambience(_dt: float) -> void:
-	pass
+func _ambience(dt: float) -> void:
+	var pd := distance_to_player()
+	var tense := alive and state in ["stalk", "freeze", "charge", "throw"] and pd < 40.0
+	Sfx.heart = clampf(1.0 - pd / 40.0, 0.2, 1.0) if tense else 0.0
+	_ghost_radio(dt)
+
+# ---------------- Nachahmung (ab Phase 2) ----------------
+var mimic_count := 0
+var _name_noted := false
+var _step_noted := false
+var _ghost_t := -1.0
+var _ghost_noted := false
+
+## Rufe mit Menschenstimme oder Klopfen aus der falschen Richtung
+func mimic(pd: float) -> void:
+	var pp: Vector3 = G.player.global_position
+	if randf() < 0.55 and pd < 170.0:
+		var kind := "name" if phase >= 3 and randf() < 0.4 else ("hallo" if randf() < 0.5 else "hilfe")
+		Sfx.mimic(global_position + Vector3.UP * 2.2, kind)
+		mimic_count += 1
+		if mimic_count == 1:
+			get_tree().create_timer(1.4).timeout.connect(func(): G.note(G.L("Eine Stimme. Ein Mensch? Hier draußen, mitten in der Nacht …", "A voice. A person? Out here, in the middle of the night …"), 7, true))
+		elif kind == "name" and not _name_noted:
+			_name_noted = true
+			get_tree().create_timer(1.4).timeout.connect(func(): G.note(G.L("Es ruft – mit einer Stimme, die fast wie deine klingt.", "It's calling – with a voice that sounds almost like yours."), 7, true))
+		if randf() < 0.5:
+			set_state("stalk", {"timer": randf_range(20, 35), "offset": randf_range(-0.9, 0.9), "dist": 40.0})
+	else:
+		var a := randf() * TAU
+		var d := randf_range(70, 130)
+		var fake := Vector3(pp.x + sin(a) * d, Terrain.height_at(pp.x, pp.z) + 3.0, pp.z + cos(a) * d)
+		Sfx.knock(fake, 2 + randi() % 3)
+
+## Spieler macht einen Schritt: beim Anschleichen geht es im Takt mit (nur hören, nicht sehen)
+func mimic_step() -> void:
+	if not alive or phase < 1 or state != "stalk":
+		return
+	var pd := distance_to_player()
+	if pd < 12.0 or pd > 48.0 or randf() > 0.65:
+		return
+	var p := global_position + Vector3.UP * 0.2
+	get_tree().create_timer(randf_range(0.16, 0.3)).timeout.connect(func(): Sfx.footstep_at(p, "leaves", 0.7))
+	if not _step_noted and pd < 40.0:
+		_step_noted = true
+		get_tree().create_timer(0.9).timeout.connect(func(): G.note(G.L("Hinter dir … Schritte. Im selben Takt wie deine.", "Behind you … footsteps. In step with yours."), 6, true))
+
+## Geisterfunk: nachts rauscht das Funkgerät im Bauwagen – niemand hat gerufen
+func _ghost_radio(dt: float) -> void:
+	if phase < 2 or G.night_factor() < 0.6 or G.camp == null or not G.camp.has_power():
+		return
+	var rp: Vector3 = G.camp.cabin.global_position + Vector3.UP * 1.2
+	if rp.distance_to(G.player.global_position) > 25.0:
+		return
+	if _ghost_t < 0.0:
+		_ghost_t = randf_range(40, 90)
+	_ghost_t -= dt
+	if _ghost_t > 0.0:
+		return
+	_ghost_t = randf_range(150, 300)
+	Sfx.ghost_radio(rp)
+	if not _ghost_noted:
+		_ghost_noted = true
+		get_tree().create_timer(2.2).timeout.connect(func(): G.note(G.L("Das Funkgerät rauscht. „Hier … Talbach …“ – aber Talbach hat nicht gerufen.", "The radio hisses. 'Talbach … here …' – but Talbach didn't call."), 8, true))
 
 # ---------------- Treffer, Klopfen (M2) ----------------
 const DMG := {"head": 70.0, "chest": 30.0, "legs": 18.0}

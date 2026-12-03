@@ -94,6 +94,8 @@ func damage(amount: float, from: Vector3 = Vector3.INF) -> void:
 		return
 	var dmg := amount * float(G.D["dmg"])
 	hp -= dmg
+	if is_instance_valid(G.runlog):
+		G.runlog.on_hurt(dmg, from)
 	shake = maxf(shake, clampf(dmg / 30.0, 0.3, 1.2))
 	if from != Vector3.INF:
 		var to := (from - global_position)
@@ -155,9 +157,12 @@ func _physics_process(dt: float) -> void:
 		if step_acc > stride:
 			step_acc = 0.0
 			Sfx.footstep(surface(), global_position, crouching, sprint)
+			if G.creature:
+				G.creature.mimic_step()
 	else:
 		bob = lerpf(bob, round(bob / PI) * PI, minf(1.0, dt * 6.0))
 	in_camp = Terrain.in_camp(global_position.x, global_position.z, G.CAMP_SAFE_R)
+	in_cabin = G.camp != null and G.camp.cabin != null and G.camp.cabin.in_cabin(global_position)
 
 func _process(dt: float) -> void:
 	if not G.running:

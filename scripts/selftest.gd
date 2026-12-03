@@ -79,6 +79,21 @@ func run() -> void:
 	await frames(40)
 	check("Wildkamera löst aus", G.items.cam_shots.size() >= 1, "%d Aufnahmen" % G.items.cam_shots.size())
 	check("Wildkamera-Beweis", G.progress.cam_creature)
+	# 3b) Bauwagen: begehbar, Monitore zeigen die Wildkamera
+	var cab = G.camp.cabin
+	G.camp.gen_on = true
+	G.camp.gas = maxf(G.camp.gas, 50.0)
+	G.camp.cable_cut = false
+	pl.spawn(cab.to_global(Vector3(-0.5, 0, 0.3)), 0.0)
+	pl.global_position.y = cab.global_position.y + 1.0
+	await frames(20)
+	check("Im Bauwagen", pl.in_cabin, "y %.2f / Boden %.2f" % [pl.global_position.y, cab.global_position.y + 0.6])
+	cab.open_monitor()
+	await frames(10)
+	var tile_ok: bool = cab._tiles.size() == 4 and cab._tiles[0]["tex"].texture != null
+	check("Kamera-Monitore", G.overlay == "monitor" and tile_ok, "Kanal 1: %s" % str(cab.feeds[0]["num"]))
+	await shot("monitor")
+	G.hud.close_overlay()
 	# 4) Funk melden -> Lieferung -> Kiste
 	G.time = 14.0
 	G.progress.report()
@@ -202,6 +217,15 @@ func run() -> void:
 	check("Fleisch genommen", G.items.counts["meat"] > meat0)
 	wl.spawn_pack()
 	check("Wolfsrudel", wl.animals.any(func(a): return a.kind == "wolf"))
+	# Krähen: Schwarm auf der Lichtung, fliegt auf, wenn die Kreatur kommt
+	var bd = G.world.get_node("Birds")
+	check("Krähenschwärme", bd.flocks.size() >= 1, "%d Schwärme" % bd.flocks.size())
+	if bd.flocks.size() > 0:
+		var flk: Dictionary = bd.flocks[0]
+		flk["state"] = "ground"
+		cr.global_position = flk["c"] + Vector3(20, 0, 0)
+		await frames(5)
+		check("Krähen fliegen vor der Kreatur auf", flk["state"] == "fly")
 	# Hochsitz
 	var hu = G.hunt
 	check("Hochsitze gebaut", hu.stands.size() >= 3, "%d" % hu.stands.size())

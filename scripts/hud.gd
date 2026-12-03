@@ -340,6 +340,8 @@ func open_overlay(oname: String) -> void:
 		map_draw.queue_redraw()
 
 func close_overlay() -> void:
+	if G.overlay == "monitor" and G.camp and G.camp.cabin:
+		G.camp.cabin.close_monitor()
 	G.overlay = ""
 	panel.visible = false
 	map_root.visible = false
@@ -363,7 +365,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			close_overlay()
 		elif G.overlay == "":
 			open_overlay("map")
-	elif e.is_action_pressed("use") and G.overlay in ["radio", "journal", "read", "map"]:
+	elif e.is_action_pressed("use") and G.overlay in ["radio", "journal", "read", "map", "monitor"]:
 		close_overlay()
 		get_viewport().set_input_as_handled()
 

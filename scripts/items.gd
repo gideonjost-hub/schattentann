@@ -244,6 +244,9 @@ func fire() -> void:
 	Sfx.gunshot(cam.global_position)
 	get_tree().create_timer(0.5).timeout.connect(Sfx.clack)
 	G.creature.hear_noise(G.player.global_position, 500.0, "shot")
+	var bn := G.world.get_node_or_null("Birds")
+	if bn:
+		bn.scare(G.player.global_position, 220.0)
 	if G.wildlife and G.wildlife.has_method("scare"):
 		G.wildlife.scare(G.player.global_position, 120.0)
 	var origin := cam.global_position
@@ -624,7 +627,7 @@ func _update_interact(act: bool) -> void:
 	var best_score := 1e9
 	var cands: Array = []
 	for it in G.world.interactables:
-		cands.append({"pos": it["pos"], "label": it["label"].call(), "use": it["use"], "r": 3.0})
+		cands.append({"pos": it["pos"], "label": it["label"].call(), "use": it["use"], "r": it.get("r", 3.0)})
 	for o in G.placed:
 		var lbl := ""
 		match o["type"]:

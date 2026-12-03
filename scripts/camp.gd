@@ -1,4 +1,5 @@
 extends Node3D
+const CabinScript := preload("res://scripts/cabin.gd")
 ## Camp: Lagerfeuer (Brennstoff, Holz), Zelt, Bauwagen, Kiste, Holzstapel, Generator. Entspricht camp.js + Camp-Teil von world.js.
 
 const CARRY_MAX := 4
@@ -16,7 +17,7 @@ var sparks: GPUParticles3D
 var smoke: GPUParticles3D
 var fire_snd: AudioStreamPlayer3D
 var fire_pos: Vector3
-var cabin: Node3D
+var cabin # cabin.gd
 var cabin_door := Vector3.ZERO # vor der Tür (für die KI)
 var crate_pos: Vector3
 var pile_pos: Vector3
@@ -29,6 +30,7 @@ func _ready() -> void:
 	fire_pos = c
 	_build_fire(c)
 	_build_tent(c + Vector3(-7.5, 0, -3.0), 0.5)
+	_build_pickup(c + Vector3(-5.0, 0, -10.0), 1.9)
 	cabin = _build_cabin(c + Vector3(9.0, 0, -6.0), -0.35)
 	crate_pos = c + Vector3(3.5, 0, 4.5)
 	_box(crate_pos + Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.7), _planks(Color(0.55, 0.42, 0.3)), 0.4, true)
@@ -259,32 +261,135 @@ func _build_fire(c: Vector3) -> void:
 	fire_snd = Sfx.loop3d("fire", self, -6.0, 3.0, 45.0)
 	fire_snd.global_position = c + Vector3(0, 0.5, 0)
 
+## Firstzelt: Stoffbahnen mit leichtem Durchhang, Giebel hinten zu, vorne halb offene Tür,
+## Stangen + Firststange, Bodenplane, Spannleinen mit Heringen
 func _build_tent(p: Vector3, rot: float) -> void:
 	var cloth := _mat(Color(0.28, 0.33, 0.24), 0.9)
 	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var dark := _mat(Color(0.04, 0.045, 0.04), 1.0)
 	var root := Node3D.new()
 	add_child(root)
 	root.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 	root.rotation.y = rot
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var L := 1.4
 	var W := 1.2
 	var H := 1.3
-	# zwei Dachflächen + Rückwand
-	var pts := [
-		[Vector3(-W, 0, -L), Vector3(0, H, -L), Vector3(0, H, L), Vector3(-W, 0, L)],
-		[Vector3(W, 0, -L), Vector3(W, 0, L), Vector3(0, H, L), Vector3(0, H, -L)],
-	]
-	for q in pts:
-		st.add_vertex(q[0]); st.add_vertex(q[1]); st.add_vertex(q[2])
-		st.add_vertex(q[0]); st.add_vertex(q[2]); st.add_vertex(q[3])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var NL := 6
+	var NW := 4
+	for side in [-1.0, 1.0]:
+		var grid := []
+		for i in NL + 1:
+			var row := []
+			var z := lerpf(-L, L, float(i) / NL)
+			for j in NW + 1:
+				var k := float(j) / NW # 0 = First, 1 = Boden
+				var sag := sin(k * PI) * 0.07 * (0.6 + 0.4 * sin(float(i) / NL * PI))
+				var x: float = side * W * k
+				var y := H * (1.0 - k)
+				var n: Vector2 = Vector2(side * H, W).normalized()
+				row.append(Vector3(x - n.x * sag, y - n.y * sag, z))
+			grid.append(row)
+		for i in NL:
+			for j in NW:
+				var q := [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
+				for v in [q[0], q[1], q[2], q[0], q[2], q[3]]:
+					st.add_vertex(v)
+	# Giebel hinten
 	st.add_vertex(Vector3(-W, 0, -L)); st.add_vertex(Vector3(W, 0, -L)); st.add_vertex(Vector3(0, H, -L))
+	# vorne: eine Türbahn zu, die andere aufgerollt
+	st.add_vertex(Vector3(0, H, L)); st.add_vertex(Vector3(-W, 0, L)); st.add_vertex(Vector3(-0.1, 0, L + 0.05))
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = cloth
 	root.add_child(mi)
+	# dunkler Innenraum hinter der offenen Tür
+	var inner := SurfaceTool.new()
+	inner.begin(Mesh.PRIMITIVE_TRIANGLES)
+	inner.add_vertex(Vector3(0, H * 0.96, L - 0.05)); inner.add_vertex(Vector3(-0.1, 0, L - 0.05)); inner.add_vertex(Vector3(W * 0.96, 0, L - 0.05))
+	inner.generate_normals()
+	var imi := MeshInstance3D.new()
+	imi.mesh = inner.commit()
+	imi.material_override = dark
+	root.add_child(imi)
+	# aufgerollte Türbahn
+	var roll := CylinderMesh.new()
+	roll.top_radius = 0.07
+	roll.bottom_radius = 0.07
+	roll.height = 1.2
+	roll.radial_segments = 8
+	var rmi := MeshInstance3D.new()
+	rmi.mesh = roll
+	rmi.material_override = cloth
+	root.add_child(rmi)
+	rmi.position = Vector3(W * 0.55, H * 0.5, L + 0.05)
+	rmi.rotation.z = atan2(W, H)
+	# Stangen + Firststange
+	var pole := _mat(Color(0.55, 0.56, 0.55), 0.4)
+	for z in [-L - 0.02, L + 0.02]:
+		var c := CylinderMesh.new()
+		c.top_radius = 0.015
+		c.bottom_radius = 0.015
+		c.height = H + 0.15
+		c.radial_segments = 6
+		var pm := MeshInstance3D.new()
+		pm.mesh = c
+		pm.material_override = pole
+		root.add_child(pm)
+		pm.position = Vector3(0, (H + 0.15) * 0.5, z)
+	var ridge := CylinderMesh.new()
+	ridge.top_radius = 0.012
+	ridge.bottom_radius = 0.012
+	ridge.height = L * 2.0 + 0.1
+	ridge.radial_segments = 6
+	var rp := MeshInstance3D.new()
+	rp.mesh = ridge
+	rp.material_override = pole
+	root.add_child(rp)
+	rp.position = Vector3(0, H + 0.01, 0)
+	rp.rotation.x = PI * 0.5
+	# Bodenplane
+	var sheet := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(W * 2.2, 0.01, L * 2.3)
+	sheet.mesh = sb
+	sheet.material_override = _mat(Color(0.18, 0.22, 0.3), 0.7)
+	root.add_child(sheet)
+	sheet.position = Vector3(0, 0.01, 0.05)
+	# Spannleinen + Heringe (vom First schräg nach außen)
+	var rope := _mat(Color(0.8, 0.78, 0.7), 0.9)
+	for z in [-L - 0.02, L + 0.02]:
+		var a := Vector3(0, H + 0.1, z)
+		var b := Vector3(0, 0, z + signf(z) * 1.1)
+		var line := CylinderMesh.new()
+		line.top_radius = 0.004
+		line.bottom_radius = 0.004
+		line.height = a.distance_to(b)
+		line.radial_segments = 4
+		var lm := MeshInstance3D.new()
+		lm.mesh = line
+		lm.material_override = rope
+		root.add_child(lm)
+		lm.position = (a + b) * 0.5
+		lm.rotation.x = -signf(z) * atan2(1.1, H + 0.1)
+		var peg := MeshInstance3D.new()
+		var pb := BoxMesh.new()
+		pb.size = Vector3(0.02, 0.12, 0.02)
+		peg.mesh = pb
+		peg.material_override = pole
+		root.add_child(peg)
+		peg.position = b + Vector3(0, 0.04, 0)
+	for side in [-1.0, 1.0]:
+		for z in [-L * 0.6, L * 0.6]:
+			var peg := MeshInstance3D.new()
+			var pb := BoxMesh.new()
+			pb.size = Vector3(0.02, 0.1, 0.02)
+			peg.mesh = pb
+			peg.material_override = pole
+			root.add_child(peg)
+			peg.position = Vector3(side * (W + 0.08), 0.03, z)
 	var b := StaticBody3D.new()
 	b.collision_layer = 3
 	var cs := CollisionShape3D.new()
@@ -295,104 +400,105 @@ func _build_tent(p: Vector3, rot: float) -> void:
 	b.add_child(cs)
 	root.add_child(b)
 
-## Bauwagen (Grundform; Innenraum folgt): Bretterwände, Bogendach, Tür, Fenster, Treppe
-func _build_cabin(p: Vector3, rot: float) -> Node3D:
+## Alter Pickup (vorne = +x): Kabine, Motorhaube, offene Ladefläche mit Plane und Kanister, Räder mit Felgen, Lichter
+func _build_pickup(p: Vector3, rot: float) -> void:
 	var root := Node3D.new()
 	add_child(root)
-	var y := Terrain.height_at(p.x, p.z)
-	root.global_position = Vector3(p.x, y, p.z)
+	root.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 	root.rotation.y = rot
-	var wall := _planks(Color(0.42, 0.55, 0.38))
-	var LEN := 6.4
-	var WID := 2.5
-	var HGT := 2.3
-	var FY := 0.6
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(LEN, HGT, WID)
-	body.mesh = bm
-	body.material_override = wall
-	root.add_child(body)
-	body.position = Vector3(0, FY + HGT * 0.5, 0)
-	var roof := MeshInstance3D.new()
-	var rm := CylinderMesh.new()
-	rm.top_radius = WID * 0.62
-	rm.bottom_radius = WID * 0.62
-	rm.height = LEN + 0.3
-	rm.radial_segments = 20
-	roof.mesh = rm
-	roof.material_override = _mat(Color(0.2, 0.2, 0.21), 0.6)
-	root.add_child(roof)
-	roof.rotation.z = PI * 0.5
-	roof.scale = Vector3(1, 1, 0.45)
-	roof.position = Vector3(0, FY + HGT - 0.05, 0)
-	# Fahrgestell
-	for x in [-2.2, 2.2]:
-		for z in [-1.1, 1.1]:
-			var wh := MeshInstance3D.new()
-			var wm := CylinderMesh.new()
-			wm.top_radius = 0.38
-			wm.bottom_radius = 0.38
-			wm.height = 0.22
-			wh.mesh = wm
-			wh.material_override = _mat(Color(0.08, 0.08, 0.08))
-			root.add_child(wh)
-			wh.rotation.x = PI * 0.5
-			wh.position = Vector3(x, 0.38, z)
-	# Tür (+z) und Fenster (leuchten, wenn Strom da ist)
-	var door := MeshInstance3D.new()
-	var dm := BoxMesh.new()
-	dm.size = Vector3(0.9, 1.9, 0.05)
-	door.mesh = dm
-	door.material_override = _mat(Color(0.12, 0.09, 0.07))
-	root.add_child(door)
-	door.position = Vector3(1.6, FY + 0.95, WID * 0.5 + 0.01)
-	var win_mat := StandardMaterial3D.new()
-	win_mat.albedo_color = Color(0.05, 0.06, 0.07)
-	win_mat.roughness = 0.1
-	win_mat.emission_enabled = true
-	win_mat.emission = Color(1.0, 0.75, 0.4)
-	win_mat.emission_energy_multiplier = 0.0
-	root.set_meta("win_mat", win_mat)
-	for wx in [-1.6, 0.1]:
-		var w := MeshInstance3D.new()
-		var wbm := BoxMesh.new()
-		wbm.size = Vector3(0.9, 0.7, 0.04)
-		w.mesh = wbm
-		w.material_override = win_mat
-		root.add_child(w)
-		w.position = Vector3(wx, FY + 1.45, WID * 0.5 + 0.02)
-	# Treppe
-	for i in 3:
-		var s := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.9, 0.06, 0.32)
-		s.mesh = sm
-		s.material_override = _planks(Color(0.5, 0.4, 0.3))
-		root.add_child(s)
-		s.position = Vector3(1.6, FY - 0.15 - i * 0.18, WID * 0.5 + 0.2 + i * 0.3)
-	# Kollision (Innenraum begehbar folgt später)
+	var paint := _mat(Color(0.4, 0.16, 0.12), 0.55)
+	paint.metallic = 0.3
+	var glass := _mat(Color(0.05, 0.06, 0.07), 0.1)
+	glass.metallic = 0.5
+	var black := _mat(Color(0.05, 0.05, 0.05), 0.9)
+	var chrome := _mat(Color(0.6, 0.6, 0.62), 0.3)
+	chrome.metallic = 0.8
+	var bx := func(size: Vector3, m: Material, pos: Vector3, rz := 0.0) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+		mi.material_override = m
+		mi.position = pos
+		mi.rotation.z = rz
+		root.add_child(mi)
+		return mi
+	bx.call(Vector3(4.7, 0.5, 1.84), paint, Vector3(0, 0.78, 0)) # Unterbau
+	bx.call(Vector3(1.35, 0.24, 1.76), paint, Vector3(1.7, 1.12, 0), -0.05) # Motorhaube
+	bx.call(Vector3(1.4, 0.72, 1.8), paint, Vector3(0.35, 1.38, 0)) # Kabine
+	bx.call(Vector3(1.25, 0.06, 1.74), paint, Vector3(0.3, 1.76, 0)) # Dach
+	bx.call(Vector3(0.05, 0.55, 1.6), glass, Vector3(1.07, 1.42, 0), 0.35) # Frontscheibe
+	bx.call(Vector3(0.03, 0.36, 1.45), glass, Vector3(-0.36, 1.5, 0)) # Heckscheibe
+	for s in [-1.0, 1.0]:
+		bx.call(Vector3(0.9, 0.4, 0.02), glass, Vector3(0.4, 1.5, s * 0.905)) # Seitenfenster
+		bx.call(Vector3(0.02, 0.6, 0.02), black, Vector3(0.0, 1.1, s * 0.91)) # Türfuge
+		bx.call(Vector3(2.0, 0.42, 0.06), paint, Vector3(-1.4, 1.24, s * 0.89)) # Bordwand
+		bx.call(Vector3(0.06, 0.12, 0.2), black, Vector3(0.98, 1.45, s * 1.0)) # Spiegel
+		bx.call(Vector3(0.04, 0.12, 0.22), _mat(Color(1.0, 0.95, 0.8), 0.2), Vector3(2.36, 1.02, s * 0.68)) # Scheinwerfer
+		bx.call(Vector3(0.04, 0.12, 0.12), _mat(Color(0.6, 0.05, 0.04), 0.3), Vector3(-2.37, 1.1, s * 0.82)) # Rücklicht
+	bx.call(Vector3(0.06, 0.42, 1.84), paint, Vector3(-2.36, 1.24, 0)) # Heckklappe
+	bx.call(Vector3(1.95, 0.04, 1.72), _mat(Color(0.2, 0.2, 0.2), 0.8), Vector3(-1.4, 1.04, 0)) # Ladeboden
+	bx.call(Vector3(0.04, 0.26, 1.0), black, Vector3(2.36, 1.0, 0)) # Grill
+	bx.call(Vector3(0.12, 0.16, 1.9), chrome, Vector3(2.42, 0.7, 0)) # Stoßstange vorne
+	bx.call(Vector3(0.12, 0.16, 1.9), chrome, Vector3(-2.42, 0.7, 0))
+	# Ladung: Plane über einem Bündel + Kanister
+	var tarp := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 10
+	sm.rings = 5
+	tarp.mesh = sm
+	tarp.material_override = _mat(Color(0.22, 0.3, 0.2), 0.9)
+	tarp.position = Vector3(-1.6, 1.15, 0.2)
+	tarp.scale = Vector3(1.3, 0.45, 0.9)
+	root.add_child(tarp)
+	bx.call(Vector3(0.18, 0.34, 0.3), _mat(Color(0.6, 0.1, 0.08), 0.6), Vector3(-0.8, 1.23, -0.55)) # Kanister
+	# Räder: Reifen + Felge
+	for x in [1.5, -1.45]:
+		for s in [-1.0, 1.0]:
+			var tire := MeshInstance3D.new()
+			var tm := CylinderMesh.new()
+			tm.top_radius = 0.38
+			tm.bottom_radius = 0.38
+			tm.height = 0.26
+			tm.radial_segments = 16
+			tire.mesh = tm
+			tire.material_override = black
+			tire.position = Vector3(x, 0.38, s * 0.84)
+			tire.rotation.x = PI * 0.5
+			root.add_child(tire)
+			var rim := MeshInstance3D.new()
+			var rm := CylinderMesh.new()
+			rm.top_radius = 0.2
+			rm.bottom_radius = 0.2
+			rm.height = 0.27
+			rm.radial_segments = 10
+			rim.mesh = rm
+			rim.material_override = chrome
+			rim.position = Vector3(x, 0.38, s * 0.845)
+			rim.rotation.x = PI * 0.5
+			root.add_child(rim)
+	for mi in root.get_children():
+		if mi is MeshInstance3D:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var b := StaticBody3D.new()
 	b.collision_layer = 3
 	var cs := CollisionShape3D.new()
 	var sh := BoxShape3D.new()
-	sh.size = Vector3(LEN, HGT + FY, WID)
+	sh.size = Vector3(4.8, 1.5, 1.9)
 	cs.shape = sh
-	cs.position.y = (HGT + FY) * 0.5
+	cs.position.y = 0.95
 	b.add_child(cs)
 	root.add_child(b)
-	# Antennenmast
-	var mast := MeshInstance3D.new()
-	var mm := CylinderMesh.new()
-	mm.top_radius = 0.03
-	mm.bottom_radius = 0.05
-	mm.height = 7.0
-	mast.mesh = mm
-	mast.material_override = _mat(Color(0.5, 0.5, 0.52), 0.4)
-	root.add_child(mast)
-	mast.position = Vector3(-LEN * 0.5 - 0.3, 3.5, -0.6)
-	cabin_door = root.to_global(Vector3(1.6, 0, WID * 0.5 + 1.4))
-	return root
+
+## Bauwagen: eigenes Skript (begehbar, Funkstation, Monitore)
+func _build_cabin(p: Vector3, rot: float) -> Node3D:
+	var cb := CabinScript.new()
+	add_child(cb)
+	cb.build(self, p, rot)
+	cabin_door = cb.door_outside
+	return cb
 
 func _build_pile(p: Vector3) -> void:
 	var bark := _bark()
@@ -469,9 +575,10 @@ func _register() -> void:
 	W.add_interactable(pile_pos + Vector3.UP * 0.5, _pile_label, _take_pile, 3.2)
 	W.add_interactable(gen_pos + Vector3.UP * 0.6, _gen_label, _use_gen, 3.0)
 	W.add_interactable(crate_pos + Vector3.UP * 0.6, _crate_label, func(): G.items.restock(), 3.0)
-	var door := cabin_door + Vector3.UP * 1.5
-	W.add_interactable(door, func(): return G.progress.radio_label(), func(): G.progress.open_radio(), 3.2)
-	W.add_interactable(cabin.to_global(Vector3(-1.4, 1.4, 1.6)), func(): return G.L("Auf der Pritsche ausruhen (bis zum Abend)", "Rest on the cot (until evening)"), func(): G.items.rest(), 2.6)
+	var door: Vector3 = cabin.radio_pos
+	W.add_interactable(door, func(): return G.progress.radio_label(), func(): G.progress.open_radio(), 1.9)
+	W.add_interactable(cabin.monitor_pos, func(): return G.L("Kamera-Monitore ansehen", "Watch the camera monitors"), func(): cabin.open_monitor(), 1.9)
+	W.add_interactable(cabin.cot_pos, func(): return G.L("Auf der Pritsche ausruhen (bis zum Abend)", "Rest on the cot (until evening)"), func(): G.items.rest(), 2.0)
 
 func _crate_label() -> String:
 	var d: String = G.progress.crate_label()

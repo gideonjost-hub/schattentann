@@ -1,4 +1,5 @@
 extends Node3D
+const Fauna := preload("res://scripts/fauna.gd")
 ## Wildtiere (Port von wildlife.js): Rehe (Ricke mit Kitz, Bock), Wildschweine (Rotte, Keiler), Wolfsrudel nachts.
 ## Einfache prozedurale Körper mit Beinschwung; erlegte Tiere geben Fleisch bzw. Fell.
 
@@ -32,6 +33,7 @@ class Animal extends Node3D:
 	var treed_t := 0.0
 	var phase := 0.0
 	var legs: Array = []
+	var knees: Array = []
 	var head: Node3D
 	var body: Node3D
 	func take_damage(dmg: float, _part: String, _at: Vector3) -> void:
@@ -200,7 +202,7 @@ func make(kind: String, x: float, z: float, variant := 0, s := 1.0) -> Animal:
 	a.heading = randf() * TAU
 	a.t = randf_range(2, 8)
 	a.back_off = randf_range(-1.2, 1.2)
-	_build(a)
+	Fauna.build(a)
 	add_child(a)
 	a.scale = Vector3.ONE * s
 	a.position = Vector3(x, Terrain.height_at(x, z), z)
@@ -378,6 +380,9 @@ func _animate(a: Animal, dt: float, pd: float) -> void:
 	for i in a.legs.size():
 		var off := 0.0 if i == 0 or i == 3 else PI
 		a.legs[i].rotation.x = sin(a.phase + off) * amp
+		if i < a.knees.size():
+			var lift := maxf(0.0, cos(a.phase + off)) * amp * 1.3
+			a.knees[i].rotation.x = -lift if i < 2 else lift * 0.7
 		a.legs[i].visible = not a.lie
 	a.body.position.y = lerpf(a.body.position.y, (-0.5 if a.kind == "deer" else -0.3) if a.lie else absf(sin(a.phase)) * amp * 0.06, minf(1.0, dt * 4.0))
 	var head_down := a.graze and a.speed < 0.3 and not a.lie
@@ -555,7 +560,7 @@ func _wolf(a: Animal, dt: float, pd: float, night: float) -> void:
 			if pd < 14.0:
 				a.state = "circle"
 				a.t = randf_range(3, 7)
-				Sfx.growl(a.position)
+				Sfx.wolf_growl(a.position)
 		"to_feed":
 			if move(a, a.target.x + sin(a.orbit) * 1.2, a.target.y + cos(a.orbit) * 1.2, 5.0, dt) < 0.5 or a.t <= 0.0:
 				a.state = "feed"
@@ -563,16 +568,18 @@ func _wolf(a: Animal, dt: float, pd: float, night: float) -> void:
 			if pd < 18.0:
 				a.state = "circle"
 				a.t = randf_range(2, 4)
-				Sfx.growl(a.position)
+				Sfx.wolf_growl(a.position)
 		"feed":
 			a.speed = 0.0
 			a.graze = true
+			if randf() < dt * 0.5:
+				Sfx.eat_snd(a.position)
 			if pd < 18.0:
 				a.state = "circle"
 				a.t = randf_range(2, 4)
 				a.fed = true
 				a.graze = false
-				Sfx.growl(a.position)
+				Sfx.wolf_growl(a.position)
 			if a.t <= 0.0:
 				a.fed = true
 				a.graze = false
@@ -581,7 +588,7 @@ func _wolf(a: Animal, dt: float, pd: float, night: float) -> void:
 			a.orbit += a.dir * dt * 0.55
 			move(a, pp.x + sin(a.orbit) * 11.0, pp.z + cos(a.orbit) * 11.0, 4.5, dt)
 			if randf() < dt * 0.3:
-				Sfx.growl(a.position)
+				Sfx.wolf_growl(a.position)
 			if a.t <= 0.0:
 				a.state = "lunge"
 				a.t = 4.0
@@ -590,7 +597,7 @@ func _wolf(a: Animal, dt: float, pd: float, night: float) -> void:
 			if pd < 1.7 and a.bite_cool <= 0.0 and not p.elevated:
 				a.bite_cool = 1.5
 				p.damage(9.0, a.position)
-				Sfx.swipe(a.position)
+				Sfx.bite(a.position)
 				a.state = "circle"
 				a.t = randf_range(2.5, 5.0)
 			if a.t <= 0.0:
@@ -684,7 +691,7 @@ func nearest_deer(pos: Vector3, r: float) -> Animal:
 
 func kill_deer(a: Animal) -> void:
 	a.alive = false
-	_snd("squeal", a.position, 0.0, 400.0)
+	Sfx.scream(a.position + Vector3.UP)
 	G.clues.add_carcass(a.position.x, a.position.z, true)
 	remove(a)
 
