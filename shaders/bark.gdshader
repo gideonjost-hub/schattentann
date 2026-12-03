@@ -12,12 +12,14 @@ uniform float fade = 10.0;
 uniform bool use_custom = true;
 
 varying float inst_fade;
+varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
 varying vec3 vcol;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	float d = distance(origin.xz, player_pos.xz);
 	inst_fade = smoothstep(lod_near - fade, lod_near, d) * (1.0 - smoothstep(lod_far - fade, lod_far, d));
+	fade_in = d < lod_near ? 1.0 : 0.0;
 	if (inst_fade <= 0.001) {
 		VERTEX = vec3(0.0);
 	}
@@ -27,7 +29,7 @@ void vertex() {
 
 void fragment() {
 	float dith = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
-	if (inst_fade < 0.999 && dith > inst_fade) {
+	if (inst_fade < 0.999 && mix(dith, 1.0 - dith, fade_in) > inst_fade) {
 		discard;
 	}
 	ALBEDO = texture(albedo_tex, UV).rgb * tint * mix(vec3(1.0), vcol, 0.5);

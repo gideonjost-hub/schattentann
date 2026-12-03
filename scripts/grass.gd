@@ -30,7 +30,7 @@ func _ready() -> void:
 	grass_mat.set_shader_parameter("alpha_cut", 0.4)
 	grass_mat.set_shader_parameter("wind", 0.6)
 	grass_mat.set_shader_parameter("wind_height", 0.9)
-	grass_mat.set_shader_parameter("tint", Color(0.8, 0.92, 0.6))
+	grass_mat.set_shader_parameter("tint", Color(0.72, 0.94, 0.55))
 	grass_mat.set_shader_parameter("translucency", 0.5)
 	grass_mat.set_shader_parameter("fade", 8.0)
 	fern_mat = ShaderMaterial.new()
@@ -122,12 +122,12 @@ func _grass_weight(x: float, z: float) -> float:
 	if Terrain.road_dist(x, z) < 2.6:
 		return 0.0
 	var dc := Vector2(x - G.CAMP.x, z - G.CAMP.y).length()
-	if dc < 9.5:
+	if dc < 8.0:
 		return 0.0
 	if dc < 45.0:
 		w = maxf(w, 0.9)
 	if dc < 16.0:
-		w *= 0.55
+		w *= 0.75
 	if Vector2(x - G.HUT.x, z - G.HUT.y).length() < 7.0:
 		return 0.0
 	if Terrain.height_at(x, z) < G.WATER + 0.15:
@@ -154,8 +154,8 @@ func _cell_data(key: Vector2i) -> Array:
 		var s := rng.randf_range(0.7, 1.25)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s))
 		var dry := rng.randf_range(0.0, 1.0)
-		dry = dry * dry * 0.7 # meist grün, einzelne goldene Büschel
-		var c := Color(0.95, 1.0, 0.95).lerp(Color(1.3, 1.05, 0.55), dry) * rng.randf_range(0.85, 1.1)
+		dry = dry * dry * 0.55 # meist grün, einzelne goldene Büschel
+		var c := Color(0.92, 1.0, 0.92).lerp(Color(1.2, 1.04, 0.6), dry) * rng.randf_range(0.85, 1.1)
 		out[rng.randi() % out.size()].append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, c.r, c.g, c.b, 1.0]))
 	cache[key] = out
 	return out

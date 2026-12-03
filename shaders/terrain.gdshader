@@ -53,7 +53,7 @@ void fragment() {
 	ka.rgb = mix(ka.rgb, ka.rgb * vec3(0.7, 0.85, 0.55), smoothstep(0.3, 0.7, m2) * 0.6);
 	// Wiese unter dem Gras grasfarben (Lücken lesen sich als Grasnarbe, nicht als nackte Erde)
 	float lm = dot(ma.rgb, vec3(0.33));
-	ma.rgb = mix(ma.rgb, vec3(lm) * vec3(0.95, 1.08, 0.55) * 1.05, 0.55);
+	ma.rgb = mix(ma.rgb, vec3(lm) * vec3(0.66, 0.86, 0.38) * 0.92, 0.68);
 
 	// Waldboden = Laub oder Nadeln, großflächig wechselnd
 	float needle_w = smoothstep(0.38, 0.62, m);

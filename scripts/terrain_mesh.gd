@@ -33,7 +33,7 @@ func splat_at(x: float, z: float) -> Color:
 	var d := Terrain.forest_density(x, z)
 	var road := 1.0 - smoothstep(2.0, 4.5, Terrain.road_dist(x, z))
 	var dc := Vector2(x - G.CAMP.x, z - G.CAMP.y).length()
-	road = maxf(road, (1.0 - smoothstep(7.0, 13.0, dc)) * 0.8) # Camp: festgetretene Erde
+	road = maxf(road, (1.0 - smoothstep(6.0, 10.5, dc)) * 0.8) # Camp: festgetretene Erde
 	var dh := Vector2(x - G.HUT.x, z - G.HUT.y).length()
 	road = maxf(road, (1.0 - smoothstep(5.0, 10.0, dh)) * 0.7)
 	var rock := smoothstep(0.5, 0.85, Terrain.slope_at(x, z))

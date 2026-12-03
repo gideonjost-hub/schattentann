@@ -42,6 +42,9 @@ func _ready() -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = Color(0.62, 0.67, 0.72, 0.35)
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA # Tropfen direkt vor der Kamera nicht als lange Balken
+	m.distance_fade_min_distance = 0.6
+	m.distance_fade_max_distance = 3.5
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	q.material = m
 	rain.draw_pass_1 = q

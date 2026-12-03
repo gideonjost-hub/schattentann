@@ -806,7 +806,8 @@ func _rifle_model() -> Node3D:
 	var wood := StandardMaterial3D.new()
 	wood.vertex_color_use_as_albedo = true
 	wood.vertex_color_is_srgb = true
-	wood.roughness = 0.5
+	wood.roughness = 0.72
+	wood.metallic_specular = 0.22
 	wood.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var metal := StandardMaterial3D.new()
 	metal.albedo_color = Color(0.11, 0.115, 0.12)
