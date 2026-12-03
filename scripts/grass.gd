@@ -32,6 +32,7 @@ func _ready() -> void:
 	grass_mat.set_shader_parameter("wind_height", 0.9)
 	grass_mat.set_shader_parameter("tint", Color(0.6, 0.86, 0.42))
 	grass_mat.set_shader_parameter("translucency", 0.5)
+	grass_mat.set_shader_parameter("base_dark", 0.55)
 	grass_mat.set_shader_parameter("fade", 8.0)
 	fern_mat = ShaderMaterial.new()
 	fern_mat.shader = load("res://shaders/foliage.gdshader")
@@ -151,11 +152,13 @@ func _cell_data(key: Vector2i) -> Array:
 		if rng.randf() > _grass_weight(x, z):
 			continue
 		var y := Terrain.height_at(x, z)
-		var s := rng.randf_range(0.7, 1.25)
+		# großflächige Flecken: sattgrün/hoch gegen gelbgrün/niedrig (wie natürliche Wiese)
+		var pn := clampf(0.5 + 0.3 * sin(x * 0.083 + z * 0.031) + 0.25 * sin(z * 0.071 - x * 0.047 + 1.3), 0.0, 1.0)
+		var s := rng.randf_range(0.7, 1.25) * lerpf(1.2, 0.75, pn)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s))
 		var dry := rng.randf_range(0.0, 1.0)
 		dry = dry * dry * 0.55 # meist grün, einzelne goldene Büschel
-		var c := Color(0.92, 1.0, 0.92).lerp(Color(1.2, 1.04, 0.6), dry) * rng.randf_range(0.85, 1.1)
+		var c := Color(0.92, 1.0, 0.92).lerp(Color(1.2, 1.04, 0.6), dry).lerp(Color(1.1, 1.06, 0.68), pn * 0.55) * rng.randf_range(0.85, 1.1)
 		out[rng.randi() % out.size()].append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, c.r, c.g, c.b, 1.0]))
 	cache[key] = out
 	return out

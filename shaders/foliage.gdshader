@@ -16,10 +16,12 @@ uniform float fade = 10.0;
 uniform float translucency = 0.35;
 uniform float roughness = 0.85;
 uniform bool use_custom = true; // Tönung je Instanz (MultiMesh custom data)
+uniform float base_dark = 0.0; // Gras: Halmansatz abdunkeln (Tiefe zwischen den Halmen)
 
 varying float inst_fade;
 varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
 varying vec3 vcol;
+varying vec3 shade; // Abdunklung unten, hellere Spitzen
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -37,6 +39,8 @@ void vertex() {
 	// Flattern an den Kartenspitzen
 	VERTEX.y += sin(TIME * 3.1 + ph * 5.0 + VERTEX.x * 2.0) * 0.04 * wind * UV.x;
 	vcol = COLOR.rgb * (use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0));
+	float hg = clamp(max(VERTEX.y, 0.0) / max(wind_height, 0.01), 0.0, 1.0);
+	shade = vec3(mix(1.0 - base_dark, 1.0, sqrt(hg))) * mix(vec3(1.0), vec3(1.12, 1.08, 0.82), base_dark * hg * hg);
 }
 
 void fragment() {
@@ -52,7 +56,7 @@ void fragment() {
 	if (inst_fade < 0.999 && mix(dith, 1.0 - dith, fade_in) > inst_fade) {
 		discard;
 	}
-	ALBEDO = t.rgb * tint * vcol;
+	ALBEDO = t.rgb * tint * vcol * shade;
 	ALPHA = a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 	ALPHA_ANTIALIASING_EDGE = 0.25;
