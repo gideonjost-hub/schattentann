@@ -176,3 +176,26 @@ static func angle_diff(a: float, b: float) -> float:
 
 func lair_dir() -> String:
 	return Lp(LAIR_SPOTS[lair["index"]]["dir"])
+
+# ---------- Neues Spiel / Laden ----------
+var pending_load := {} # wird nach dem Neuaufbau der Szene angewendet (save.gd)
+var skip_title := false # nach "Neues Spiel": direkt starten
+
+func reset_state() -> void:
+	time = START_TIME
+	day = 1
+	nights = 0
+	clock = 0.0
+	running = false
+	over = false
+	paused = false
+	overlay = ""
+	evidence = 0
+	evidence_log = []
+	placed = []
+	crate_ready_day = 1
+	read_hut = false
+	stats = {"shots": 0, "hits": 0, "photos": 0, "sightings": 0}
+	marks = []
+	bearings = []
+	hut_ammo_taken = false

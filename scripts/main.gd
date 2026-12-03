@@ -1,4 +1,5 @@
 extends Node3D
+const SaveGame := preload("res://scripts/save.gd")
 ## Einstieg: baut Welt, Camp, Spieler, Kreatur, HUD; Spielschleife (Zeit, Umgebung), Grafikstufen, Spielende.
 ## Testbilder per Kommandozeile:  Godot --path . -- --shot=C:/pfad/bild.png --time=22 --pos=x,z,yaw,pitch --frames=120 [--flash] [--creature=25]
 
@@ -56,19 +57,74 @@ func _ready() -> void:
 		var n: Node = load("res://scripts/%s.gd" % s).new()
 		n.name = s.capitalize()
 		world.add_child(n)
+	var menu: Node = load("res://scripts/menu.gd").new()
+	add_child(menu)
 	apply_quality(quality)
+	Sfx.set_volumes()
+	cr.max_hp = 320.0 * float(G.D["hp"])
+	cr.hp = cr.max_hp
 	_apply_debug_args()
-	G.running = true
 	G.time = float(args.get("time", G.START_TIME))
-	if args.has("selftest"):
-		var st: Node = load("res://scripts/selftest.gd").new()
-		st.out_dir = str(args["selftest"]) if str(args["selftest"]) != "1" else ""
-		add_child(st)
-		st.run()
+	if args.has("loadslot"):
+		SaveGame.apply(SaveGame.read(int(args["loadslot"])))
+		print("Geladen: Tag %d %s, Beweise %d, Seiten %d, platziert %d, Munition %d" % [G.day, G.fmt_time(G.time), G.evidence, G.story.found.size(), G.placed.size(), G.items.reserve])
+	if args.has("selftest") or args.has("shot"):
+		G.running = true
+		if args.has("selftest"):
+			var st: Node = load("res://scripts/selftest.gd").new()
+			st.out_dir = str(args["selftest"]) if str(args["selftest"]) != "1" else ""
+			add_child(st)
+			st.run()
+		elif args.has("menu"):
+			G.running = false
+			match str(args["menu"]):
+				"pause": G.menu.show_pause()
+				"settings": G.menu.show_settings("title")
+				"end": G.menu.show_end(false, "death")
+				_: G.menu.show_title()
 		return
-	if not args.has("shot"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not G.pending_load.is_empty():
+		var d: Dictionary = G.pending_load
+		G.pending_load = {}
+		SaveGame.apply(d)
+		start_game(false)
+	elif G.skip_title:
+		G.skip_title = false
+		start_game(true)
+	else:
+		# Titelbild: Abenddämmerung am Lagerfeuer, Spiel steht still
+		G.time = 19.6
+		player.spawn(Vector3(G.CAMP.x + 6.0, 0, G.CAMP.y + 7.0), 40.0)
+		player.pitch = -0.08
+		G.menu.show_title()
+
+var _last_day := 1
+
+func start_game(intro: bool) -> void:
+	G.running = true
+	G.over = false
+	G.paused = false
+	_last_day = G.day
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if intro:
 		get_tree().create_timer(0.6).timeout.connect(func(): G.note(G.L("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", "Day 1, noon. Use the daylight to look around – it gets dark around half past seven."), 8))
+		get_tree().create_timer(4.0).timeout.connect(func(): G.note(G.L("An der Kiste im Camp [E] gibt es Nachschub. Die Straße führt zur Försterhütte.", "The crate in camp [E] has supplies. The road leads to the forester's hut."), 8))
+
+func new_game(diff: String) -> void:
+	G.reset_state()
+	G.set_difficulty(diff)
+	G.skip_title = true
+	get_tree().reload_current_scene()
+
+func load_game(d: Dictionary) -> void:
+	G.reset_state()
+	G.set_difficulty(d["g"]["diff"])
+	G.pending_load = d
+	get_tree().reload_current_scene()
+
+func to_title() -> void:
+	G.reset_state()
+	get_tree().reload_current_scene()
 
 func apply_quality(q: String) -> void:
 	quality = q
@@ -105,6 +161,9 @@ func _process(dt: float) -> void:
 		G.clock += dt
 		if not args.has("shot"):
 			G.advance_time(dt)
+			if G.day != _last_day:
+				_last_day = G.day
+				SaveGame.write(0)
 	Sfx.update_ambience(G.night_factor(), G.player.in_cabin)
 	if args.has("shot"):
 		_frames += 1
@@ -120,14 +179,13 @@ func _process(dt: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("flashlight") and G.running and not G.paused:
 		G.player.toggle_flash()
-	if e.is_action_pressed("pause"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			G.paused = true
+	if e.is_action_pressed("pause") and G.running and not G.over and not G.menu.is_open():
+		get_viewport().set_input_as_handled()
+		if G.overlay != "":
+			G.hud.close_overlay()
 		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			G.paused = false
-	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not G.over and G.menu == null:
+			G.menu.show_pause()
+	if e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and G.running and not G.over and not G.menu.is_open():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		G.paused = false
 
@@ -136,6 +194,10 @@ func end_game(win: bool, kind: String) -> void:
 		return
 	G.over = true
 	G.running = false
-	var t := G.L("Der Hohle ist tot.", "The Hollow One is dead.") if kind == "kill" else (G.L("Entkommen – mit den Beweisen.", "Escaped – with the evidence.") if kind == "escape" else G.L("Der Wald hat dich geholt.", "The forest took you."))
-	G.note(t, 30, true)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	SaveGame.remove(0)
+	get_tree().create_timer(2.0).timeout.connect(func(): G.menu.show_end(win, kind))
+
+func _notification(what: int) -> void:
+	# Fenster verliert den Fokus: pausieren
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and G.running and not G.over and G.menu and not G.menu.is_open() and not args.has("selftest") and not args.has("shot"):
+		G.menu.show_pause()

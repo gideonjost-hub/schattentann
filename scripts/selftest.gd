@@ -235,5 +235,11 @@ func run() -> void:
 	cr.phase = 2
 	var ok: bool = get_parent().get_node("Scares").start(cr, "rand") or get_parent().get_node("Scares").start(cr, "quer")
 	check("Schreckmoment startet", ok and cr.state == "scare")
+	# ---------- M4: Speichern ----------
+	var SG = load("res://scripts/save.gd")
+	var ev_s: int = G.evidence
+	check("Speichern", SG.write(9))
+	var sd: Dictionary = SG.read(9)
+	check("Spielstand lesbar", not sd.is_empty() and int(sd["g"]["evidence"]) == ev_s and sd["items"]["placed"].size() == G.placed.size() and sd["story"]["found"].size() == 1, SG.info(9))
 	print("Selbsttest fertig: %d Fehler" % fails)
 	get_tree().quit()

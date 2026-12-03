@@ -690,4 +690,4 @@ func kill_deer(a: Animal) -> void:
 
 ## Ziele für Wildkameras (Tiere lösen auch aus)
 func cam_targets() -> Array:
-	return animals.filter(func(a): return a.alive).map(func(a): return {"pos": a.position + Vector3.UP * 0.7, "kind": a.kind})
+	return animals.filter(func(a): return a.alive).map(func(a): return {"p": a.position, "h": 0.8 * a.scl, "who": a.kind})
