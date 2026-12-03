@@ -40,7 +40,7 @@ func _ready() -> void:
 	fern_mat.set_shader_parameter("alpha_cut", 0.0)
 	fern_mat.set_shader_parameter("wind", 0.25)
 	fern_mat.set_shader_parameter("wind_height", 1.0)
-	fern_mat.set_shader_parameter("tint", Color(0.8, 0.75, 0.6)) # Herbst: etwas brauner
+	fern_mat.set_shader_parameter("tint", Color(0.7, 0.95, 0.52)) # sattgrünes Unterholz
 	fern_mat.set_shader_parameter("fade", 6.0)
 	for i in 4:
 		clump_meshes.append(_clump(300 + i))
@@ -171,18 +171,18 @@ func _fern_data(key: Vector2i) -> Array:
 	var out: Array = []
 	for i in fern_meshes.size():
 		out.append(PackedFloat32Array())
-	for i in 4:
+	for i in 7:
 		var x := (key.x + rng.randf()) * CELL
 		var z := (key.y + rng.randf()) * CELL
 		var d := Terrain.forest_density(x, z)
-		if rng.randf() > smoothstep(0.35, 0.8, d) * 0.8:
+		if rng.randf() > smoothstep(0.2, 0.7, d) * 0.85:
 			continue
 		if Terrain.road_dist(x, z) < 3.5 or Vector2(x - G.CAMP.x, z - G.CAMP.y).length() < 20.0:
 			continue
 		var y := Terrain.height_at(x, z) - 0.05
-		var s := rng.randf_range(0.7, 1.3)
+		var s := rng.randf_range(0.9, 1.7)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s))
-		var c := Color(1, 1, 1).lerp(Color(1.3, 0.95, 0.55), rng.randf_range(0.0, 0.6))
+		var c := Color(1, 1, 1).lerp(Color(1.25, 1.0, 0.6), rng.randf_range(0.0, 0.35)) * rng.randf_range(0.8, 1.1)
 		out[rng.randi() % out.size()].append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, c.r, c.g, c.b, 1.0]))
 	fcache[key] = out
 	return out

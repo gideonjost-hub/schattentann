@@ -43,7 +43,7 @@ void fragment() {
 	vec4 ma = tex2(meadow_a, uvM, m2);
 	vec4 ra = texture(road_a, uvR);
 	ra.rgb = mix(vec3(dot(ra.rgb, vec3(0.3, 0.55, 0.15))), ra.rgb, 0.3) * vec3(0.95, 0.9, 0.82); // Schotter weniger rot
-	ra.rgb *= vec3(0.58, 0.48, 0.38); // dunkles Erdbraun
+	ra.rgb *= vec3(0.58, 0.5, 0.34); // dunkles Erdbraun
 	// Fels: zweiseitig projiziert (Hänge), damit er nicht verzerrt
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec2 uvK2 = abs(wn.x) > abs(wn.z) ? wpos.zy / 3.0 : wpos.xy / 3.0;
@@ -59,7 +59,7 @@ void fragment() {
 	// Waldboden = Laub oder Nadeln, großflächig wechselnd
 	float needle_w = smoothstep(0.38, 0.62, m);
 	vec3 forest = mix(la.rgb, na.rgb, needle_w);
-	forest *= vec3(0.74, 0.64, 0.52); // Waldboden kräftig dunkelbraun
+	forest = mix(vec3(dot(forest, vec3(0.33))), forest, 0.7) * vec3(0.7, 0.62, 0.52); // Waldboden kräftig dunkelbraun, nicht orange
 	// Moosflecken und Grasnarbe im Waldboden (große sonnige Flächen sonst sandfarben)
 	float fl = dot(forest, vec3(0.33));
 	forest = mix(forest, vec3(fl) * vec3(0.55, 0.78, 0.3), smoothstep(0.35, 0.7, m2) * smoothstep(0.25, 0.6, m) * 0.7);
