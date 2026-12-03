@@ -370,6 +370,10 @@ func _render_journal() -> void:
 	var t := "[font_size=24][b]%s[/b][/font_size]\n\n" % G.L("Tagebuch", "Journal")
 	if G.progress:
 		t += G.progress.journal_text() + "\n"
+	if G.story:
+		var stt: String = G.story.journal_text()
+		if stt != "":
+			t += stt + "\n"
 	t += "[b]%s[/b] (%d)\n" % [G.L("Beweise", "Evidence"), G.evidence]
 	for e in G.evidence_log:
 		t += "+%d  %s  [color=#888]%s[/color]\n" % [e["points"], e["text"], G.fmt_time(e["time"])]
@@ -434,6 +438,17 @@ func _draw_map() -> void:
 				d.draw_string(font, p + Vector2(10, 5), G.L("Höhle", "Cave"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.3, 0, 0))
 			else:
 				d.draw_circle(p, 3.5, Color(0.15, 0.45, 0.15) if m["documented"] else Color(0.6, 0.15, 0.1))
+	if G.story:
+		var hn: Dictionary = G.story.next_hint()
+		if not hn.is_empty():
+			var p := _w2m(hn["x"], hn["z"])
+			d.draw_arc(p, 14.0, 0.0, TAU, 24, Color(0.75, 0.15, 0.1, 0.7), 1.5)
+			d.draw_string(font, p + Vector2(16, 5), G.L("Seite %d?", "Page %d?") % (hn["i"] + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.55, 0.1, 0.05))
+	if G.events:
+		var tk: Dictionary = G.events.mark()
+		if not tk.is_empty():
+			var p := _w2m(tk["x"], tk["z"])
+			d.draw_string(font, p + Vector2(-4, 7), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.85, 0.35, 0.0))
 	var pcol := {"trailcam": Color(0.1, 0.3, 0.7), "trap": Color(0.3, 0.3, 0.3), "bait": Color(0.6, 0.1, 0.1), "lure": Color(0.1, 0.6, 0.2)}
 	for o in G.placed:
 		var p := _w2m(o["pos"].x, o["pos"].z)

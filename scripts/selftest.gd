@@ -124,5 +124,116 @@ func run() -> void:
 	await frames(3)
 	await shot("m2_radio")
 	G.hud.close_overlay()
+	# ---------- M3 ----------
+	cr.set_state("freeze", {"t": 9999.0, "next": "leave"})
+	cr.global_position = Vector3(300, Terrain.height_at(300, 300), 300)
+	G.time = 13.0
+	var st = G.story
+	st.read_notebook()
+	check("Notizbuch gelesen", G.read_hut and G.overlay == "read")
+	G.hud.close_overlay()
+	var res0: int = G.items.reserve
+	for it in G.world.interactables:
+		if it["pos"].distance_to(Vector3(G.HUT.x, 0, G.HUT.y)) < 6.0 + absf(it["pos"].y - Terrain.height_at(G.HUT.x, G.HUT.y)) and str(it["label"].call()).contains("+10"):
+			it["use"].call()
+	check("Munition in der Hütte", G.items.reserve == res0 + 10)
+	var pp0: Vector3 = st.page_pos(0)
+	pl.spawn(pp0 + Vector3(0, 0, 2.5), 0.0)
+	await frames(3)
+	look_at_point(pp0)
+	await frames(2)
+	await shot("m3_page")
+	var labels: Array = st.interactables().map(func(c): return c["label"])
+	check("Seite 1 erreichbar", labels.size() > 0, str(labels))
+	st.take_page(0)
+	G.hud.close_overlay()
+	check("Seite 1 gefunden", st.found.has(0) and st.journal_text().contains("17."))
+	var ev1: int = G.evidence
+	pl.spawn(st.camp_pos + Vector3(2, 0, 0), 0.0)
+	await frames(2)
+	for c in st.interactables():
+		if str(c["label"]).contains("Lager"):
+			c["use"].call()
+	check("Albrechts Lager +2", G.evidence == ev1 + 2)
+	# Tiere
+	var wl = G.wildlife
+	check("Tiere verteilt", wl.animals.size() >= 12, "%d Tiere" % wl.animals.size())
+	var deer = null
+	for a in wl.animals:
+		if a.kind == "deer" and not a.young:
+			deer = a
+			break
+	deer.state = "rest"
+	deer.t = 999.0
+	deer.position = Vector3(-20, Terrain.height_at(-20, 100), 100)
+	var dp: Vector3 = deer.position
+	pl.spawn(dp + Vector3(0, 0, 10), 0.0)
+	await frames(3)
+	look_at_point(dp + Vector3.UP * 0.95 * deer.scl)
+	await frames(2)
+	await shot("m3_deer")
+	G.items.select(0)
+	G.items.mag = maxi(G.items.mag, 1)
+	G.items.cool = 0.0
+	for k in 3:
+		if deer.alive:
+			look_at_point(deer.position + Vector3.UP * 0.95 * deer.scl)
+			await frames(1)
+			G.items.fire()
+			G.items.cool = 0.0
+			G.items.mag = maxi(G.items.mag, 1)
+			await frames(2)
+	check("Reh erlegt", not deer.alive, "HP %.0f" % deer.hp)
+	pl.spawn(deer.position + Vector3(0, 0, 1.5), 0.0)
+	await frames(2)
+	var meat0: int = G.items.counts["meat"]
+	for c in wl.interactables():
+		c["use"].call()
+	check("Fleisch genommen", G.items.counts["meat"] > meat0)
+	wl.spawn_pack()
+	check("Wolfsrudel", wl.animals.any(func(a): return a.kind == "wolf"))
+	# Hochsitz
+	var hu = G.hunt
+	check("Hochsitze gebaut", hu.stands.size() >= 3, "%d" % hu.stands.size())
+	hu.climb(hu.stands[0], true)
+	await frames(10)
+	check("Auf dem Hochsitz", pl.elevated, "y %.1f / %.1f" % [pl.global_position.y, hu.stands[0]["y0"]])
+	await shot("m3_stand")
+	hu.climb(hu.stands[0], false)
+	await frames(3)
+	# Blut + Nest
+	hu.add_blood(pl.global_position.x + 0.3, pl.global_position.z, 7, 1.0)
+	for bi in hu.blood.size():
+		if hu.blood[bi] != null and int(hu.blood[bi]["wound"]) < 0:
+			hu.blood[bi] = null
+	var ev2: int = G.evidence
+	for c in hu.interactables():
+		if str(c["label"]).contains("Blutprobe"):
+			c["use"].call()
+	check("Blutprobe +2", G.evidence == ev2 + 2)
+	pl.spawn(hu.nest_pos() + Vector3(1.5, 0, 0), 0.0)
+	await frames(3)
+	for c in hu.interactables():
+		if str(c["label"]).contains("Nest"):
+			c["use"].call()
+	check("Nest verbrannt", hu.nest_burned)
+	# Wetter + Aufträge + Schreck
+	G.weather.set_kind("regen", 3.0)
+	for k in 60:
+		G.weather._process(1.0)
+	check("Regen", G.weather.rain.emitting and G.weather.k["rain"] > 0.9)
+	G.weather.set_kind("klar", 3.0)
+	G.day = 2
+	G.events.new_task("kadaver")
+	check("Funkauftrag", not G.events.task.is_empty() and not G.events.mark().is_empty())
+	var nc: int = G.clues.list.size()
+	G.events.night_event("schrei")
+	check("Nachtereignis Schrei", G.clues.list.size() == nc + 1)
+	G.time = 23.0
+	pl.spawn(Vector3(-20, 0, 60), 0.0)
+	await frames(3)
+	cr.phase = 2
+	var ok: bool = get_parent().get_node("Scares").start(cr, "rand") or get_parent().get_node("Scares").start(cr, "quer")
+	check("Schreckmoment startet", ok and cr.state == "scare")
 	print("Selbsttest fertig: %d Fehler" % fails)
 	get_tree().quit()

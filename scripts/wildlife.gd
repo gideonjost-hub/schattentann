@@ -1,0 +1,693 @@
+extends Node3D
+## Wildtiere (Port von wildlife.js): Rehe (Ricke mit Kitz, Bock), Wildschweine (Rotte, Keiler), Wolfsrudel nachts.
+## Einfache prozedurale Körper mit Beinschwung; erlegte Tiere geben Fleisch bzw. Fell.
+
+const HP := {"deer": 30.0, "wolf": 40.0, "boar": 50.0}
+
+class Animal extends Node3D:
+	var kind := "deer"
+	var variant := 0
+	var scl := 1.0
+	var young := false
+	var hp := 30.0
+	var alive := true
+	var state := "idle"
+	var t := 3.0
+	var target := Vector2.INF
+	var water := Vector2.INF
+	var heading := 0.0
+	var speed := 0.0
+	var mother: Animal = null
+	var from := Vector3.ZERO
+	var graze := false
+	var lie := false
+	var bite_cool := 0.0
+	var hit := false
+	var orbit := 0.0
+	var dir := 1.0
+	var fed := false
+	var butchered := false
+	var corpse_t := 0.0
+	var back_off := 0.0
+	var treed_t := 0.0
+	var phase := 0.0
+	var legs: Array = []
+	var head: Node3D
+	var body: Node3D
+	func take_damage(dmg: float, _part: String, _at: Vector3) -> void:
+		G.wildlife.hurt(self, dmg)
+
+var animals: Array = []
+var pack_timer := 90.0
+var shore: Array = [] # [Vector2 Ufer, Vector2 Wasser]
+var _mats := {}
+
+func _ready() -> void:
+	G.wildlife = self
+	_sounds()
+	_shore()
+	for i in 9:
+		spawn_deer_group(true)
+	for i in 3:
+		spawn_boar_group(true)
+
+# ---------------- Töne ----------------
+func _sounds() -> void:
+	var R: int = Sfx.RATE
+	var mk := func(sec: float, f0: float, f1: float, rough: float, vol: float) -> PackedFloat32Array:
+		var a: PackedFloat32Array = Sfx._buf(sec)
+		var ph := 0.0
+		for i in a.size():
+			var tt := float(i) / R
+			var k := tt / sec
+			ph += lerpf(f0, f1, k) / R
+			var v := sin(ph * TAU) + (fmod(ph, 1.0) - 0.5) * rough + randf_range(-rough, rough) * 0.3
+			a[i] = v * vol * smoothstep(0.0, 0.02, tt) * (1.0 - smoothstep(sec * 0.6, sec, tt))
+		return a
+	Sfx.streams["deer_bark"] = Sfx._wav(mk.call(0.35, 520.0, 300.0, 1.2, 0.5))
+	Sfx.streams["grunt"] = Sfx._wav(mk.call(0.3, 110.0, 80.0, 1.6, 0.45))
+	Sfx.streams["squeal"] = Sfx._wav(mk.call(0.6, 1300.0, 900.0, 0.8, 0.35))
+	Sfx.streams["whine"] = Sfx._wav(mk.call(0.8, 900.0, 600.0, 0.15, 0.3))
+
+func _snd(n: String, pos: Vector3, db := -4.0, max_d := 150.0) -> void:
+	Sfx.play3d(n, pos + Vector3.UP, db, randf_range(0.9, 1.1), max_d, 8.0)
+
+func _shore() -> void:
+	var L := Vector2(G.LAKE.x, G.LAKE.y)
+	for i in 48:
+		var a := TAU * i / 48.0
+		var d := Vector2(cos(a), sin(a))
+		var prev := Vector2.INF
+		for k in 40:
+			var p := L + d * (G.LAKE.z * (0.4 + k * 0.04))
+			if not Terrain.in_lake(p.x, p.y, 0.0):
+				if prev != Vector2.INF:
+					shore.append([p + d * 0.8, prev])
+				break
+			prev = p
+
+# ---------------- Körper ----------------
+func _mat(c: Color) -> StandardMaterial3D:
+	if not _mats.has(c):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.95
+		_mats[c] = m
+	return _mats[c]
+
+func _part(parent: Node3D, mesh: Mesh, c: Color, pos: Vector3, rot := Vector3.ZERO, s := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = _mat(c)
+	mi.position = pos
+	mi.rotation = rot
+	mi.scale = s
+	mi.visibility_range_end = 170.0
+	parent.add_child(mi)
+	return mi
+
+static func _caps(r: float, h: float) -> CapsuleMesh:
+	var c := CapsuleMesh.new()
+	c.radius = r
+	c.height = h
+	c.radial_segments = 10
+	c.rings = 3
+	return c
+
+static func _cyl(r1: float, r2: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = r1
+	c.bottom_radius = r2
+	c.height = h
+	c.radial_segments = 6
+	c.rings = 1
+	return c
+
+## Maße je Art: Rumpfhöhe, Rumpflänge, Rumpfradius, Beinlänge
+func _build(a: Animal) -> void:
+	var col: Color
+	var belly: Color
+	var hip: float
+	var blen: float
+	var br: float
+	match a.kind:
+		"deer":
+			col = Color(0.47, 0.32, 0.2) if a.variant != 2 else Color(0.5, 0.36, 0.22)
+			belly = Color(0.75, 0.66, 0.52)
+			hip = 0.78; blen = 1.15; br = 0.22
+		"boar":
+			col = Color(0.2, 0.17, 0.14) if a.variant != 2 else Color(0.38, 0.29, 0.2)
+			belly = col.darkened(0.2)
+			hip = 0.42; blen = 1.05; br = 0.27
+		_:
+			col = Color(0.42, 0.4, 0.37) if a.variant == 0 else Color(0.3, 0.28, 0.26)
+			belly = Color(0.62, 0.6, 0.56)
+			hip = 0.55; blen = 1.0; br = 0.17
+	a.body = Node3D.new()
+	a.add_child(a.body)
+	var bh := hip + br * 0.6
+	_part(a.body, _caps(br, blen + br * 2.0), col, Vector3(0, bh, 0), Vector3(PI / 2, 0, 0), Vector3(1, 1, 1.15 if a.kind == "boar" else 1.0))
+	_part(a.body, _caps(br * 0.8, blen * 0.8), belly, Vector3(0, bh - br * 0.35, 0), Vector3(PI / 2, 0, 0))
+	# Beine: Pivot an der Hüfte, Bein hängt nach unten
+	for p in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
+		var piv := Node3D.new()
+		a.body.add_child(piv)
+		piv.position = Vector3(p[0] * br * 0.55, hip + 0.05, p[1] * blen * 0.42)
+		_part(piv, _cyl(0.035 if a.kind == "deer" else 0.05, 0.05 if a.kind == "deer" else 0.07, hip), col.darkened(0.1), Vector3(0, -hip * 0.5, 0))
+		_part(piv, _cyl(0.03, 0.035, 0.06), Color(0.1, 0.09, 0.08), Vector3(0, -hip + 0.03, 0))
+		a.legs.append(piv)
+	# Hals + Kopf (vorne = -Z)
+	a.head = Node3D.new()
+	a.body.add_child(a.head)
+	match a.kind:
+		"deer":
+			a.head.position = Vector3(0, bh + 0.1, -blen * 0.55)
+			_part(a.head, _cyl(0.07, 0.1, 0.55), col, Vector3(0, 0.22, -0.08), Vector3(-0.35, 0, 0))
+			_part(a.head, _caps(0.08, 0.32), col, Vector3(0, 0.5, -0.2), Vector3(PI / 2 - 0.4, 0, 0))
+			_part(a.head, _caps(0.03, 0.1), Color(0.08, 0.07, 0.06), Vector3(0, 0.44, -0.36))
+			for s in [-1, 1]:
+				_part(a.head, _caps(0.03, 0.14), col, Vector3(s * 0.08, 0.62, -0.12), Vector3(0, 0, s * 0.9))
+			if a.variant == 1:
+				for s in [-1, 1]:
+					_part(a.head, _cyl(0.012, 0.02, 0.32), Color(0.6, 0.52, 0.4), Vector3(s * 0.07, 0.76, -0.12), Vector3(0.2, 0, s * 0.3))
+					_part(a.head, _cyl(0.01, 0.015, 0.14), Color(0.6, 0.52, 0.4), Vector3(s * 0.1, 0.8, -0.2), Vector3(0.9, 0, s * 0.2))
+			_part(a.body, _caps(0.06, 0.14), Color(0.9, 0.88, 0.84), Vector3(0, bh + 0.05, blen * 0.62))
+		"boar":
+			a.head.position = Vector3(0, bh - 0.02, -blen * 0.6)
+			_part(a.head, _cyl(0.07, 0.22, 0.45), col, Vector3(0, -0.04, -0.15), Vector3(-PI / 2 + 0.25, 0, 0))
+			_part(a.head, _cyl(0.06, 0.06, 0.04), Color(0.3, 0.22, 0.2), Vector3(0, -0.1, -0.38), Vector3(PI / 2, 0, 0))
+			for s in [-1, 1]:
+				_part(a.head, _caps(0.03, 0.12), col, Vector3(s * 0.1, 0.16, 0.0), Vector3(0, 0, s * 0.5))
+				if a.variant == 1:
+					_part(a.head, _cyl(0.005, 0.015, 0.09), Color(0.9, 0.88, 0.8), Vector3(s * 0.07, -0.06, -0.33), Vector3(0, 0, -s * 0.6))
+			_part(a.body, _cyl(0.04, 0.12, 0.6), col.darkened(0.3), Vector3(0, bh + br * 0.85, -0.1), Vector3(PI / 2, 0, 0)) # Borstenkamm
+		_:
+			a.head.position = Vector3(0, bh + 0.05, -blen * 0.55)
+			_part(a.head, _cyl(0.08, 0.11, 0.3), col, Vector3(0, 0.1, -0.05), Vector3(-0.7, 0, 0))
+			_part(a.head, _caps(0.09, 0.24), col, Vector3(0, 0.22, -0.18), Vector3(PI / 2, 0, 0))
+			_part(a.head, _cyl(0.025, 0.06, 0.2), col.darkened(0.15), Vector3(0, 0.19, -0.36), Vector3(-PI / 2, 0, 0))
+			for s in [-1, 1]:
+				_part(a.head, _cyl(0.0, 0.04, 0.1), col, Vector3(s * 0.06, 0.34, -0.12))
+			_part(a.body, _caps(0.06, 0.5), col, Vector3(0, bh - 0.05, blen * 0.72), Vector3(PI / 2 + 0.6, 0, 0))
+
+func make(kind: String, x: float, z: float, variant := 0, s := 1.0) -> Animal:
+	var a := Animal.new()
+	a.kind = kind
+	a.variant = variant
+	a.scl = s
+	a.young = s < 0.7
+	a.hp = HP[kind] * (0.4 if a.young else 1.0)
+	a.heading = randf() * TAU
+	a.t = randf_range(2, 8)
+	a.back_off = randf_range(-1.2, 1.2)
+	_build(a)
+	add_child(a)
+	a.scale = Vector3.ONE * s
+	a.position = Vector3(x, Terrain.height_at(x, z), z)
+	animals.append(a)
+	return a
+
+# ---------------- Spawns ----------------
+func random_spot(cx: float, cz: float, rmin: float, rmax: float, forest := -1.0) -> Vector2:
+	for i in 40:
+		var ang := randf() * TAU
+		var r := randf_range(rmin, rmax)
+		var x := cx + sin(ang) * r
+		var z := cz + cos(ang) * r
+		if absf(x) > G.HALF - 20.0 or absf(z) > G.HALF - 20.0:
+			continue
+		if Terrain.in_lake(x, z, 1.0) or Terrain.height_at(x, z) > 55.0:
+			continue
+		if Vector2(x - G.CAMP.x, z - G.CAMP.y).length() < 45.0:
+			continue
+		if forest >= 0.0 and Terrain.forest_density(x, z) < forest:
+			continue
+		return Vector2(x, z)
+	return Vector2.INF
+
+func _pp() -> Vector3:
+	return G.player.global_position if G.player else Vector3(G.CAMP.x, 0, G.CAMP.y)
+
+func spawn_deer_group(initial := false) -> void:
+	var pp := _pp()
+	var s := random_spot(0, 0, 0, 360) if initial else random_spot(pp.x, pp.z, 150, 260)
+	if s == Vector2.INF:
+		return
+	var r := randf()
+	if r < 0.25:
+		make("deer", s.x, s.y, 1)
+		return
+	var doe := make("deer", s.x, s.y, 0)
+	if r < 0.75:
+		for i in (1 if randf() < 0.5 else 2):
+			var k := make("deer", s.x + randf_range(-2, 2), s.y + randf_range(-2, 2), 2, randf_range(0.58, 0.66))
+			k.mother = doe
+			k.state = "follow"
+
+func spawn_boar_group(initial := false) -> void:
+	var pp := _pp()
+	var s := random_spot(0, 0, 60, 360, 0.45) if initial else random_spot(pp.x, pp.z, 140, 240, 0.45)
+	if s == Vector2.INF:
+		return
+	if randf() < 0.35:
+		make("boar", s.x, s.y, 1)
+		return
+	var sow := make("boar", s.x, s.y, 0)
+	for i in 2 + randi() % 3:
+		var k := make("boar", s.x + randf_range(-2, 2), s.y + randf_range(-2, 2), 2, randf_range(0.42, 0.5))
+		k.mother = sow
+		k.state = "follow"
+
+func spawn_pack() -> void:
+	var pp := _pp()
+	var s := random_spot(pp.x, pp.z, 70, 100)
+	if s == Vector2.INF:
+		return
+	for i in 2 + randi() % 2:
+		var w := make("wolf", s.x + randf_range(-4, 4), s.y + randf_range(-4, 4), randi() % 2)
+		w.state = "howl"
+		w.t = randf_range(3.5, 5.0)
+		w.orbit = randf() * TAU
+		w.dir = 1.0 if randf() < 0.5 else -1.0
+	var hp := Vector3(s.x, Terrain.height_at(s.x, s.y) + 1.0, s.y)
+	Sfx.howl(hp, 1.5)
+	get_tree().create_timer(0.7).timeout.connect(func(): Sfx.howl(hp + Vector3(5, 0, 3), 1.65))
+	G.note(G.L("Wolfsgeheul. Ganz in der Nähe.", "Wolves howling. Very close."), 4)
+
+# ---------------- Bewegung ----------------
+func move(a: Animal, tx: float, tz: float, spd: float, dt: float) -> float:
+	var dx := tx - a.position.x
+	var dz := tz - a.position.z
+	var d := Vector2(dx, dz).length()
+	if d < 0.2:
+		a.speed = 0.0
+		return d
+	var want := atan2(-dx, -dz)
+	a.heading += clampf(G.angle_diff(a.heading, want), -5.0 * dt, 5.0 * dt)
+	var o := a.position
+	var st := minf(spd * dt, d)
+	var p := Vector2(o.x - sin(a.heading) * st, o.z - cos(a.heading) * st)
+	if G.world.forest:
+		for c in G.world.forest.query(p.x, p.y, 0.5):
+			var v := p - Vector2(c.x, c.y)
+			var rr: float = c.z + 0.4 * a.scl
+			if v.length() < rr and v.length() > 0.001:
+				p = Vector2(c.x, c.y) + v.normalized() * rr
+	if Terrain.in_lake(p.x, p.y, -0.3):
+		p = Vector2(o.x, o.z)
+		a.heading += 2.0
+	if a.kind != "deer" and G.camp and G.camp.fuel > 0.0:
+		var cv := p - G.CAMP
+		if cv.length() < G.CAMP_SAFE_R:
+			p = G.CAMP + cv.normalized() * G.CAMP_SAFE_R
+	var lim := G.HALF - 8.0
+	p = p.clamp(Vector2(-lim, -lim), Vector2(lim, lim))
+	a.position = Vector3(p.x, Terrain.height_at(p.x, p.y), p.y)
+	a.speed = Vector2(p.x - o.x, p.y - o.z).length() / maxf(dt, 0.001)
+	return d
+
+func flee_from(a: Animal, from: Vector3, spd: float, dt: float) -> void:
+	var v := Vector2(a.position.x - from.x, a.position.z - from.z)
+	v = v.normalized() if v.length() > 0.01 else Vector2(1, 0)
+	move(a, a.position.x + v.x * 20.0, a.position.z + v.y * 20.0, spd, dt)
+
+func follow(a: Animal, dt: float) -> void:
+	var m := a.mother
+	if m == null or not m.alive or not animals.has(m):
+		a.mother = null
+		a.state = "idle"
+		a.t = randf_range(2, 5)
+		return
+	if m.state == "flee":
+		a.state = "flee"
+		a.t = m.t
+		a.from = m.from
+		return
+	a.lie = m.state == "rest"
+	var tx := m.position.x + sin(m.heading) * 1.6 + cos(m.heading) * a.back_off
+	var tz := m.position.z + cos(m.heading) * 1.6 - sin(m.heading) * a.back_off
+	var d := Vector2(tx - a.position.x, tz - a.position.z).length()
+	if d > 0.6:
+		move(a, tx, tz, minf(6.0, maxf(1.2, m.speed * 1.1 + d * 0.4)), dt)
+	else:
+		a.speed = 0.0
+	a.graze = m.graze and m.state == "idle"
+
+# ---------------- Hauptschleife ----------------
+func _process(dt: float) -> void:
+	if not G.running or G.paused or G.over or G.player == null:
+		return
+	var pp: Vector3 = G.player.global_position
+	var night := G.night_factor()
+	for a in animals.duplicate():
+		if not a.alive:
+			a.corpse_t += dt
+			if a.corpse_t > 150.0:
+				remove(a)
+			continue
+		a.t -= dt
+		a.bite_cool -= dt
+		var pd := Vector2(a.position.x - pp.x, a.position.z - pp.z).length()
+		a.lie = false
+		match a.kind:
+			"deer": _deer(a, dt, pd)
+			"boar": _boar(a, dt, pd)
+			_: _wolf(a, dt, pd, night)
+		if animals.has(a):
+			_animate(a, dt, pd)
+	var deer := animals.filter(func(x): return x.kind == "deer" and x.alive and not x.young).size()
+	if deer < 9 and randf() < dt * 0.02:
+		spawn_deer_group()
+	var boars := animals.filter(func(x): return x.kind == "boar" and x.alive and not x.young).size()
+	if boars < 3 and randf() < dt * 0.008:
+		spawn_boar_group()
+	pack_timer -= dt
+	if pack_timer <= 0.0:
+		pack_timer = randf_range(140, 220)
+		var wolves := animals.filter(func(x): return x.kind == "wolf" and x.alive).size()
+		if night > 0.7 and wolves == 0 and not G.player.in_camp and G.nights >= 1 and randf() < 0.55:
+			spawn_pack()
+
+func _animate(a: Animal, dt: float, pd: float) -> void:
+	a.rotation.y = a.heading
+	if pd > 170.0:
+		return
+	var stride: float = {"deer": 0.62, "boar": 0.48, "wolf": 0.6}[a.kind] * a.scl
+	a.phase += a.speed * dt / stride * PI
+	var amp := clampf(a.speed * 0.25, 0.0, 0.7)
+	for i in a.legs.size():
+		var off := 0.0 if i == 0 or i == 3 else PI
+		a.legs[i].rotation.x = sin(a.phase + off) * amp
+		a.legs[i].visible = not a.lie
+	a.body.position.y = lerpf(a.body.position.y, (-0.5 if a.kind == "deer" else -0.3) if a.lie else absf(sin(a.phase)) * amp * 0.06, minf(1.0, dt * 4.0))
+	var head_down := a.graze and a.speed < 0.3 and not a.lie
+	var hx := 0.9 if head_down else (0.0 if a.state != "howl" else -0.8)
+	a.head.rotation.x = lerpf(a.head.rotation.x, -hx if a.kind != "deer" else -hx * 1.1, minf(1.0, dt * 3.0))
+
+func _deer(a: Animal, dt: float, pd: float) -> void:
+	var p = G.player
+	var hear := (45.0 if p.noise >= 1.0 else (9.0 if p.crouching else 22.0)) * (0.7 if a.state == "rest" else 1.0)
+	var cr = G.creature
+	var cd: float = Vector2(a.position.x - cr.global_position.x, a.position.z - cr.global_position.z).length() if cr.alive else 999.0
+	if a.state == "follow":
+		follow(a, dt)
+		if a.state != "flee":
+			return
+	if pd < hear and a.state != "flee":
+		a.state = "flee"
+		a.t = randf_range(4, 7)
+		a.from = p.global_position
+		if not a.young:
+			_snd("deer_bark", a.position)
+	if cd < 35.0 and a.state != "flee":
+		a.state = "flee"
+		a.t = randf_range(5, 8)
+		a.from = cr.global_position
+	var hour := fmod(G.time, 24.0)
+	match a.state:
+		"flee":
+			flee_from(a, a.from, 7.5 if a.young else 8.5, dt)
+			if a.t <= 0.0:
+				a.state = "follow" if a.mother else "idle"
+				a.t = randf_range(3, 8)
+		"idle":
+			a.speed = 0.0
+			if a.t <= 0.0:
+				var r := randf()
+				var midday := hour > 10.5 and hour < 16.0
+				if r < (0.35 if midday else 0.12):
+					a.state = "rest"
+					a.t = randf_range(25, 70)
+				elif r < (0.45 if midday else 0.28):
+					_go_drink(a)
+				else:
+					a.state = "walk"
+					a.target = random_spot(a.position.x, a.position.z, 8, 30)
+					a.t = 20.0
+		"rest":
+			a.speed = 0.0
+			a.lie = true
+			if a.t <= 0.0:
+				a.state = "idle"
+				a.graze = true
+				a.t = randf_range(4, 10)
+		"walk":
+			if a.target == Vector2.INF or move(a, a.target.x, a.target.y, 1.3, dt) < 1.0 or a.t <= 0.0:
+				a.state = "idle"
+				a.graze = randf() < 0.7
+				a.t = randf_range(4, 12)
+		"to_water":
+			if move(a, a.target.x, a.target.y, 1.4, dt) < 0.8 or a.t <= 0.0:
+				a.state = "drink"
+				a.t = randf_range(8, 16)
+				a.graze = true
+		"drink":
+			var want := atan2(-(a.water.x - a.position.x), -(a.water.y - a.position.z))
+			a.heading += clampf(G.angle_diff(a.heading, want), -2.0 * dt, 2.0 * dt)
+			a.speed = 0.0
+			a.graze = true
+			if a.t <= 0.0:
+				a.state = "idle"
+				a.t = randf_range(3, 8)
+	if pd > 330.0 and not a.young:
+		remove(a)
+
+func _go_drink(a: Animal) -> void:
+	var pts := shore.filter(func(s): return s[0].distance_to(Vector2(a.position.x, a.position.z)) < 160.0)
+	if pts.is_empty():
+		a.state = "idle"
+		a.t = randf_range(3, 8)
+		return
+	var s: Array = pts.pick_random()
+	a.target = s[0]
+	a.water = s[1]
+	a.state = "to_water"
+	a.t = 90.0
+
+func _boar(a: Animal, dt: float, pd: float) -> void:
+	var p = G.player
+	var cr = G.creature
+	var cd: float = Vector2(a.position.x - cr.global_position.x, a.position.z - cr.global_position.z).length() if cr.alive else 999.0
+	if a.state == "follow":
+		follow(a, dt)
+		if a.state != "flee":
+			if randf() < dt * 0.15 and pd < 60.0:
+				_snd("grunt", a.position, -10.0, 50.0)
+			return
+	var hear := 35.0 if p.noise >= 1.0 else (7.0 if p.crouching else 16.0)
+	var has_young := animals.any(func(o): return o.mother == a and o.alive)
+	if not a.young and pd < 7.0 and a.state != "charge" and a.state != "flee" and (a.variant == 1 or has_young) and a.bite_cool <= 0.0 and randf() < 0.6:
+		a.state = "charge"
+		a.t = 3.0
+		a.hit = false
+		_snd("squeal", a.position)
+	if a.state != "charge" and a.state != "flee" and (pd < hear or cd < 40.0):
+		a.state = "flee"
+		a.t = randf_range(5, 8)
+		a.from = cr.global_position if cd < 40.0 else p.global_position
+		_snd("squeal", a.position, -8.0)
+	match a.state:
+		"charge":
+			move(a, p.global_position.x, p.global_position.z, 8.5, dt)
+			if not a.hit and pd < 1.4 and not p.elevated:
+				a.hit = true
+				p.damage(16.0 if a.variant == 1 else 11.0, a.position)
+				Sfx.thump(a.position, 1.0)
+			if a.hit or a.t <= 0.0:
+				a.state = "flee"
+				a.t = randf_range(4, 6)
+				a.from = p.global_position
+				a.bite_cool = 20.0
+		"flee":
+			flee_from(a, a.from, 6.0 if a.young else 7.2, dt)
+			if a.t <= 0.0:
+				a.state = "idle"
+				a.t = randf_range(3, 8)
+		"idle":
+			a.graze = true
+			if a.target == Vector2.INF or a.t <= 0.0:
+				a.target = random_spot(a.position.x, a.position.z, 1, 4)
+				a.t = randf_range(2, 6)
+				if randf() < 0.08:
+					a.state = "walk"
+					a.target = random_spot(a.position.x, a.position.z, 15, 40, 0.3)
+					a.t = 25.0
+			if a.target != Vector2.INF and a.state == "idle":
+				move(a, a.target.x, a.target.y, 0.35, dt)
+			if randf() < dt * 0.2 and pd < 60.0:
+				_snd("grunt", a.position, -8.0, 60.0)
+		"walk":
+			a.graze = false
+			if a.target == Vector2.INF or move(a, a.target.x, a.target.y, 1.2, dt) < 1.0 or a.t <= 0.0:
+				a.state = "idle"
+				a.t = randf_range(5, 12)
+				a.target = Vector2.INF
+	if pd > 340.0 and not a.young:
+		remove(a)
+
+func _wolf(a: Animal, dt: float, pd: float, night: float) -> void:
+	var p = G.player
+	var pp: Vector3 = p.global_position
+	a.treed_t = a.treed_t + dt if p.elevated and pd < 25.0 else 0.0
+	var scared: bool = a.hp < 16.0 or night < 0.35 or G.items.near_flare(a.position, 11.0) or (p.in_camp and G.camp.fuel > 0.0) or a.treed_t > 25.0
+	if scared and a.state != "flee":
+		a.state = "flee"
+		a.t = 10.0
+		_snd("whine", a.position)
+	match a.state:
+		"flee":
+			flee_from(a, pp, 8.0, dt)
+			if pd > 130.0 or a.t <= 0.0:
+				remove(a)
+		"howl":
+			a.speed = 0.0
+			if a.t <= 0.0:
+				a.state = "approach"
+		"approach":
+			if not a.fed and pd > 35.0 and G.clues:
+				for c in G.clues.list:
+					if c["type"] == "carcass" and Vector2(c["pos"].x - a.position.x, c["pos"].z - a.position.z).length() < 80.0:
+						a.state = "to_feed"
+						a.target = Vector2(c["pos"].x, c["pos"].z)
+						a.t = 40.0
+						return
+			move(a, pp.x, pp.z, 6.5, dt)
+			if pd < 14.0:
+				a.state = "circle"
+				a.t = randf_range(3, 7)
+				Sfx.growl(a.position)
+		"to_feed":
+			if move(a, a.target.x + sin(a.orbit) * 1.2, a.target.y + cos(a.orbit) * 1.2, 5.0, dt) < 0.5 or a.t <= 0.0:
+				a.state = "feed"
+				a.t = randf_range(18, 30)
+			if pd < 18.0:
+				a.state = "circle"
+				a.t = randf_range(2, 4)
+				Sfx.growl(a.position)
+		"feed":
+			a.speed = 0.0
+			a.graze = true
+			if pd < 18.0:
+				a.state = "circle"
+				a.t = randf_range(2, 4)
+				a.fed = true
+				a.graze = false
+				Sfx.growl(a.position)
+			if a.t <= 0.0:
+				a.fed = true
+				a.graze = false
+				a.state = "approach"
+		"circle":
+			a.orbit += a.dir * dt * 0.55
+			move(a, pp.x + sin(a.orbit) * 11.0, pp.z + cos(a.orbit) * 11.0, 4.5, dt)
+			if randf() < dt * 0.3:
+				Sfx.growl(a.position)
+			if a.t <= 0.0:
+				a.state = "lunge"
+				a.t = 4.0
+		"lunge":
+			move(a, pp.x, pp.z, 9.5, dt)
+			if pd < 1.7 and a.bite_cool <= 0.0 and not p.elevated:
+				a.bite_cool = 1.5
+				p.damage(9.0, a.position)
+				Sfx.swipe(a.position)
+				a.state = "circle"
+				a.t = randf_range(2.5, 5.0)
+			if a.t <= 0.0:
+				a.state = "circle"
+				a.t = randf_range(2, 4)
+
+func remove(a: Animal) -> void:
+	animals.erase(a)
+	a.queue_free()
+
+func hit_spheres() -> Array:
+	var out := []
+	for a in animals:
+		if not a.alive:
+			continue
+		var h: float = {"deer": 0.95, "boar": 0.6, "wolf": 0.7}[a.kind] * a.scl
+		out.append({"center": a.position + Vector3.UP * h, "r": (0.5 if a.kind == "deer" else 0.45) * a.scl, "part": "body", "dmg": 30.0, "who": a})
+	return out
+
+func hurt(a: Animal, dmg: float) -> void:
+	if not a.alive:
+		return
+	a.hp -= dmg
+	if a.kind == "wolf":
+		_snd("whine", a.position)
+	if a.kind == "boar":
+		_snd("squeal", a.position)
+	if a.hp <= 0.0:
+		a.alive = false
+		a.speed = 0.0
+		a.rotation.z = PI / 2
+		a.position.y += {"deer": 0.2, "boar": 0.25, "wolf": 0.15}[a.kind] * a.scl
+		for l in a.legs:
+			l.rotation.x = 0.0
+		if G.hunt and G.hunt.has_method("add_blood"):
+			G.hunt.add_blood(a.position.x, a.position.z, -1, 1.5)
+	elif a.kind == "wolf":
+		a.state = "lunge"
+		a.t = 3.0
+	elif a.kind == "boar" and not a.young and randf() < 0.5:
+		a.state = "charge"
+		a.t = 3.0
+		a.hit = false
+	else:
+		a.state = "flee"
+		a.t = 8.0
+		a.from = G.player.global_position
+		if G.hunt and G.hunt.has_method("add_blood"):
+			G.hunt.add_blood(a.position.x, a.position.z, -1, 1.0)
+
+func interactables() -> Array:
+	var out := []
+	var pp: Vector3 = G.player.global_position
+	for a in animals:
+		if a.alive or a.butchered:
+			continue
+		if Vector2(a.position.x - pp.x, a.position.z - pp.z).length() > 4.0:
+			continue
+		var pos: Vector3 = a.position + Vector3.UP * 0.3 * a.scl
+		if a.kind == "wolf":
+			out.append({"pos": pos, "label": G.L("Fell abziehen", "Skin the pelt"), "use": func():
+				a.butchered = true
+				G.items.pelts += 1
+				G.note(G.L("Wolfsfell genommen. Die Försterei zahlt dafür in Munition – melde es per Funk.", "Wolf pelt taken. The forestry office pays for it in ammo – report it by radio."), 6)})
+		else:
+			var n := 1 if a.young else (2 if a.kind == "boar" else (2 if a.variant == 1 else 1))
+			out.append({"pos": pos, "label": G.L("Fleisch nehmen (+%d)" % n, "Take meat (+%d)" % n), "use": func():
+				a.butchered = true
+				G.items.counts["meat"] += n
+				Sfx.place_snd()
+				G.note(G.L("+%d Fleisch. Frisches Fleisch ist ein viel stärkerer Köder [5] als Dosenköder." % n, "+%d meat. Fresh meat is a much stronger bait [5] than canned bait." % n), 6)})
+	return out
+
+func scare(pos: Vector3, r: float) -> void:
+	for a in animals:
+		if a.alive and a.kind != "wolf" and Vector2(a.position.x - pos.x, a.position.z - pos.z).length() < r:
+			a.state = "flee"
+			a.t = randf_range(5, 9)
+			a.from = pos
+
+func nearest_deer(pos: Vector3, r: float) -> Animal:
+	var best: Animal = null
+	var bd := r
+	for a in animals:
+		if a.alive and a.kind == "deer":
+			var d := Vector2(a.position.x - pos.x, a.position.z - pos.z).length()
+			if d < bd:
+				bd = d
+				best = a
+	return best
+
+func kill_deer(a: Animal) -> void:
+	a.alive = false
+	_snd("squeal", a.position, 0.0, 400.0)
+	G.clues.add_carcass(a.position.x, a.position.z, true)
+	remove(a)
+
+## Ziele für Wildkameras (Tiere lösen auch aus)
+func cam_targets() -> Array:
+	return animals.filter(func(a): return a.alive).map(func(a): return {"pos": a.position + Vector3.UP * 0.7, "kind": a.kind})

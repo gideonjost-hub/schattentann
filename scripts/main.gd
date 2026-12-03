@@ -38,6 +38,7 @@ func _ready() -> void:
 	world.add_child(water)
 	var props := preload("res://scripts/props.gd").new()
 	world.add_child(props)
+	world.props = props
 	var camp := preload("res://scripts/camp.gd").new()
 	world.add_child(camp)
 	var player := preload("res://scripts/player.gd").new()
@@ -46,9 +47,12 @@ func _ready() -> void:
 	player.spawn(Vector3(G.CAMP.x + 3.0, 0, G.CAMP.y + 9.0), 180.0)
 	var cr := preload("res://scripts/creature.gd").new()
 	add_child(cr)
+	var scares: Node = load("res://scripts/scares.gd").new()
+	scares.name = "Scares"
+	add_child(scares)
 	var hud := preload("res://scripts/hud.gd").new()
 	add_child(hud)
-	for s in ["items", "clues", "progress"]:
+	for s in ["items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt"]:
 		var n: Node = load("res://scripts/%s.gd" % s).new()
 		n.name = s.capitalize()
 		world.add_child(n)
