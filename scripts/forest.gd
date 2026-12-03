@@ -256,4 +256,6 @@ func query(x: float, z: float, rad: float) -> Array:
 
 func _process(_dt: float) -> void:
 	if G.player:
+		var t0 := Time.get_ticks_usec()
 		gather(G.player.global_position)
+		G.perf_add("wald", Time.get_ticks_usec() - t0)

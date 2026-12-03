@@ -61,6 +61,16 @@ var hunt: Node
 var menu: Node
 var runlog: Node
 var dev: Node # Entwicklermodus (devmode.gd)
+var perf := {} # Messung (--bench): Name -> [Summe µs, Max µs, Anzahl]
+var perf_on := false # nur bei --bench messen
+
+func perf_add(k: String, us: int) -> void:
+	if not perf_on:
+		return
+	var p: Array = perf.get(k, [0, 0, 0, []])
+	if us > 4000:
+		p[3].append("%d:%.0fms" % [Engine.get_process_frames(), us / 1000.0])
+	perf[k] = [p[0] + us, maxi(p[1], us), p[2] + 1, p[3]]
 
 # ---------- Zustand ----------
 var time := START_TIME

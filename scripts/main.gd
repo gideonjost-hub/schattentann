@@ -127,6 +127,11 @@ func _ready() -> void:
 var _last_day := 1
 var _gpu_sum := 0.0
 var _cpu_sum := 0.0
+var _proc_sum := 0.0
+var _proc_list: Array[float] = []
+var _phys_list: Array[float] = []
+var _dt_list: Array[float] = []
+var _last_us := 0
 var _bench_n := 0
 
 func start_game(intro: bool) -> void:
@@ -238,13 +243,25 @@ func _process(dt: float) -> void:
 	Sfx.update_ambience(G.night_factor(), G.player.in_cabin)
 	if args.has("shot"):
 		_frames += 1
+		if args.has("walk") and _frames > 40:
+			var f := Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw))
+			var np := G.player.global_position + f * dt * 6.0
+			np.y = Terrain.height_at(np.x, np.z) + 0.05
+			G.player.global_position = np
 		if args.has("bench"):
 			var vp_rid := get_viewport().get_viewport_rid()
 			if _frames == 5:
+				G.perf_on = true
 				RenderingServer.viewport_set_measure_render_time(vp_rid, true)
 			elif _frames > 40:
 				_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
 				_cpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
+				_proc_sum += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0 + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+				_proc_list.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+				_phys_list.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+				var now := Time.get_ticks_usec()
+				if _last_us > 0: _dt_list.append((now - _last_us) / 1000.0)
+				_last_us = now
 				_bench_n += 1
 		if _frames == 2:
 			forest.gather(G.player.global_position, true)
@@ -253,7 +270,14 @@ func _process(dt: float) -> void:
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(args["shot"])
 			if _bench_n > 0:
-				print("BENCH %s: GPU %.2f ms, CPU %.2f ms" % [quality, _gpu_sum / _bench_n, _cpu_sum / _bench_n])
+				_proc_list.sort()
+				_phys_list.sort()
+				_dt_list.sort()
+				print("BILDZEIT Median %.2f ms, 95%% %.2f ms, Max %.2f ms" % [_dt_list[_dt_list.size() / 2], _dt_list[int(_dt_list.size() * 0.95)], _dt_list[-1]])
+				for k in G.perf: print("  %s: Schnitt %.2f ms, Max %.2f ms, %d Aufrufe, Spitzen %s" % [k, G.perf[k][0] / 1000.0 / G.perf[k][2], G.perf[k][1] / 1000.0, G.perf[k][2], str(G.perf[k][3])])
+				print("PHYSIK Median %.2f ms, Max %.2f ms" % [_phys_list[_phys_list.size() / 2], _phys_list[-1]])
+				print("SKRIPTE Median %.2f ms, 90%% %.2f ms, Max %.2f ms" % [_proc_list[_proc_list.size() / 2], _proc_list[int(_proc_list.size() * 0.9)], _proc_list[-1]])
+				print("BENCH %s: GPU %.2f ms, CPU-Render %.2f ms, Skripte %.2f ms" % [quality, _gpu_sum / _bench_n, _cpu_sum / _bench_n, _proc_sum / _bench_n])
 			print("Bild gespeichert: ", args["shot"], "  fps=", Engine.get_frames_per_second(), "  draws=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "  prims=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 			get_tree().quit()
 

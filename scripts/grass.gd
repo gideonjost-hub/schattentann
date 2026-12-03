@@ -12,6 +12,8 @@ var grass_mmi: Array[MultiMeshInstance3D] = []
 var fern_mmi: Array[MultiMeshInstance3D] = []
 var cache := {} # Vector2i -> Array[PackedFloat32Array] (je Variante)
 var fcache := {}
+var hcache := {} # Vector2i -> Array[PackedFloat32Array]: jedes zweite Büschel (äußerer Ring)
+var _pending: Array[Vector2i] = [] # vorab zu berechnende Zellen (in kleinen Portionen je Bild)
 var _cell := Vector2i(999999, 0)
 var grass_mat: ShaderMaterial
 var fern_mat: ShaderMaterial
@@ -73,6 +75,8 @@ func set_quality(q: String) -> void:
 	fern_r = {"niedrig": 25.0, "mittel": 38.0, "hoch": 48.0, "ultra": 60.0}[q]
 	grass_mat.set_shader_parameter("lod_far", radius)
 	fern_mat.set_shader_parameter("lod_far", fern_r)
+	hcache.clear()
+	_pending.clear()
 	cache.clear()
 	fcache.clear()
 	_cell = Vector2i(999999, 0)
@@ -161,6 +165,10 @@ func _cell_data(key: Vector2i) -> Array:
 		var c := Color(0.92, 1.0, 0.92).lerp(Color(1.2, 1.04, 0.6), dry).lerp(Color(1.1, 1.06, 0.68), pn * 0.55) * rng.randf_range(0.85, 1.1)
 		out[rng.randi() % out.size()].append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, c.r, c.g, c.b, 1.0]))
 	cache[key] = out
+	var half: Array = []
+	for a in out:
+		half.append((a as PackedFloat32Array).slice(0, (a.size() / 32) * 16))
+	hcache[key] = half
 	return out
 
 func _fern_data(key: Vector2i) -> Array:
@@ -203,11 +211,12 @@ func refresh(pos: Vector3, force := false) -> void:
 		for dx in range(-r, r + 1):
 			if Vector2(dx, dz).length() * CELL > radius + CELL:
 				continue
-			var d := _cell_data(cell + Vector2i(dx, dz))
-			var far := Vector2(dx, dz).length() * CELL > radius * 0.55 # außen nur jedes zweite Büschel
+			var key := cell + Vector2i(dx, dz)
+			var d := _cell_data(key)
+			if Vector2(dx, dz).length() * CELL > radius * 0.55: # außen nur jedes zweite Büschel
+				d = hcache[key]
 			for i in d.size():
-				var src: PackedFloat32Array = d[i]
-				bufs[i].append_array(src.slice(0, (src.size() / 32) * 16) if far else src)
+				bufs[i].append_array(d[i])
 	var rf := int(ceil(fern_r / CELL))
 	for dz in range(-rf, rf + 1):
 		for dx in range(-rf, rf + 1):
@@ -220,10 +229,28 @@ func refresh(pos: Vector3, force := false) -> void:
 		_fill(grass_mmi[i].multimesh, bufs[i])
 	for i in fern_mmi.size():
 		_fill(fern_mmi[i].multimesh, fb[i])
-	# Zwischenspeicher begrenzen
-	if cache.size() > 900:
-		cache.clear()
-		fcache.clear()
+	# Zwischenspeicher begrenzen: nur weit entfernte Zellen verwerfen
+	if cache.size() > 1600:
+		var lim := (maxf(radius, fern_r) / CELL + 6.0)
+		for k in cache.keys():
+			if Vector2(k - cell).length() > lim:
+				cache.erase(k)
+				hcache.erase(k)
+		for k in fcache.keys():
+			if Vector2(k - cell).length() > lim:
+				fcache.erase(k)
+	# Ring um den Sichtbereich vorab berechnen (nächste Zellen zuerst), damit beim Weitergehen nichts stockt
+	_pending.clear()
+	var rr := int(ceil(maxf(radius, fern_r) / CELL)) + 3
+	var want: Array = []
+	for dz in range(-rr, rr + 1):
+		for dx in range(-rr, rr + 1):
+			var k := cell + Vector2i(dx, dz)
+			if Vector2(dx, dz).length() <= rr and (not cache.has(k) or not fcache.has(k)):
+				want.append([Vector2(dx, dz).length(), k])
+	want.sort_custom(func(a, b): return a[0] > b[0])
+	for w in want:
+		_pending.append(w[1])
 
 func _fill(mm: MultiMesh, buf: PackedFloat32Array) -> void:
 	var n := buf.size() / 16
@@ -233,5 +260,14 @@ func _fill(mm: MultiMesh, buf: PackedFloat32Array) -> void:
 
 func _process(_dt: float) -> void:
 	if G.player:
+		var t0 := Time.get_ticks_usec()
 		refresh(G.player.global_position)
+		G.perf_add("gras", Time.get_ticks_usec() - t0)
+		# Vorausberechnung mit Zeitbudget je Bild
+		var t1 := Time.get_ticks_usec()
+		while not _pending.is_empty() and Time.get_ticks_usec() - t1 < 1500:
+			var k: Vector2i = _pending.pop_back()
+			_cell_data(k)
+			_fern_data(k)
+		G.perf_add("gras_vorab", Time.get_ticks_usec() - t1)
 
