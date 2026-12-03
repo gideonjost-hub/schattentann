@@ -161,7 +161,7 @@ func _process(dt: float) -> void:
 		G.clock += dt
 		if not args.has("shot"):
 			G.advance_time(dt)
-			if G.day != _last_day:
+			if G.day != _last_day and not args.has("selftest"):
 				_last_day = G.day
 				SaveGame.write(0)
 				if Platform.demo and G.day >= 3:

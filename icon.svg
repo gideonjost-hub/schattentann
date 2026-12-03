@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="38%" r="70%">
+      <stop offset="0" stop-color="#3a4a3c"/>
+      <stop offset="1" stop-color="#0c120e"/>
+    </radialGradient>
+    <radialGradient id="eye" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff6d8"/>
+      <stop offset="0.45" stop-color="#ffd36a"/>
+      <stop offset="1" stop-color="#ffd36a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="36" fill="url(#sky)"/>
+  <g fill="#050806">
+    <path d="M40 236 L64 120 L46 124 L70 70 L56 74 L80 22 L104 74 L90 70 L114 124 L96 120 L120 236 Z"/>
+    <path d="M136 236 L160 120 L142 124 L166 70 L152 74 L176 22 L200 74 L186 70 L210 124 L192 120 L216 236 Z"/>
+    <rect x="0" y="222" width="256" height="34"/>
+  </g>
+  <circle cx="117" cy="168" r="11" fill="url(#eye)"/>
+  <circle cx="139" cy="168" r="11" fill="url(#eye)"/>
+  <circle cx="117" cy="168" r="3" fill="#fffbe8"/>
+  <circle cx="139" cy="168" r="3" fill="#fffbe8"/>
+</svg>

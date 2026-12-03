@@ -65,7 +65,7 @@ func on_end(kind: String) -> void:
 	if kind in ["escape", "kill"] and G.diff == "albtraum": unlock("NIGHTMARE")
 
 func unlock(id: String) -> void:
-	if unlocked.has(id) or demo:
+	if unlocked.has(id) or demo or "--selftest" in str(OS.get_cmdline_user_args()):
 		return
 	unlocked[id] = true
 	var cf := ConfigFile.new()
