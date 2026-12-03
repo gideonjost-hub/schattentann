@@ -188,6 +188,12 @@ func run() -> void:
 		if a.kind == "deer" and not a.young:
 			deer = a
 			break
+	if deer == null: # Zufallsverteilung ohne erwachsenen Hirsch: beliebiges Tier nehmen
+		for a in wl.animals:
+			if a.kind == "deer":
+				deer = a
+		if deer == null:
+			deer = wl.animals[0]
 	deer.state = "rest"
 	deer.t = 999.0
 	deer.position = Vector3(-20, Terrain.height_at(-20, 100), 100)

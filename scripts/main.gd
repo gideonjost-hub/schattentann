@@ -220,7 +220,7 @@ func _apply_debug_args() -> void:
 		var fwd := Vector3(-sin(pl.yaw), 0, -cos(pl.yaw))
 		var cp: Vector3 = pl.global_position + fwd * d
 		G.creature.global_position = Vector3(cp.x, Terrain.height_at(cp.x, cp.z), cp.z)
-		G.creature.heading = pl.yaw + PI
+		G.creature.heading = pl.yaw + PI + deg_to_rad(float(args.get("cyaw", 0.0)))
 		G.creature.set_state("freeze", {"t": 999.0, "next": "leave"})
 		G.creature.cur_speed = 0.0
 

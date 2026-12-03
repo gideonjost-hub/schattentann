@@ -3,6 +3,7 @@ extends Node3D
 ## Port von items.js. Platzierte Objekte liegen als Dictionary in G.placed (type, pos, yaw, node, ...).
 
 const Hands := preload("res://scripts/hands.gd")
+const Fauna := preload("res://scripts/fauna.gd")
 const SLOTS := [
 	["rifle", "Gewehr", "Rifle"], ["camera", "Kamera", "Camera"], ["trailcam", "Wildkamera", "Trail camera"],
 	["trap", "Bärenfalle", "Bear trap"], ["bait", "Köder", "Bait"], ["flare", "Leuchtfackel", "Flare"],
@@ -32,6 +33,7 @@ var photos: Array = [] # {tex, label, day, time}
 var cam_shots: Array = []
 
 var vm: Node3D # Ego-Modelle an der Kamera
+var vm_fill: OmniLight3D # weiches Streulicht der Lampe auf Hände/Gewehr
 var models := {}
 var muzzle_light: OmniLight3D
 var _capturing := false
@@ -55,6 +57,16 @@ func _ready() -> void:
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	models["trap"].rotation.x = 0.9
 	_add_hands()
+	for mi in vm.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).layers = 2
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vm_fill = OmniLight3D.new()
+	vm_fill.light_cull_mask = 2
+	vm_fill.omni_range = 1.4
+	vm_fill.light_color = Color(1.0, 0.92, 0.8)
+	vm_fill.light_energy = 0.0
+	G.player.cam.add_child(vm_fill)
+	vm_fill.position = Vector3(0.05, 0.15, 0.25)
 	muzzle_light = OmniLight3D.new()
 	muzzle_light.light_color = Color(1.0, 0.76, 0.48)
 	muzzle_light.omni_range = 25.0
@@ -689,6 +701,7 @@ func _update_viewmodel(dt: float) -> void:
 	elif id == "flare":
 		m.rotation.x = 1.1 - use_anim * 1.5
 	_update_arms()
+	vm_fill.light_energy = lerpf(vm_fill.light_energy, 0.45 if G.player.flash_on else 0.0, minf(1.0, dt * 10.0))
 
 
 # ---------------- Hände ----------------
@@ -787,25 +800,115 @@ func _tube(parent: Node3D, r1: float, r2: float, h: float, m: Material, pos: Vec
 	return c
 
 func _rifle_model() -> Node3D:
+	# Repetierbüchse: geformter Holzschaft (Loft) mit Pistolengriff und Schaftbacke, runde Systemhülse,
+	# Kammerstängel mit Kugel, Abzugsbügel, Laufmündung, Zielfernrohr mit Türmen, Riemenbügel, Gummikappe
 	var g := Node3D.new()
-	var wood := _mat(Color(0.35, 0.23, 0.13))
-	var metal := _mat(Color(0.15, 0.16, 0.17))
-	_bx(g, Vector3(0.055, 0.1, 0.34), wood, Vector3(0, -0.02, 0.12))
-	_bx(g, Vector3(0.05, 0.065, 0.32), metal, Vector3(0, 0.01, -0.18))
-	_bx(g, Vector3(0.045, 0.05, 0.3), wood, Vector3(0, -0.02, -0.38))
-	_tube(g, 0.011, 0.013, 0.62, metal, Vector3(0, 0.03, -0.55), 8)
+	var wood := StandardMaterial3D.new()
+	wood.vertex_color_use_as_albedo = true
+	wood.vertex_color_is_srgb = true
+	wood.roughness = 0.5
+	wood.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color(0.11, 0.115, 0.12)
+	metal.metallic = 0.75
+	metal.roughness = 0.38
+	var blued := StandardMaterial3D.new()
+	blued.albedo_color = Color(0.07, 0.075, 0.085)
+	blued.metallic = 0.85
+	blued.roughness = 0.28
+	var rubber := _mat(Color(0.05, 0.05, 0.05))
+	var W1 := Color(0.34, 0.21, 0.11)
+	var W2 := Color(0.23, 0.135, 0.065)
+	var Wd := Color(0.17, 0.1, 0.05)
+	# Schaft: Kolben hinten (+z) bis Vorderschaft (−z); rx = Breite, ry = Höhe
+	var sp := [Vector3(0, -0.035, 0.3), Vector3(0, -0.03, 0.24), Vector3(0, -0.02, 0.16), Vector3(0, -0.008, 0.09), Vector3(0, -0.012, 0.04),
+		Vector3(0, -0.018, -0.04), Vector3(0, -0.022, -0.16), Vector3(0, -0.024, -0.3), Vector3(0, -0.02, -0.44), Vector3(0, -0.014, -0.5)]
+	var srx := [0.023, 0.025, 0.023, 0.019, 0.02, 0.026, 0.026, 0.025, 0.022, 0.016]
+	var sry := [0.062, 0.056, 0.044, 0.03, 0.03, 0.032, 0.03, 0.027, 0.022, 0.014]
+	var stop := []
+	var sbot := []
+	for i in sp.size():
+		stop.append(W1)
+		sbot.append(W2 if i != 4 else Wd)
+	_vmi(g, Fauna.loft(sp, srx, sry, stop, sbot, 12, 5), wood)
+	# Pistolengriff (schräg nach unten-hinten) und Schaftbacke
+	_vmi(g, Fauna.loft([Vector3(0, -0.02, 0.03), Vector3(0, -0.06, 0.05), Vector3(0, -0.095, 0.075)], [0.019, 0.018, 0.017], [0.024, 0.022, 0.02], [W2, W2, Wd], [W2, Wd, Wd], 10, 6), wood)
+	_vmi(g, Fauna.loft([Vector3(0, 0.012, 0.22), Vector3(0, 0.02, 0.17), Vector3(0, 0.012, 0.12)], [0.019, 0.02, 0.016], [0.012, 0.016, 0.008], [W1, W1, W1], [W1, W1, W1], 10, 7), wood)
+	_bx(g, Vector3(0.048, 0.12, 0.018), rubber, Vector3(0, -0.035, 0.31))
+	# Systemhülse, Magazinboden, Abzug
+	_tube(g, 0.019, 0.019, 0.3, metal, Vector3(0, 0.018, -0.17), 14)
+	_tube(g, 0.016, 0.019, 0.03, metal, Vector3(0, 0.018, -0.005), 14)
+	_bx(g, Vector3(0.034, 0.008, 0.075), metal, Vector3(0, -0.055, -0.1))
+	var guard := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.019
+	tm.outer_radius = 0.024
+	tm.rings = 16
+	tm.ring_segments = 6
+	guard.mesh = tm
+	guard.material_override = metal
+	guard.rotation = Vector3(0, 0, PI * 0.5)
+	guard.scale = Vector3(1, 0.55, 1.25)
+	guard.position = Vector3(0, -0.045, -0.02)
+	g.add_child(guard)
+	var trig := _bx(g, Vector3(0.006, 0.026, 0.007), metal, Vector3(0, -0.045, -0.025))
+	trig.rotation.x = -0.25
+	# Kammerstängel mit Kugel (rechts)
+	var bolt := _bx(g, Vector3(0.045, 0.009, 0.009), blued, Vector3(0.035, 0.022, -0.04))
+	bolt.rotation.z = -0.35
+	var knob := MeshInstance3D.new()
+	var ks := SphereMesh.new()
+	ks.radius = 0.011
+	ks.height = 0.022
+	knob.mesh = ks
+	knob.material_override = blued
+	knob.position = Vector3(0.025, 0, 0)
+	bolt.add_child(knob)
+	g.set_meta("bolt", bolt)
+	# Lauf mit Mündung
+	_tube(g, 0.0095, 0.0125, 0.6, blued, Vector3(0, 0.022, -0.6), 12)
+	_tube(g, 0.011, 0.011, 0.025, metal, Vector3(0, 0.022, -0.89), 12)
+	# Zielfernrohr mit Ringen und Türmen
 	var SY := 0.082
 	var SZ := -0.16
-	_tube(g, 0.0165, 0.0165, 0.2, metal, Vector3(0, SY, SZ), 14)
-	_tube(g, 0.026, 0.0165, 0.05, metal, Vector3(0, SY, SZ - 0.125), 14)
-	_tube(g, 0.026, 0.026, 0.05, metal, Vector3(0, SY, SZ - 0.175), 16)
-	_tube(g, 0.022, 0.022, 0.06, metal, Vector3(0, SY, SZ + 0.14), 14)
+	_tube(g, 0.0165, 0.0165, 0.2, blued, Vector3(0, SY, SZ), 16)
+	_tube(g, 0.026, 0.0165, 0.05, blued, Vector3(0, SY, SZ - 0.125), 16)
+	_tube(g, 0.026, 0.026, 0.05, blued, Vector3(0, SY, SZ - 0.175), 16)
+	_tube(g, 0.022, 0.022, 0.06, blued, Vector3(0, SY, SZ + 0.14), 16)
+	_tube(g, 0.023, 0.023, 0.018, rubber, Vector3(0, SY, SZ + 0.175), 16)
+	var lens := _tube(g, 0.023, 0.023, 0.003, _mat(Color(0.25, 0.35, 0.4), 0.15), Vector3(0, SY, SZ - 0.2), 16)
+	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tur := _cyl(0.01, 0.01, 0.022, metal, 12)
+	tur.position = Vector3(0, SY + 0.024, SZ + 0.01)
+	g.add_child(tur)
+	var tur2 := _cyl(0.009, 0.009, 0.02, metal, 12)
+	tur2.rotation.z = PI * 0.5
+	tur2.position = Vector3(0.024, SY, SZ + 0.01)
+	g.add_child(tur2)
 	for dz in [-0.065, 0.06]:
-		_bx(g, Vector3(0.03, 0.026, 0.016), metal, Vector3(0, SY - 0.026, SZ + dz))
-	var bolt := _bx(g, Vector3(0.05, 0.015, 0.015), metal, Vector3(0.04, 0.03, -0.06))
-	g.set_meta("bolt", bolt)
-	_bx(g, Vector3(0.006, 0.03, 0.008), metal, Vector3(0, -0.07, -0.04))
+		_bx(g, Vector3(0.012, 0.03, 0.014), metal, Vector3(0, SY - 0.03, SZ + dz))
+		_tube(g, 0.019, 0.019, 0.014, metal, Vector3(0, SY, SZ + dz), 14)
+	# Riemenbügel
+	for z in [0.22, -0.42]:
+		var sw := MeshInstance3D.new()
+		var st := TorusMesh.new()
+		st.inner_radius = 0.008
+		st.outer_radius = 0.011
+		st.rings = 10
+		st.ring_segments = 4
+		sw.mesh = st
+		sw.material_override = metal
+		sw.rotation = Vector3(0, 0, PI * 0.5)
+		sw.position = Vector3(0, -0.09 if z > 0.0 else -0.05, z)
+		g.add_child(sw)
 	return g
+
+func _vmi(parent: Node3D, mesh: Mesh, m: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	parent.add_child(mi)
+	return mi
 
 func _camera_model() -> Node3D:
 	var g := Node3D.new()

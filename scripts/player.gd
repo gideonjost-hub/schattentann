@@ -62,6 +62,7 @@ func _ready() -> void:
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.03
 	flash.light_size = 0.04
+	flash.light_cull_mask = 0xFFFFF & ~2 # Ego-Modelle (Ebene 2) nicht anstrahlen
 	cam.add_child(flash)
 
 func spawn(p: Vector3, yaw_deg := 0.0) -> void:

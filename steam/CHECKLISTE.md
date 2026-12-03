@@ -50,4 +50,3 @@ Rich Presence: Lokalisierungsdatei mit `"#Status" "{#status}"`. Der Text kommt f
 - App-Icon (`icon.svg`/`.ico`) und Startbild
 - Leistung auf schwächerer Hardware messen, Grafikstufe „niedrig“ prüfen
 - Spieltest über mehrere Nächte (Balance, Bugs)
-- Gamepad-Steuerung (Steam Deck), falls gewünscht
