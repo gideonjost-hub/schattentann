@@ -164,6 +164,8 @@ func _process(dt: float) -> void:
 			if G.day != _last_day:
 				_last_day = G.day
 				SaveGame.write(0)
+				if Platform.demo and G.day >= 3:
+					end_game(false, "demo")
 	Sfx.update_ambience(G.night_factor(), G.player.in_cabin)
 	if args.has("shot"):
 		_frames += 1
@@ -195,6 +197,7 @@ func end_game(win: bool, kind: String) -> void:
 	G.over = true
 	G.running = false
 	SaveGame.remove(0)
+	Platform.on_end(kind)
 	get_tree().create_timer(2.0).timeout.connect(func(): G.menu.show_end(win, kind))
 
 func _notification(what: int) -> void:

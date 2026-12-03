@@ -1,0 +1,25 @@
+# Schattentann – Godot-Version
+
+Godot 4.7.2 (Forward+), GDScript, alles im Code aufgebaut (Szenen fast leer). Vorlage und Mechanik-Doku: `../schattentann` (Three.js, dortige CLAUDE.md).
+Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_console.exe`
+
+## Aufbau
+- Autoloads: `G` (Zustand, Einstellungen, Sprache `G.L(de, en)`), `Terrain` (Höhen, See, Straße, Walddichte), `Sfx` (synthetisierte Töne), `Platform` (Steam/Erfolge/Demo).
+- `main.gd` baut alles: Himmel, Welt (Gelände, Wald, Gras, Wasser, Felsen), Camp, Spieler, Kreatur, `Scares`, HUD, Menü, danach unter `World`: items, clues, progress, weather, events, story, wildlife, hunt.
+- Startablauf: Titel → `new_game(diff)` / `load_game(d)` laden die Szene neu; `G.skip_title` bzw. `G.pending_load` (save.gd `apply`) greifen danach.
+- Interaktionen: `G.world.add_interactable(pos, label_fn, use_fn, r)` oder `interactables()` eines Systems → `[{pos, label, use, r?}]`.
+- Fenster: `G.overlay` ("map", "journal", "read", "radio"); `hud.open_overlay` / `set_panel_text` (BBCode).
+- Speichern: `save.gd` (keine class_name, per `preload`), `user://save_<n>.json`, 0 = Autosave jeden Morgen.
+- Koordinaten: Norden = −Z, vorwärts = (−sin yaw, −cos yaw).
+
+## Testen
+- Selbsttest (alle Systeme, ~32 Prüfungen): `Godot --path . -- --selftest[=<ordner für bilder>]`
+- Bild: `Godot --path . -- --shot=<pfad.png> --time=14 --pos=x,z,yawGrad,pitchGrad --frames=130 [--flash] [--creature=25] [--q=mittel] [--menu=title|pause|settings|end] [--demo] [--loadslot=n]`
+- Nur Syntax: `Godot --headless --path . --check-only --script scripts/x.gd` (Fehler zu G/Terrain/Sfx ignorieren)
+- Typinferenz: Werte aus Dictionaries/Arrays brauchen explizite Typen (`var x: float = d["k"]`).
+
+## Regeln
+- Assets nur CC0, Quelle in `assets/QUELLEN.md`. Keine Nachbildung bekannter Spiele oder Figuren.
+- Jeder Download nur nach Rückfrage (Datei, Quelle, Größe).
+- Commits: Autor „Schattentann <dev@localhost>“; Push nur auf Wunsch.
+- Steam-Fahrplan: `steam/CHECKLISTE.md`, Store-Texte: `steam/STORE.md`.

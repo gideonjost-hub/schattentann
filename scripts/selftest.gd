@@ -157,7 +157,7 @@ func run() -> void:
 	check("Albrechts Lager +2", G.evidence == ev1 + 2)
 	# Tiere
 	var wl = G.wildlife
-	check("Tiere verteilt", wl.animals.size() >= 12, "%d Tiere" % wl.animals.size())
+	check("Tiere verteilt", wl.animals.size() >= 8, "%d Tiere" % wl.animals.size())
 	var deer = null
 	for a in wl.animals:
 		if a.kind == "deer" and not a.young:

@@ -115,7 +115,7 @@ func show_title() -> void:
 	_open("title")
 	bg.color = Color(0.01, 0.015, 0.01, 0.45)
 	_gap(60)
-	_title("SCHATTENTANN", 64)
+	_title("SCHATTENTANN" + (" – DEMO" if Platform.demo else ""), 64)
 	_text(G.L("Ein Wald. Eine Hütte. Etwas, das nachts näher kommt.", "A forest. A hut. Something that comes closer at night."), 18)
 	_gap(20)
 	var cont := _latest_slot()
@@ -283,6 +283,7 @@ func show_end(win: bool, kind: String) -> void:
 	var T := {
 		"kill": [G.L("Der Hohle ist tot.", "The Hollow One is dead."), G.L("Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise.", "At dawn it lies between the firs, bigger than any animal you have ever seen. No one in the valley will believe you. But you have the evidence.")],
 		"escape": [G.L("Entkommen – mit den Beweisen.", "Escaped – with the evidence."), G.L("Der Hubschrauber hebt ab. Unter dir versinkt der Schattentann im Nebel, und für einen Moment glaubst du, zwischen den Stämmen zwei helle Augen zu sehen. In deinem Rucksack: %d Beweispunkte, Fotos, Abdrücke, Haare. Es lebt noch. Aber jetzt weiß die Welt davon." % G.evidence, "The helicopter lifts off. Below you the Schattentann sinks into the fog, and for a moment you think you see two pale eyes between the trunks. In your backpack: %d evidence points, photos, casts, hair. It is still alive. But now the world knows." % G.evidence)],
+		"demo": [G.L("Ende der Demo", "End of the demo"), G.L("Du hast zwei Nächte im Schattentann überlebt. Im Vollspiel geht es weiter: Albrechts ganze Geschichte, die Höhle, das Nest, die Abholung – oder die Jagd bis zum Ende. Wenn dir die Demo gefallen hat, setz Schattentann auf deine Steam-Wunschliste.", "You survived two nights in the Schattentann. The full game goes on: Albrecht's whole story, the cave, the nest, the extraction – or the hunt to the very end. If you enjoyed the demo, add Schattentann to your Steam wishlist.")],
 		"death": [G.L("Der Wald hat dich geholt.", "The forest took you."), G.L("Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang.", "Later they only find your camp. The fire is out, the trail cameras smashed. In the mud next to it: footprints, almost fifty centimetres long.")],
 	}
 	var t: Array = T.get(kind, T["death"])
