@@ -70,7 +70,7 @@ func spawn(p: Vector3, yaw_deg := 0.0) -> void:
 	pitch = 0.0
 	velocity = Vector3.ZERO
 
-func _unhandled_input(e: InputEvent) -> void:
+func _input(e: InputEvent) -> void:
 	if not G.running or G.paused:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

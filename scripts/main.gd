@@ -61,9 +61,28 @@ func _ready() -> void:
 	add_child(menu)
 	apply_quality(quality)
 	Sfx.set_volumes()
+	apply_window()
 	cr.max_hp = 320.0 * float(G.D["hp"])
 	cr.hp = cr.max_hp
 	_apply_debug_args()
+	if args.has("off"):
+		for o in str(args["off"]).split(","):
+			match o:
+				"msaa": get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+				"ssil": sky.env.ssil_enabled = false
+				"ssr": sky.env.ssr_enabled = false
+				"ssao": sky.env.ssao_enabled = false
+				"vol": sky.env.volumetric_fog_enabled = false
+				"glow": sky.env.glow_enabled = false
+				"shadow": sky.light.shadow_enabled = false
+				"grass": grass.visible = false
+				"trees": forest.visible = false
+				"near": for m in forest.near_mmi: m.visible = false
+				"far": for m in forest.far_mmi: m.visible = false
+				"far2": for m in forest.far2_mmi: m.visible = false
+				"half": get_viewport().scaling_3d_scale = 0.5
+	if args.has("slot"):
+		G.items.select(int(args["slot"]))
 	G.time = float(args.get("time", G.START_TIME))
 	if args.has("loadslot"):
 		SaveGame.apply(SaveGame.read(int(args["loadslot"])))
@@ -99,6 +118,9 @@ func _ready() -> void:
 		G.menu.show_title()
 
 var _last_day := 1
+var _gpu_sum := 0.0
+var _cpu_sum := 0.0
+var _bench_n := 0
 
 func start_game(intro: bool) -> void:
 	G.running = true
@@ -132,10 +154,24 @@ func apply_quality(q: String) -> void:
 	grass.set_quality(q)
 	forest.set_quality(q)
 	var vp := get_viewport()
-	vp.msaa_3d = {"niedrig": Viewport.MSAA_DISABLED, "mittel": Viewport.MSAA_2X, "hoch": Viewport.MSAA_4X, "ultra": Viewport.MSAA_8X}[q]
+	# Ultra: 4x MSAA reicht (8x kostet bei dichtem Laub mit Alpha-Kanten viel und bringt kaum etwas)
+	vp.msaa_3d = {"niedrig": Viewport.MSAA_DISABLED, "mittel": Viewport.MSAA_2X, "hoch": Viewport.MSAA_4X, "ultra": Viewport.MSAA_4X}[q]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == "niedrig" else Viewport.SCREEN_SPACE_AA_DISABLED
-	vp.scaling_3d_scale = 0.8 if q == "niedrig" else 1.0
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q == "niedrig" else Viewport.SCALING_3D_MODE_BILINEAR
+	apply_render_scale()
+
+## 3D-Auflösung (FSR 1 hochskaliert): 100 / 85 / 70 %; „niedrig“ höchstens 80 %
+func apply_render_scale() -> void:
+	var vp := get_viewport()
+	var s: float = float(G.settings.get("render_scale", 1.0))
+	if quality == "niedrig":
+		s = minf(s, 0.8)
+	vp.scaling_3d_scale = s
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if s < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+
+func apply_window() -> void:
+	if args.has("shot") or args.has("selftest"):
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if G.settings.get("fullscreen", false) else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func _apply_debug_args() -> void:
 	if args.has("pos"):
@@ -169,16 +205,30 @@ func _process(dt: float) -> void:
 	Sfx.update_ambience(G.night_factor(), G.player.in_cabin)
 	if args.has("shot"):
 		_frames += 1
+		if args.has("bench"):
+			var vp_rid := get_viewport().get_viewport_rid()
+			if _frames == 5:
+				RenderingServer.viewport_set_measure_render_time(vp_rid, true)
+			elif _frames > 40:
+				_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
+				_cpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
+				_bench_n += 1
 		if _frames == 2:
 			forest.gather(G.player.global_position, true)
 			grass.refresh(G.player.global_position, true)
 		if _frames >= int(args.get("frames", "90")):
 			var img := get_viewport().get_texture().get_image()
 			img.save_png(args["shot"])
+			if _bench_n > 0:
+				print("BENCH %s: GPU %.2f ms, CPU %.2f ms" % [quality, _gpu_sum / _bench_n, _cpu_sum / _bench_n])
 			print("Bild gespeichert: ", args["shot"], "  fps=", Engine.get_frames_per_second(), "  draws=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "  prims=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 			get_tree().quit()
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F11:
+		G.settings["fullscreen"] = not G.settings.get("fullscreen", false)
+		G.save_settings()
+		apply_window()
 	if e.is_action_pressed("flashlight") and G.running and not G.paused:
 		G.player.toggle_flash()
 	if e.is_action_pressed("pause") and G.running and not G.over and not G.menu.is_open():

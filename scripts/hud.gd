@@ -18,6 +18,7 @@ var _cap_last := {}
 
 func _ready() -> void:
 	layer = 5
+	call_deferred("_ignore_mouse", self)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -308,6 +309,7 @@ func show_cam_shot(tex: Texture2D, label: String) -> void:
 	tr.custom_minimum_size = Vector2(288, 162)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shot_box.add_child(tr)
 	var l := Label.new()
 	l.text = label
@@ -480,3 +482,12 @@ func _update_m2() -> void:
 			l.label_settings.font_size = 15 if on else 13
 	if G.overlay == "map":
 		map_draw.queue_redraw()
+
+## Kein HUD-Element darf Mausereignisse schlucken (bei gefangener Maus sitzt der Zeiger in der Bildmitte)
+func _ignore_mouse(n: Node) -> void:
+	if n is Control:
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in n.get_children():
+		_ignore_mouse(c)
+	if n == self and panel:
+		panel.mouse_filter = Control.MOUSE_FILTER_STOP

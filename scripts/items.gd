@@ -2,6 +2,7 @@ extends Node3D
 ## Inventar, Werkzeuge, platzierbare Objekte (Wildkamera, Falle, Köder, Lockruf), Leuchtfackeln, Interaktion [E].
 ## Port von items.js. Platzierte Objekte liegen als Dictionary in G.placed (type, pos, yaw, node, ...).
 
+const Hands := preload("res://scripts/hands.gd")
 const SLOTS := [
 	["rifle", "Gewehr", "Rifle"], ["camera", "Kamera", "Camera"], ["trailcam", "Wildkamera", "Trail camera"],
 	["trap", "Bärenfalle", "Bear trap"], ["bait", "Köder", "Bait"], ["flare", "Leuchtfackel", "Flare"],
@@ -53,6 +54,7 @@ func _ready() -> void:
 		for mi in m.find_children("*", "MeshInstance3D", true, false):
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	models["trap"].rotation.x = 0.9
+	_add_hands()
 	muzzle_light = OmniLight3D.new()
 	muzzle_light.light_color = Color(1.0, 0.76, 0.48)
 	muzzle_light.omni_range = 25.0
@@ -683,7 +685,59 @@ func _update_viewmodel(dt: float) -> void:
 		m.rotation.x = -0.4 - use_anim * 1.2
 	elif id == "flare":
 		m.rotation.x = 1.1 - use_anim * 1.5
+	_update_arms()
 
+
+# ---------------- Hände ----------------
+## Griffhaltung je Gegenstand: [rechts, links], jeweils [Position, Drehung, Krümmung, Daumen] im Modellraum (null = frei)
+const HAND_POSES := {
+	"rifle": [[Vector3(0.045, -0.035, 0.07), Vector3(-0.6, 0, 0), 1.25, 0.6], [Vector3(-0.045, -0.06, -0.34), Vector3(0, -1.2, PI / 2), 0.9, 0.5]],
+	"camera": [[Vector3(0.088, -0.01, 0.07), Vector3(0, 0.15, 0), 1.0, 0.3], [Vector3(-0.088, -0.01, 0.07), Vector3(0, -0.15, 0), 1.0, 0.3]],
+	"trailcam": [[Vector3(0.095, -0.05, 0.1), Vector3(0, 0.1, 0), 1.0, 0.3], [Vector3(-0.095, -0.05, 0.1), Vector3(0, -0.1, 0), 1.0, 0.3]],
+	"binoculars": [[Vector3(0.08, -0.005, 0.1), Vector3.ZERO, 1.1, 0.4], [Vector3(-0.08, -0.005, 0.1), Vector3.ZERO, 1.1, 0.4]],
+	"flare": [[Vector3(0.035, 0.045, 0.03), Vector3(-PI / 2, 0, 0), 1.5, 0.8], null],
+	"knocker": [[Vector3(0.04, 0.045, 0.2), Vector3(-PI / 2, 0, 0), 1.5, 0.8], null],
+	"bait": [[Vector3(0.03, -0.045, 0.12), Vector3(0, 0, -PI / 2), 0.4, 0.2], null],
+	"trap": [[Vector3(0.26, 0.02, 0.1), Vector3.ZERO, 1.3, 0.6], null],
+	"lure": [[Vector3(0.067, 0.45, 0.1), Vector3.ZERO, 1.5, 0.8], null],
+}
+var _hands := {} # id -> [rechts, links]
+var _arms: Array[Node3D] = []
+
+func _add_hands() -> void:
+	for id in HAND_POSES:
+		var m: Node3D = models[id]
+		var pair := [null, null]
+		for i in 2:
+			var pose = HAND_POSES[id][i]
+			if pose == null:
+				continue
+			var h := Hands.make(1.0 if i == 0 else -1.0, pose[2], pose[3])
+			h.position = pose[0]
+			h.rotation = pose[1]
+			h.scale = Vector3.ONE / m.scale.x
+			m.add_child(h)
+			pair[i] = h
+		_hands[id] = pair
+	for i in 2:
+		var a := Hands.make_arm()
+		vm.add_child(a)
+		_arms.append(a)
+
+## Unterarme vom Handgelenk schräg nach hinten unten zum (unsichtbaren) Ellbogen ausrichten
+func _update_arms() -> void:
+	var pair: Array = _hands.get(slot_id(), [null, null])
+	for i in 2:
+		var h: Node3D = pair[i]
+		var a := _arms[i]
+		a.visible = h != null
+		if h == null:
+			continue
+		var side := 1.0 if i == 0 else -1.0
+		var w := vm.to_local(h.global_position)
+		var y := (Vector3(0.12 * side, -0.22, 0.3)).normalized()
+		var x := y.cross(Vector3.BACK).normalized()
+		a.transform = Transform3D(Basis(x, y, x.cross(y)), w)
 # ---------------- Modelle ----------------
 func _mat(c: Color, emit := 0.0) -> StandardMaterial3D:
 	var key := "%s_%f" % [c.to_html(), emit]

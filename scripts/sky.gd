@@ -78,6 +78,9 @@ func apply_quality(q: String) -> void:
 	env.volumetric_fog_enabled = q != "niedrig"
 	env.ssr_enabled = q == "hoch" or q == "ultra"
 	env.ssil_enabled = q == "ultra"
+	# SSAO/SSIL in halber Auflösung: kaum sichtbarer Unterschied, deutlich billiger
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
 	light.directional_shadow_max_distance = {"niedrig": 50.0, "mittel": 80.0, "hoch": 110.0, "ultra": 150.0}[q]
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == "niedrig" else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	RenderingServer.directional_shadow_atlas_set_size(2048 if q == "niedrig" else 4096, true)

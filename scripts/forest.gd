@@ -2,14 +2,16 @@ extends Node3D
 ## Wald: Bäume verteilen, nahe Bäume (LOD 0) laufend um den Spieler sammeln, ferne (LOD 1) als feste 100-m-Blöcke.
 ## Überblendung bei NEAR_R (gerastert im Shader). Stämme als Kollider (Ebene 2), Abfragen für KI.
 
-const NEAR_R := 70.0 # bis hier nahe Bäume
-const GATHER_R := 82.0 # so weit werden nahe Bäume gesammelt (mit Überblendzone)
+const NEAR_R := 55.0 # bis hier nahe Bäume
+const MID_R := 160.0 # ab hier ganz grobe Bäume (LOD 2)
+const GATHER_R := 67.0 # so weit werden nahe Bäume gesammelt (mit Überblendzone)
 const CHUNK := 100.0
 const CELL := 25.0 # Raster für Abfragen
 
 ## Baumtypen: 0..2 Fichte (3 Varianten), 3..4 Kiefer (2 Varianten)
 var near_meshes: Array[ArrayMesh] = []
 var far_meshes: Array[ArrayMesh] = []
+var far2_meshes: Array[ArrayMesh] = []
 var near_mmi: Array[MultiMeshInstance3D] = []
 var trees: Array = [] # [x, y, z, scale, rot, type, r, tint]
 var tree_buf: Array[PackedFloat32Array] = [] # vorberechnete 16 Floats je Baum
@@ -19,13 +21,18 @@ var _last_gather := Vector3(1e9, 0, 1e9)
 var mat_needle: ShaderMaterial
 var mat_pine: ShaderMaterial
 var far_mmi: Array[MultiMeshInstance3D] = []
+var far2_mmi: Array[MultiMeshInstance3D] = []
 
 ## Sichtweite der fernen Bäume je Grafikstufe (Nebel verdeckt den Rand)
 func set_quality(q: String) -> void:
-	var r: float = {"niedrig": 230.0, "mittel": 330.0, "hoch": 480.0, "ultra": 0.0}[q]
+	var r: float = {"niedrig": 230.0, "mittel": 330.0, "hoch": 480.0, "ultra": 650.0}[q]
+	# Blöcke (100 m, halbe Diagonale ~71 m) nur zeichnen, wo ihre LOD-Stufe vorkommen kann
 	for m in far_mmi:
+		m.visibility_range_end = minf(MID_R + 75.0, r)
+	for m in far2_mmi:
+		m.visibility_range_begin = MID_R - 75.0
 		m.visibility_range_end = r
-		m.visibility_range_end_margin = 30.0 if r > 0.0 else 0.0
+		m.visibility_range_end_margin = 30.0
 		m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 var mat_bark: ShaderMaterial
 var mats_far: Array[ShaderMaterial] = []
@@ -42,9 +49,11 @@ func _ready() -> void:
 	for i in 3:
 		near_meshes.append(TreeGen.fir(0, 100 + i))
 		far_meshes.append(TreeGen.fir(1, 100 + i))
+		far2_meshes.append(TreeGen.fir(2, 100 + i))
 	for i in 2:
 		near_meshes.append(TreeGen.pine(0, 200 + i))
 		far_meshes.append(TreeGen.pine(1, 200 + i))
+		far2_meshes.append(TreeGen.pine(2, 200 + i))
 	_scatter()
 	_build_far()
 	_build_near()
@@ -141,23 +150,30 @@ func _build_far() -> void:
 		if not per.has(k):
 			per[k] = PackedFloat32Array()
 		per[k].append_array(tree_buf[i])
-	var far_bark := _lod(mat_bark, NEAR_R, 1e6)
-	var far_needle := _lod(mat_needle, NEAR_R, 1e6)
-	far_needle.set_shader_parameter("alpha_cut", 0.3)
-	var far_pine := _lod(mat_pine, NEAR_R, 1e6)
-	far_pine.set_shader_parameter("alpha_cut", 0.3)
-	for i in far_meshes.size():
-		far_meshes[i].surface_set_material(0, far_bark)
-		far_meshes[i].surface_set_material(1, far_pine if i >= 3 else far_needle)
-	for k in per:
-		var buf: PackedFloat32Array = per[k]
-		var mm := _mm(far_meshes[k.z], buf.size() / 16)
-		mm.buffer = buf
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi)
-		far_mmi.append(mmi)
+	for lod in [1, 2]:
+		var lo: float = NEAR_R if lod == 1 else MID_R
+		var hi: float = MID_R if lod == 1 else 1e6
+		var meshes: Array[ArrayMesh] = far_meshes if lod == 1 else far2_meshes
+		var fb := _lod(mat_bark, lo, hi)
+		var fn := _lod(mat_needle, lo, hi)
+		fn.set_shader_parameter("alpha_cut", 0.3)
+		var fp := _lod(mat_pine, lo, hi)
+		fp.set_shader_parameter("alpha_cut", 0.3)
+		for i in meshes.size():
+			meshes[i].surface_set_material(0, fb)
+			meshes[i].surface_set_material(1, fp if i >= 3 else fn)
+		for k in per:
+			var buf: PackedFloat32Array = per[k]
+			var mm := _mm(meshes[k.z], buf.size() / 16)
+			mm.buffer = buf
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mmi)
+			if lod == 1:
+				far_mmi.append(mmi)
+			else:
+				far2_mmi.append(mmi)
 
 func _build_near() -> void:
 	var nb := _lod(mat_bark, -1000.0, NEAR_R)

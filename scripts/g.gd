@@ -39,7 +39,7 @@ func Lp(pair: Array) -> String:
 
 # ---------- Einstellungen ----------
 const SETTINGS_PATH := "user://settings.cfg"
-var settings := {"sens": 1.0, "fov": 72.0, "invert_y": false, "captions": false, "quality": "mittel", "lang": "de",
+var settings := {"sens": 1.0, "fov": 72.0, "invert_y": false, "captions": false, "quality": "mittel", "lang": "de", "fullscreen": false, "render_scale": 1.0,
 	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7}
 
 # ---------- Systeme (werden von main.gd gesetzt) ----------

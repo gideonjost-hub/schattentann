@@ -31,6 +31,16 @@ func run() -> void:
 	await frames(5)
 	var pl = G.player
 	var cr = G.creature
+	# Mausblick durch die echte Eingabekette (HUD darf nichts schlucken)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var yaw0: float = pl.yaw
+	for k in 3:
+		var mm := InputEventMouseMotion.new()
+		mm.relative = Vector2(40, 0)
+		mm.position = get_viewport().get_visible_rect().size * 0.5
+		Input.parse_input_event(mm)
+		await frames(1)
+	check("Mausblick", absf(pl.yaw - yaw0) > 0.05, "yaw %.3f -> %.3f" % [yaw0, pl.yaw])
 	cr.set_state("freeze", {"t": 9999.0, "next": "leave"})
 	cr.global_position = Vector3(300, 0, 300)
 	# 1) Foto eines Kadavers = Beweis

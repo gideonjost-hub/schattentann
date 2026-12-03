@@ -113,18 +113,18 @@ static func fir(lod: int, seed_v: int) -> ArrayMesh:
 	var H := 20.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_trunk(st, H, 0.36, 0.04, 8 if lod == 0 else 5, 6 if lod == 0 else 2, rng)
+	_trunk(st, H, 0.36, 0.04, [8, 5, 4][lod], [6, 2, 1][lod], rng)
 	st.generate_tangents()
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var crown0 := H * 0.14
-	var whorls := 22 if lod == 0 else 7
+	var whorls: int = [22, 7, 4][lod]
 	for wi in whorls:
 		var f := float(wi) / whorls
 		var y := lerpf(crown0, H * 0.985, f)
 		var reach := lerpf(4.2, 0.35, pow(f, 0.85)) * rng.randf_range(0.85, 1.1)
-		var n := (7 if lod == 0 else 6) if f < 0.85 else 4
+		var n: int = ([7, 6, 4][lod] if f < 0.85 else 4) if lod < 2 else 3
 		var a0 := rng.randf() * TAU
 		var center := Vector3(0, y - reach * 0.5, 0)
 		for b in n:
@@ -133,8 +133,10 @@ static func fir(lod: int, seed_v: int) -> ArrayMesh:
 			var shade := lerpf(0.55, 1.0, f) * rng.randf_range(0.85, 1.05)
 			if lod == 0:
 				var rl := rng.randf_range(-0.2, 0.2)
-				_card(sb, Vector3(0, y, 0) + dir * 0.1, dir, reach, reach * 0.7, reach * 0.35, rl + 0.6, center, shade)
-				_card(sb, Vector3(0, y, 0) + dir * 0.1, dir, reach * 0.95, reach * 0.7, reach * 0.4, rl - 0.6, center, shade * 0.9)
+				_card(sb, Vector3(0, y, 0) + dir * 0.1, dir, reach, reach * 0.7, reach * 0.35, rl + 0.6, center, shade, 2)
+				_card(sb, Vector3(0, y, 0) + dir * 0.1, dir, reach * 0.95, reach * 0.7, reach * 0.4, rl - 0.6, center, shade * 0.9, 2)
+			elif lod == 2:
+				_card(sb, Vector3(0, y, 0), dir, reach * 1.25, reach * 2.4, reach * 0.5, 0.0, center, shade, 1)
 			else:
 				_card(sb, Vector3(0, y, 0), dir, reach * 1.15, reach * 1.5, reach * 0.45, 0.7, center, shade, 1)
 				_card(sb, Vector3(0, y, 0), dir, reach * 1.1, reach * 1.5, reach * 0.5, -0.7, center, shade * 0.9, 1)
@@ -151,12 +153,12 @@ static func pine(lod: int, seed_v: int) -> ArrayMesh:
 	var H := 20.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_trunk(st, H * 0.97, 0.3, 0.07, 8 if lod == 0 else 5, 6 if lod == 0 else 2, rng)
+	_trunk(st, H * 0.97, 0.3, 0.07, [8, 5, 4][lod], [6, 2, 1][lod], rng)
 	st.generate_tangents()
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tufts := 26 if lod == 0 else 8
+	var tufts: int = [26, 8, 5][lod]
 	for i in tufts:
 		var f := rng.randf()
 		var y := lerpf(H * 0.62, H * 0.98, f)
@@ -164,10 +166,10 @@ static func pine(lod: int, seed_v: int) -> ArrayMesh:
 		var r := lerpf(3.2, 0.6, f) * rng.randf_range(0.5, 1.0)
 		var c := Vector3(cos(a) * r, y, sin(a) * r)
 		var center := Vector3(0, H * 0.8, 0)
-		var k := 5 if lod == 0 else 4
-		var size := rng.randf_range(1.6, 2.4) * (1.3 if lod == 1 else 1.0)
+		var k: int = [5, 4, 3][lod]
+		var size := rng.randf_range(1.6, 2.4) * (1.0 if lod == 0 else (1.3 if lod == 1 else 1.6))
 		for j in k:
 			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 0.6), rng.randf_range(-1, 1)).normalized()
-			_card(sb, c - d * size * 0.4, d, size, size * 0.8, size * 0.15, rng.randf_range(-1.0, 1.0), center, rng.randf_range(0.75, 1.05), 3 if lod == 0 else 1)
+			_card(sb, c - d * size * 0.4, d, size, size * 0.8, size * 0.15, rng.randf_range(-1.0, 1.0), center, rng.randf_range(0.75, 1.05), 2 if lod == 0 else 1)
 	sb.commit(mesh)
 	return mesh

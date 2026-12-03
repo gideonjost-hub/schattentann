@@ -237,6 +237,22 @@ func show_settings(back: String) -> void:
 		G.settings["quality"] = qs[i]
 		G.main.apply_quality(qs[i]))
 	box.add_child(q)
+	var rs := OptionButton.new()
+	var scales := [1.0, 0.85, 0.7]
+	for i in 3:
+		rs.add_item(G.L("3D-Auflösung: %d %%", "3D resolution: %d %%") % int(scales[i] * 100.0), i)
+	rs.selected = maxi(0, scales.find(snappedf(float(G.settings.get("render_scale", 1.0)), 0.05)))
+	rs.item_selected.connect(func(i):
+		G.settings["render_scale"] = scales[i]
+		G.main.apply_render_scale())
+	box.add_child(rs)
+	var fs := CheckButton.new()
+	fs.text = G.L("Vollbild (F11)", "Fullscreen (F11)")
+	fs.button_pressed = G.settings.get("fullscreen", false)
+	fs.toggled.connect(func(on):
+		G.settings["fullscreen"] = on
+		G.main.apply_window())
+	box.add_child(fs)
 	var inv := CheckButton.new()
 	inv.text = G.L("Maus-Y umkehren", "Invert mouse Y")
 	inv.button_pressed = G.settings["invert_y"]
