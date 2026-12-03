@@ -45,8 +45,8 @@ func _ready() -> void:
 	mat_bark.set_shader_parameter("normal_tex", load(T + "nor_gl_1k.jpg"))
 	mat_bark.set_shader_parameter("uv_scale", Vector2(1.0, 1.0))
 	mat_bark.set_shader_parameter("tint", Color(0.72, 0.66, 0.6)) # Stämme dunkler, weniger orange
-	mat_needle = _foliage_mat(TreeGen.needle_texture(false), Color(0.9, 0.95, 0.85))
-	mat_pine = _foliage_mat(TreeGen.needle_texture(true), Color(1.0, 1.0, 0.9))
+	mat_needle = _foliage_mat(TreeGen.needle_texture(false), Color(0.85, 1.05, 0.75))
+	mat_pine = _foliage_mat(TreeGen.needle_texture(true), Color(0.92, 1.05, 0.78))
 	for i in 3:
 		near_meshes.append(TreeGen.fir(0, 100 + i))
 		far_meshes.append(TreeGen.fir(1, 100 + i))
@@ -118,7 +118,7 @@ func _scatter() -> void:
 			if edge > 0.3:
 				s *= 1.3
 			var y := Terrain.height_at(x, z) - 0.15
-			var tint := Color.from_hsv(rng.randf_range(0.18, 0.3), rng.randf_range(0.0, 0.25), rng.randf_range(0.8, 1.1))
+			var tint := Color.from_hsv(rng.randf_range(0.22, 0.32), rng.randf_range(0.05, 0.25), rng.randf_range(0.85, 1.1))
 			var r := (0.3 if pine else 0.36) * s
 			var idx := trees.size()
 			trees.append([x, y, z, s, rng.randf() * TAU, type, r, tint])

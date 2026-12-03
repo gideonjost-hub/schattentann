@@ -42,8 +42,8 @@ void fragment() {
 	vec4 na = tex2(needles_a, uvN, m2);
 	vec4 ma = tex2(meadow_a, uvM, m2);
 	vec4 ra = texture(road_a, uvR);
-	ra.rgb = mix(vec3(dot(ra.rgb, vec3(0.3, 0.55, 0.15))), ra.rgb, 0.45) * vec3(0.95, 0.9, 0.82); // Schotter weniger rot
-	ra.rgb *= vec3(0.8, 0.75, 0.66); // erdiger, dunkler
+	ra.rgb = mix(vec3(dot(ra.rgb, vec3(0.3, 0.55, 0.15))), ra.rgb, 0.3) * vec3(0.95, 0.9, 0.82); // Schotter weniger rot
+	ra.rgb *= vec3(0.58, 0.48, 0.38); // dunkles Erdbraun
 	// Fels: zweiseitig projiziert (Hänge), damit er nicht verzerrt
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec2 uvK2 = abs(wn.x) > abs(wn.z) ? wpos.zy / 3.0 : wpos.xy / 3.0;
@@ -53,11 +53,12 @@ void fragment() {
 	ka.rgb = mix(ka.rgb, ka.rgb * vec3(0.7, 0.85, 0.55), smoothstep(0.3, 0.7, m2) * 0.6);
 	// Wiese unter dem Gras grasfarben (Lücken lesen sich als Grasnarbe, nicht als nackte Erde)
 	float lm = dot(ma.rgb, vec3(0.33));
-	ma.rgb = mix(ma.rgb, vec3(lm) * vec3(0.66, 0.86, 0.38) * 0.92, 0.68);
+	ma.rgb = mix(ma.rgb, vec3(lm) * vec3(0.6, 0.88, 0.3) * 0.85, 0.72);
 
 	// Waldboden = Laub oder Nadeln, großflächig wechselnd
 	float needle_w = smoothstep(0.38, 0.62, m);
 	vec3 forest = mix(la.rgb, na.rgb, needle_w);
+	forest *= vec3(0.86, 0.76, 0.62); // Waldboden kräftig braun
 	// Schotter/Camp-Boden mit Flecken aus Waldboden (zertreten, nicht einfarbig)
 	ra.rgb = mix(ra.rgb, forest * 0.9, smoothstep(0.45, 0.75, m2) * 0.5);
 	// Höhen aus Helligkeit -> Steine/Laub ragen beim Überblenden heraus

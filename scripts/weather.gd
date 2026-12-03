@@ -16,6 +16,7 @@ var flash := 0.0
 var bolt_t := 10.0
 var wash_t := 0.0
 var rain: GPUParticles3D
+var rain_mat: StandardMaterial3D
 var rain_snd: AudioStreamPlayer
 
 func _ready() -> void:
@@ -46,6 +47,7 @@ func _ready() -> void:
 	m.distance_fade_min_distance = 0.6
 	m.distance_fade_max_distance = 3.5
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	rain_mat = m
 	q.material = m
 	rain.draw_pass_1 = q
 	rain.emitting = false
@@ -143,6 +145,7 @@ func _process(dt: float) -> void:
 	var rk: float = k["rain"]
 	rain.emitting = rk > 0.03
 	rain.amount_ratio = clampf(rk, 0.05, 1.0)
+	rain_mat.albedo_color.a = 0.35 * (1.0 - G.night_factor() * 0.7) # nachts keine leuchtenden Striche
 	if G.player:
 		rain.global_position = G.player.global_position + Vector3(0, 14, 0)
 	var inside: bool = G.player != null and G.player.in_cabin

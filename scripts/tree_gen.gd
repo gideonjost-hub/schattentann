@@ -7,7 +7,7 @@ static func needle_texture(pine := false) -> ImageTexture:
 	var w := 256
 	var h := 128
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var base := Color(0.16, 0.24, 0.13) if not pine else Color(0.22, 0.3, 0.15)
+	var base := Color(0.09, 0.24, 0.08) if not pine else Color(0.14, 0.29, 0.08)
 	img.fill(Color(base.r, base.g, base.b, 0.0)) # helle Füllung gegen dunkle Säume
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7 if not pine else 11
@@ -30,7 +30,7 @@ static func needle_texture(pine := false) -> ImageTexture:
 					for ns in [-1.0, 1.0]:
 						var nd: Vector2 = dir.rotated(ns * rng.randf_range(0.7, 1.2))
 						var nl := rng.randf_range(4.0, 8.0) * (1.0 - float(s) / steps * 0.4)
-						var c := base.lerp(Color(0.3, 0.42, 0.2) if not pine else Color(0.36, 0.45, 0.2), rng.randf() * 0.6)
+						var c := base.lerp(Color(0.2, 0.44, 0.12) if not pine else Color(0.3, 0.48, 0.12), rng.randf() * 0.6)
 						for k in int(nl):
 							_dot(img, p + nd * k, Color(c.r, c.g, c.b, 1.0), 0)
 	# Mittelrippe

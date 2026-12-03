@@ -27,6 +27,9 @@ void sky() {
 	vec3 d = EYEDIR;
 	float h = d.y;
 	vec3 col = mix(hor_col, top_col, pow(clamp(h, 0.0, 1.0), 0.45));
+	// Dämmerung: Mischband zwischen Blau und Orange warm-grau statt lila
+	float sl = dot(col, vec3(0.3, 0.59, 0.11));
+	col = mix(col, vec3(sl) * vec3(1.08, 0.99, 0.86), dusk * 0.5 * (1.0 - night));
 	col = mix(col, ground_col, smoothstep(0.0, -0.08, h));
 
 	// Sonne: Hof + Scheibe

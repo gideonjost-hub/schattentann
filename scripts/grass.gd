@@ -30,7 +30,7 @@ func _ready() -> void:
 	grass_mat.set_shader_parameter("alpha_cut", 0.4)
 	grass_mat.set_shader_parameter("wind", 0.6)
 	grass_mat.set_shader_parameter("wind_height", 0.9)
-	grass_mat.set_shader_parameter("tint", Color(0.72, 0.94, 0.55))
+	grass_mat.set_shader_parameter("tint", Color(0.6, 0.86, 0.42))
 	grass_mat.set_shader_parameter("translucency", 0.5)
 	grass_mat.set_shader_parameter("fade", 8.0)
 	fern_mat = ShaderMaterial.new()
