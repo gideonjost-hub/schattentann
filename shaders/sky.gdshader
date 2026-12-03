@@ -36,6 +36,8 @@ void sky() {
 	float sd = dot(d, sun_dir);
 	float sun_vis = smoothstep(-0.12, 0.02, sun_dir.y);
 	col += sun_col * pow(max(sd, 0.0), 6.0) * (0.25 + dusk * 0.6) * sun_vis;
+	// Dämmerung: breites goldenes Leuchten auf der Sonnenseite + heller Kern
+	col += sun_col * (pow(max(sd, 0.0), 2.5) * 0.45 + pow(max(sd, 0.0), 40.0) * 0.8) * dusk * sun_vis * (1.0 - night);
 	col += sun_col * pow(max(sd, 0.0), 200.0) * 1.5 * sun_vis;
 	col += sun_col * smoothstep(0.99955, 0.9998, sd) * 30.0 * sun_vis;
 

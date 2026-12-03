@@ -68,7 +68,7 @@ func _mmi(mesh: Mesh, mat: Material, shadows: bool) -> MultiMeshInstance3D:
 
 func set_quality(q: String) -> void:
 	radius = {"niedrig": 22.0, "mittel": 32.0, "hoch": 42.0, "ultra": 55.0}[q]
-	per_m2 = {"niedrig": 1.2, "mittel": 2.0, "hoch": 2.6, "ultra": 3.2}[q]
+	per_m2 = {"niedrig": 1.3, "mittel": 2.4, "hoch": 3.1, "ultra": 3.8}[q]
 	fern_r = {"niedrig": 25.0, "mittel": 38.0, "hoch": 48.0, "ultra": 60.0}[q]
 	grass_mat.set_shader_parameter("lod_far", radius)
 	fern_mat.set_shader_parameter("lod_far", fern_r)

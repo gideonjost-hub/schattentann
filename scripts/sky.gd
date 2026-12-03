@@ -47,9 +47,9 @@ func _ready() -> void:
 	env.tonemap_white = 4.0 # helle Flächen nicht ausbrennen
 	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.6
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.2
+	env.glow_intensity = 0.8
+	env.glow_bloom = 0.07
+	env.glow_hdr_threshold = 1.0
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_sky_affect = 0.25
@@ -151,13 +151,13 @@ func _process(dt: float) -> void:
 	# Nebel: Distanz (Ferne) + volumetrisch (Lichtkegel der Lampe)
 	var hor_l := hor.get_luminance()
 	var hor_c := hor.lerp(Color(hor_l * 0.95, hor_l, hor_l * 1.05), cloud_k * 0.75) # bedeckt: grauer Dunst statt Abendglut
-	hor_c = hor_c.lerp(Color(0.8, 0.78, 0.66), 0.35 * (1.0 - nf)) # Tagdunst warm statt blaugrau
+	hor_c = hor_c.lerp(Color(0.78, 0.8, 0.8), 0.2 * (1.0 - nf)) # Tagdunst neutral statt blaugrau
 	env.fog_light_color = hor_c.lerp(Color(0.03, 0.045, 0.08), nf * 0.6)
 	env.fog_density = lerpf(0.0007, 0.005, nf) + fog_k * 0.025
 	env.fog_height = -10.0
 	env.fog_height_density = 0.0
-	var haze := lerpf(0.003, 0.012, dusk) * (1.0 - nf) * (1.0 - cloud_k * 0.6) # Lichtstrahlen durch die Kronen
+	var haze := lerpf(0.0012, 0.012, dusk) * (1.0 - nf) * (1.0 - cloud_k * 0.6) # Lichtstrahlen durch die Kronen
 	env.volumetric_fog_density = haze + lerpf(0.0, 0.016, nf) + fog_k * 0.03
-	env.volumetric_fog_albedo = Color(0.95, 0.9, 0.8).lerp(Color(0.86, 0.88, 0.9), cloud_k).lerp(Color(0.85, 0.88, 0.92), nf)
+	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92).lerp(Color(0.95, 0.88, 0.75), dusk).lerp(Color(0.86, 0.88, 0.9), cloud_k).lerp(Color(0.85, 0.88, 0.92), nf)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_ambient_inject = lerpf(0.0, 0.12, nf)
