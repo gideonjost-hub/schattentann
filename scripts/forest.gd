@@ -44,6 +44,7 @@ func _ready() -> void:
 	mat_bark.set_shader_parameter("albedo_tex", load(T + "Diffuse_1k.jpg"))
 	mat_bark.set_shader_parameter("normal_tex", load(T + "nor_gl_1k.jpg"))
 	mat_bark.set_shader_parameter("uv_scale", Vector2(1.0, 1.0))
+	mat_bark.set_shader_parameter("tint", Color(0.72, 0.66, 0.6)) # Stämme dunkler, weniger orange
 	mat_needle = _foliage_mat(TreeGen.needle_texture(false), Color(0.9, 0.95, 0.85))
 	mat_pine = _foliage_mat(TreeGen.needle_texture(true), Color(1.0, 1.0, 0.9))
 	for i in 3:

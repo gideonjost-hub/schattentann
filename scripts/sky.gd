@@ -133,24 +133,26 @@ func _process(dt: float) -> void:
 	light.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD)
 	if use_moon:
 		light.light_color = Color(0.55, 0.66, 1.0)
-		light.light_energy = 0.11 * smoothstep(0.55, 0.85, nf) * (1.0 - cloud_k * 0.6)
+		light.light_energy = 0.2 * smoothstep(0.55, 0.85, nf) * (1.0 - cloud_k * 0.6)
 	else:
 		light.light_color = sun_c
 		light.light_energy = 2.2 * smoothstep(-0.02, 0.22, elev) * (1.0 - cloud_k * 0.65) * (1.0 - nf)
 	light.shadow_enabled = light.light_energy > 0.02
 	light.light_energy += flash * 2.0
 
-	env.ambient_light_sky_contribution = 1.0
+	env.ambient_light_color = Color(0.32, 0.42, 0.66) # Mondlicht-Grundton
+	env.ambient_light_sky_contribution = lerpf(1.0, 0.45, nf)
 	env.ambient_light_energy = lerpf(1.0, 0.55, nf) + flash * 2.0
 	env.background_energy_multiplier = lerpf(1.0, 0.8, nf)
 	env.tonemap_exposure = lerpf(1.0, 1.6, nf) # Dämmerungssehen
-	env.adjustment_saturation = lerpf(1.0, 0.55, nf) * (1.0 - cloud_k * 0.15)
+	env.adjustment_saturation = lerpf(1.08, 0.8, nf) * (1.0 - cloud_k * 0.15)
 	# Nebel: Distanz (Ferne) + volumetrisch (Lichtkegel der Lampe)
-	env.fog_light_color = hor.lerp(Color(0.02, 0.025, 0.035), nf * 0.5)
+	env.fog_light_color = hor.lerp(Color(0.03, 0.045, 0.08), nf * 0.6)
 	env.fog_density = lerpf(0.0007, 0.005, nf) + fog_k * 0.025
 	env.fog_height = -10.0
 	env.fog_height_density = 0.0
-	env.volumetric_fog_density = lerpf(0.0, 0.016, nf) + fog_k * 0.03
-	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92)
+	var haze := lerpf(0.005, 0.014, dusk) * (1.0 - nf) # Lichtstrahlen durch die Kronen
+	env.volumetric_fog_density = haze + lerpf(0.0, 0.016, nf) + fog_k * 0.03
+	env.volumetric_fog_albedo = Color(0.95, 0.9, 0.8).lerp(Color(0.85, 0.88, 0.92), nf)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_ambient_inject = lerpf(0.0, 0.12, nf)

@@ -91,7 +91,7 @@ func toggle_flash() -> void:
 	Sfx.play2d("click", -12.0)
 
 func damage(amount: float, from: Vector3 = Vector3.INF) -> void:
-	if G.over:
+	if G.over or (is_instance_valid(G.dev) and G.dev.god):
 		return
 	var dmg := amount * float(G.D["dmg"])
 	hp -= dmg

@@ -43,14 +43,23 @@ void fragment() {
 	vec4 ma = tex2(meadow_a, uvM, m2);
 	vec4 ra = texture(road_a, uvR);
 	ra.rgb = mix(vec3(dot(ra.rgb, vec3(0.3, 0.55, 0.15))), ra.rgb, 0.45) * vec3(0.95, 0.9, 0.82); // Schotter weniger rot
+	ra.rgb *= vec3(0.8, 0.75, 0.66); // erdiger, dunkler
 	// Fels: zweiseitig projiziert (Hänge), damit er nicht verzerrt
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec2 uvK2 = abs(wn.x) > abs(wn.z) ? wpos.zy / 3.0 : wpos.xy / 3.0;
 	vec4 ka = mix(texture(rock_a, uvK), texture(rock_a, uvK2), smoothstep(0.55, 0.8, 1.0 - wn.y));
+	// Fels entsättigt und bemoost (sonst rosa Hänge in der Ferne)
+	ka.rgb = mix(vec3(dot(ka.rgb, vec3(0.3, 0.55, 0.15))), ka.rgb, 0.35) * vec3(0.86, 0.9, 0.82);
+	ka.rgb = mix(ka.rgb, ka.rgb * vec3(0.7, 0.85, 0.55), smoothstep(0.3, 0.7, m2) * 0.6);
+	// Wiese unter dem Gras grasfarben (Lücken lesen sich als Grasnarbe, nicht als nackte Erde)
+	float lm = dot(ma.rgb, vec3(0.33));
+	ma.rgb = mix(ma.rgb, vec3(lm) * vec3(0.95, 1.08, 0.55) * 1.05, 0.55);
 
 	// Waldboden = Laub oder Nadeln, großflächig wechselnd
 	float needle_w = smoothstep(0.38, 0.62, m);
 	vec3 forest = mix(la.rgb, na.rgb, needle_w);
+	// Schotter/Camp-Boden mit Flecken aus Waldboden (zertreten, nicht einfarbig)
+	ra.rgb = mix(ra.rgb, forest * 0.9, smoothstep(0.45, 0.75, m2) * 0.5);
 	// Höhen aus Helligkeit -> Steine/Laub ragen beim Überblenden heraus
 	float hF = dot(forest, vec3(0.33)), hM = dot(ma.rgb, vec3(0.33)), hR = dot(ra.rgb, vec3(0.33)), hK = dot(ka.rgb, vec3(0.33));
 	vec4 w = splat * (vec4(hF, hM, hR, hK) + 0.35);

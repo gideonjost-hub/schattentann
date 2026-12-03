@@ -40,7 +40,7 @@ func Lp(pair: Array) -> String:
 # ---------- Einstellungen ----------
 const SETTINGS_PATH := "user://settings.cfg"
 var settings := {"sens": 1.0, "fov": 72.0, "invert_y": false, "captions": false, "quality": "mittel", "lang": "de", "fullscreen": false, "render_scale": 1.0,
-	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7}
+	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7, "dev": false}
 
 # ---------- Systeme (werden von main.gd gesetzt) ----------
 var main: Node3D
@@ -60,6 +60,7 @@ var wildlife: Node
 var hunt: Node
 var menu: Node
 var runlog: Node
+var dev: Node # Entwicklermodus (devmode.gd)
 
 # ---------- Zustand ----------
 var time := START_TIME

@@ -30,7 +30,7 @@ func _ready() -> void:
 	grass_mat.set_shader_parameter("alpha_cut", 0.4)
 	grass_mat.set_shader_parameter("wind", 0.6)
 	grass_mat.set_shader_parameter("wind_height", 0.9)
-	grass_mat.set_shader_parameter("tint", Color(0.82, 0.86, 0.7))
+	grass_mat.set_shader_parameter("tint", Color(0.8, 0.92, 0.6))
 	grass_mat.set_shader_parameter("translucency", 0.5)
 	grass_mat.set_shader_parameter("fade", 8.0)
 	fern_mat = ShaderMaterial.new()
@@ -68,7 +68,7 @@ func _mmi(mesh: Mesh, mat: Material, shadows: bool) -> MultiMeshInstance3D:
 
 func set_quality(q: String) -> void:
 	radius = {"niedrig": 22.0, "mittel": 32.0, "hoch": 42.0, "ultra": 55.0}[q]
-	per_m2 = {"niedrig": 0.8, "mittel": 1.2, "hoch": 1.5, "ultra": 1.8}[q]
+	per_m2 = {"niedrig": 1.2, "mittel": 2.0, "hoch": 2.6, "ultra": 3.2}[q]
 	fern_r = {"niedrig": 25.0, "mittel": 38.0, "hoch": 48.0, "ultra": 60.0}[q]
 	grass_mat.set_shader_parameter("lod_far", radius)
 	fern_mat.set_shader_parameter("lod_far", fern_r)
@@ -84,12 +84,12 @@ func _clump(seed_v: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var a0 := rng.randf() * TAU
-	for b in 3:
-		var a := a0 + b * PI / 3.0 + rng.randf_range(-0.2, 0.2)
+	for b in 4:
+		var a := a0 + b * PI / 4.0 + rng.randf_range(-0.2, 0.2)
 		var dir := Vector3(cos(a), 0, sin(a))
 		var bend := Vector3(-dir.z, 0, dir.x) * rng.randf_range(-0.18, 0.18)
-		var h := rng.randf_range(0.42, 0.72)
-		var w := rng.randf_range(0.55, 0.85)
+		var h := rng.randf_range(0.5, 0.88)
+		var w := rng.randf_range(0.65, 0.95)
 		var u0 := rng.randf_range(0.0, 0.45)
 		var u1 := u0 + 0.55
 		var v0 := 0.03
@@ -122,12 +122,12 @@ func _grass_weight(x: float, z: float) -> float:
 	if Terrain.road_dist(x, z) < 2.6:
 		return 0.0
 	var dc := Vector2(x - G.CAMP.x, z - G.CAMP.y).length()
-	if dc < 11.0:
+	if dc < 9.5:
 		return 0.0
 	if dc < 45.0:
 		w = maxf(w, 0.9)
 	if dc < 16.0:
-		w *= 0.3
+		w *= 0.55
 	if Vector2(x - G.HUT.x, z - G.HUT.y).length() < 7.0:
 		return 0.0
 	if Terrain.height_at(x, z) < G.WATER + 0.15:
@@ -153,8 +153,9 @@ func _cell_data(key: Vector2i) -> Array:
 		var y := Terrain.height_at(x, z)
 		var s := rng.randf_range(0.7, 1.25)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s))
-		var dry := rng.randf_range(0.0, 0.35)
-		var c := Color(1.0, 1.0, 1.0).lerp(Color(1.25, 1.05, 0.65), dry)
+		var dry := rng.randf_range(0.0, 1.0)
+		dry = dry * dry * 0.7 # meist grün, einzelne goldene Büschel
+		var c := Color(0.95, 1.0, 0.95).lerp(Color(1.3, 1.05, 0.55), dry) * rng.randf_range(0.85, 1.1)
 		out[rng.randi() % out.size()].append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, c.r, c.g, c.b, 1.0]))
 	cache[key] = out
 	return out
@@ -200,8 +201,10 @@ func refresh(pos: Vector3, force := false) -> void:
 			if Vector2(dx, dz).length() * CELL > radius + CELL:
 				continue
 			var d := _cell_data(cell + Vector2i(dx, dz))
+			var far := Vector2(dx, dz).length() * CELL > radius * 0.55 # außen nur jedes zweite Büschel
 			for i in d.size():
-				bufs[i].append_array(d[i])
+				var src: PackedFloat32Array = d[i]
+				bufs[i].append_array(src.slice(0, (src.size() / 32) * 16) if far else src)
 	var rf := int(ceil(fern_r / CELL))
 	for dz in range(-rf, rf + 1):
 		for dx in range(-rf, rf + 1):

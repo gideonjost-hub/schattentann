@@ -263,6 +263,15 @@ func show_settings(back: String) -> void:
 	cap.button_pressed = G.settings["captions"]
 	cap.toggled.connect(func(on): G.settings["captions"] = on)
 	box.add_child(cap)
+	var dv := CheckButton.new()
+	dv.text = G.L("Entwicklermodus (F9)", "Developer mode (F9)")
+	dv.button_pressed = bool(G.settings.get("dev", false))
+	dv.toggled.connect(func(on):
+		if is_instance_valid(G.dev):
+			G.dev.toggle(on)
+		else:
+			G.settings["dev"] = on)
+	box.add_child(dv)
 	_btn(G.L("Sprache: Deutsch", "Language: English"), func():
 		_set_lang("en" if G.lang == "de" else "de")
 		show_settings(_back))
@@ -289,6 +298,10 @@ func show_pause() -> void:
 	_btn(G.L("Einstellungen", "Settings"), func(): show_settings("pause"))
 	_btn(G.L("Hauptmenü", "Main menu"), func(): G.main.to_title())
 	_btn(G.L("Beenden", "Quit"), func(): get_tree().quit())
+	if is_instance_valid(G.dev) and G.dev.on:
+		_gap()
+		_text(G.L("Entwickler-Werkzeuge (F9)", "Developer tools (F9)"), 14, Color(1.0, 0.45, 0.4))
+		G.dev.add_buttons(box)
 
 # ---------------- Ende ----------------
 func show_end(win: bool, kind: String) -> void:

@@ -53,7 +53,7 @@ func _ready() -> void:
 	add_child(scares)
 	var hud := preload("res://scripts/hud.gd").new()
 	add_child(hud)
-	for s in ["runlog", "items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt", "birds"]:
+	for s in ["runlog", "items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt", "birds", "devmode"]:
 		var n: Node = load("res://scripts/%s.gd" % s).new()
 		n.name = s.capitalize()
 		world.add_child(n)

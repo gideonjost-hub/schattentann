@@ -468,6 +468,8 @@ func _draw_map() -> void:
 	var s := Vector2(-f.y, f.x)
 	var tri := PackedVector2Array([pp + f * 11.0, pp - f * 6.0 + s * 6.0, pp - f * 6.0 - s * 6.0])
 	d.draw_colored_polygon(tri, Color(0.95, 0.95, 0.95))
+	if is_instance_valid(G.dev):
+		G.dev.draw_map(d, _w2m)
 	tri.append(tri[0])
 	d.draw_polyline(tri, Color(0, 0, 0), 1.5)
 	d.draw_string(font, Vector2(8, MAP_PX - 10), G.L("[M] schließen · Norden oben", "[M] close · north up"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)

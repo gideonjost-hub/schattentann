@@ -184,7 +184,7 @@ func _build_fire(c: Vector3) -> void:
 	sct.curve = sc
 	fm.scale_curve = sct
 	var cr := Gradient.new()
-	cr.set_color(0, Color(1.0, 0.85, 0.5, 1.0))
+	cr.set_color(0, Color(1.0, 0.72, 0.35, 0.9))
 	cr.add_point(0.4, Color(1.0, 0.45, 0.1, 0.8))
 	cr.set_color(cr.get_point_count() - 1, Color(0.4, 0.08, 0.02, 0.0))
 	var crt := GradientTexture1D.new()
@@ -197,7 +197,7 @@ func _build_fire(c: Vector3) -> void:
 	fd.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	fd.vertex_color_use_as_albedo = true
 	fd.albedo_texture = _radial_tex(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
-	fd.albedo_color = Color(2.2, 2.0, 1.8)
+	fd.albedo_color = Color(1.15, 0.78, 0.5)
 	fd.disable_receive_shadows = true
 	flames = _particles(48, 0.9, fm, 0.55, fd)
 	flames.global_position = c + Vector3(0, 0.15, 0)
