@@ -23,6 +23,14 @@ Quelle: [Poly Haven](https://polyhaven.com) – Auflösung jeweils 1k.
 | grass_medium_02 | Halm-Atlas für Grasbüschel | https://polyhaven.com/a/grass_medium_02 |
 | rock_moss_set_01 | Felsen | https://polyhaven.com/a/rock_moss_set_01 |
 | tree_stump_01 | Baumstümpfe | https://polyhaven.com/a/tree_stump_01 |
+| tree_stump_02 | Baumstümpfe (zweite Form) | https://polyhaven.com/a/tree_stump_02 |
+| shrub_02 | Jungweiden/Büsche am Waldrand | https://polyhaven.com/a/shrub_02 |
+| shrub_03 | kleine Jungpflanzen | https://polyhaven.com/a/shrub_03 |
+| shrub_04 | Bodenbusch im Wald | https://polyhaven.com/a/shrub_04 |
+| weed_plant_02 | Wildkraut | https://polyhaven.com/a/weed_plant_02 |
+| nettle_plant | Brennnesseln | https://polyhaven.com/a/nettle_plant |
+| dry_branches_medium_01 | Totholz (Äste) | https://polyhaven.com/a/dry_branches_medium_01 |
+| dead_tree_trunk | liegende Stämme | https://polyhaven.com/a/dead_tree_trunk |
 
 ## Per Code erzeugt
 
