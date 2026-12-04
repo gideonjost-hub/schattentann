@@ -1,7 +1,10 @@
-// Malfilter (Kuwahara, 4 Quadranten): glättet feine Details zu Farbflächen mit erhaltenen Kanten – wirkt wie Pinselstriche.
+// Malfilter (Kuwahara, 4 Quadranten), sanft: nur teilweise mit dem Original gemischt und danach nachgeschärft,
+// damit Flächen leicht gemalt wirken, Kanten und feine Details (Halme, Zweige, Gewehr) aber scharf bleiben.
 shader_type canvas_item;
 uniform sampler2D scr : hint_screen_texture, filter_linear_mipmap;
-uniform int radius = 3;
+uniform int radius = 2;
+uniform float strength = 0.5; // Anteil des Pinsel-Effekts
+uniform float sharpen = 0.55; // Nachschärfen (Unschärfemaske aus den 4 Nachbarn)
 
 void fragment() {
 	vec2 px = SCREEN_PIXEL_SIZE;
@@ -24,15 +27,19 @@ void fragment() {
 		}
 	}
 	float best = 1e9;
-	vec3 col = vec3(0.0);
+	vec3 kuw = vec3(0.0);
 	for (int q = 0; q < 4; q++) {
 		vec3 m = mean[q] / n;
 		vec3 v = abs(sq[q] / n - m * m);
 		float s = v.r + v.g + v.b;
 		if (s < best) {
 			best = s;
-			col = m;
+			kuw = m;
 		}
 	}
-	COLOR = vec4(col, 1.0);
+	vec3 orig = texture(scr, uv).rgb;
+	vec3 nb = (texture(scr, uv + vec2(px.x, 0.0)).rgb + texture(scr, uv - vec2(px.x, 0.0)).rgb
+		+ texture(scr, uv + vec2(0.0, px.y)).rgb + texture(scr, uv - vec2(0.0, px.y)).rgb) * 0.25;
+	vec3 col = mix(orig, kuw, strength) + (orig - nb) * sharpen;
+	COLOR = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

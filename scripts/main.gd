@@ -188,8 +188,8 @@ func apply_paint() -> void:
 		_paint.add_child(cr)
 		add_child(_paint)
 	_paint.visible = bool(G.settings.get("paint", true))
-	# Pinselgröße mit der Auflösung: 720p -> 2, 1080p -> 3, 1440p -> 4
-	_paint_mat.set_shader_parameter("radius", clampi(roundi(get_viewport().get_visible_rect().size.y / 340.0), 2, 4))
+	# Pinselgröße mit der Auflösung: bis 1080p -> 2, 1440p -> 3
+	_paint_mat.set_shader_parameter("radius", clampi(roundi(get_viewport().get_visible_rect().size.y / 480.0), 2, 3))
 
 ## 3D-Auflösung (FSR 1 hochskaliert): 100 / 85 / 70 %; „niedrig“ höchstens 80 %
 func apply_render_scale() -> void:
