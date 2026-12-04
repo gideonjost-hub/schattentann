@@ -60,7 +60,7 @@ func _ready() -> void:
 	env.volumetric_fog_length = 70.0
 	env.volumetric_fog_detail_spread = 1.5
 	env.volumetric_fog_gi_inject = 0.0
-	env.volumetric_fog_anisotropy = 0.0 # kein heller Schleier gegen die Sonne
+	env.volumetric_fog_anisotropy = 0.35 # Lichtstrahlen durch die Kronen, zur Sonne hin heller
 	env.fog_aerial_perspective = 0.35 # Ferne nimmt die Himmelsfarbe an (bläulich statt beige)
 	env.adjustment_enabled = true
 	we = WorldEnvironment.new()
@@ -73,7 +73,22 @@ func _ready() -> void:
 	light.shadow_blur = 1.5
 	light.shadow_bias = 0.04
 	light.shadow_normal_bias = 1.5
+	light.light_volumetric_fog_energy = 1.0
 	add_child(light)
+	# Bodennebel: flache Nebelschicht um den Spieler (nachts, Dämmerung, Morgen), dicht am Boden, nach oben dünn
+	mist = FogVolume.new()
+	mist.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+	mist.size = Vector3(140, 7, 140)
+	mist_mat = FogMaterial.new()
+	mist_mat.density = 0.0
+	mist_mat.height_falloff = 0.9
+	mist_mat.albedo = Color(0.85, 0.9, 1.0)
+	mist_mat.edge_fade = 0.4
+	mist.material = mist_mat
+	add_child(mist)
+
+var mist: FogVolume
+var mist_mat: FogMaterial
 
 ## Grafikstufe: niedrig / mittel / hoch / ultra
 func apply_quality(q: String) -> void:
@@ -114,7 +129,7 @@ func _process(dt: float) -> void:
 		top = top.lerp(Color(0.6, 0.65, 0.8), flash)
 		hor = hor.lerp(Color(0.7, 0.72, 0.85), flash)
 		flash = maxf(0.0, flash - dt * 3.0)
-	var sun_c := Color(1.0, 0.92, 0.8).lerp(Color(1.0, 0.55, 0.28), dusk)
+	var sun_c := Color(1.0, 0.9, 0.74).lerp(Color(1.0, 0.52, 0.24), dusk) # warm gegen kühlen Himmel (Comic-Kontrast)
 	mat.set_shader_parameter("top_col", top)
 	mat.set_shader_parameter("hor_col", hor)
 	mat.set_shader_parameter("ground_col", hor.darkened(0.6))
@@ -139,7 +154,7 @@ func _process(dt: float) -> void:
 		light.light_energy = 0.2 * smoothstep(0.55, 0.85, nf) * (1.0 - cloud_k * 0.6)
 	else:
 		light.light_color = sun_c
-		light.light_energy = 2.4 * smoothstep(-0.02, 0.22, elev) * (1.0 - cloud_k * 0.65) * (1.0 - nf)
+		light.light_energy = 2.6 * smoothstep(-0.02, 0.22, elev) * (1.0 - cloud_k * 0.65) * (1.0 - nf)
 	light.shadow_enabled = light.light_energy > 0.02
 	light.light_energy += flash * 2.0
 
@@ -158,8 +173,17 @@ func _process(dt: float) -> void:
 	env.fog_density = lerpf(0.0007, 0.005, nf) + fog_k * 0.025
 	env.fog_height = -10.0
 	env.fog_height_density = 0.0
-	var haze := lerpf(0.0005, 0.01, dusk) * (1.0 - nf) * (1.0 - cloud_k * 0.6) # Lichtstrahlen durch die Kronen
+	var haze := lerpf(0.002, 0.006, dusk) * (1.0 - nf) * (1.0 - cloud_k * 0.6) # Lichtstrahlen durch die Kronen
 	env.volumetric_fog_density = haze + lerpf(0.0, 0.009, nf) + fog_k * 0.014
 	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92).lerp(Color(0.95, 0.88, 0.75), dusk).lerp(Color(0.86, 0.88, 0.9), cloud_k).lerp(Color(0.85, 0.88, 0.92), nf)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_ambient_inject = lerpf(0.0, 0.12, nf)
+	# Bodennebel: nachts und im Morgengrauen dicht, tagsüber weg
+	var morning := smoothstep(4.0, 6.0, h) * smoothstep(9.5, 7.0, h)
+	var md := maxf(nf * 0.03, morning * 0.014) + dusk * 0.006 + fog_k * 0.03
+	mist_mat.density = md
+	mist.visible = md > 0.002 and env.volumetric_fog_enabled
+	if G.player:
+		var pp: Vector3 = G.player.global_position
+		mist.global_position = Vector3(pp.x, pp.y + 1.2, pp.z)
+	mist_mat.albedo = Color(0.85, 0.9, 1.0).lerp(Color(1.0, 0.88, 0.75), morning * (1.0 - nf))

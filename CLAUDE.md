@@ -26,6 +26,10 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 - Baumtexturen und Fernansichten sind gemalt (`tools/paint.gd` → `assets/textures/painted/`); Baumtypen 0–2 Fichte, 3–4 Kiefer, 5 Laubbaum (Herbstfarbe je Instanz).
 - Laub-Shader: Inhalt in `shaders/foliage.gdshaderinc` mit eigenem `light()` (weiche Lichtkante, warm/kühl, Gegenlicht); `foliage.gdshader` mit Kantenglättung (nahe Bäume, Farn), `foliage_noaa.gdshader` ohne (Gras, ferne Bäume – spart bei WQHD ~5 ms).
 - Malfilter `shaders/paint.gdshader` (Einstellung „Malfilter“, an): sanft, halb gemischt + nachgeschärft; nicht stärker machen, sonst wirkt das Bild unscharf.
+- Comic-Stil-Schicht (bunt-verspielt bei Tag, filmisch-gruselig bei Nacht): `scripts/style.gd` (Knoten „Style“ in main) behandelt jeden neuen MeshInstance3D – BoxMesh → Quader mit runden Kanten (nur ohne Textur oder triplanar), Materialien mit Lambert-Wrap, Randlicht, kräftigerer Farbe; Meta `nostyle` am Knoten/Material schließt aus.
+- Camp-Farben kräftig: Bauwagen rot mit weißen Rahmen, Pickup türkis, Zelt orange, Generator gelb.
+- `paint.gdshader` ist auch das Stil-Grading (immer an): kühle Schatten, warme Lichter, Vibrance, Vignette, nachts Filmkorn; der Malfilter ist darin nur der abschaltbare Teil (`paint_on`).
+- Licht: Volumen-Nebel mit Anisotropie 0.35 (Lichtstrahlen zur Sonne), Bodennebel als FogVolume um den Spieler (nachts, Morgengrauen, Wetter) in `sky.gd`.
 - Ziel: Ultra bei 1440p ≥ 60 FPS (zuletzt ~64 FPS beim Laufen).
 
 ## Regeln

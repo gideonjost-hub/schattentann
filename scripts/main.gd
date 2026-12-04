@@ -18,7 +18,10 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	G.main = self
-	quality = args.get("q", G.settings["quality"])
+	var style: Node = preload("res://scripts/style.gd").new() # vor allem anderen: sieht jeden neuen Mesh-Knoten
+	style.name = "Style"
+	add_child(style)
+	quality =args.get("q", G.settings["quality"])
 	G.settings["quality"] = quality
 	sky = preload("res://scripts/sky.gd").new()
 	add_child(sky)
@@ -172,7 +175,7 @@ func apply_quality(q: String) -> void:
 	apply_render_scale()
 	apply_paint()
 
-## Malfilter (Pinselstil, shaders/paint.gdshader) über dem 3D-Bild, unter dem HUD
+## Bild-Look (shaders/paint.gdshader) über dem 3D-Bild, unter dem HUD: Malfilter (Einstellung) + Stil-Grading
 var _paint: CanvasLayer
 var _paint_mat: ShaderMaterial
 func apply_paint() -> void:
@@ -187,7 +190,8 @@ func apply_paint() -> void:
 		cr.material = _paint_mat
 		_paint.add_child(cr)
 		add_child(_paint)
-	_paint.visible = bool(G.settings.get("paint", true))
+	# Ebene bleibt immer an (Stil-Grading, Vignette); nur der Pinsel-Teil ist abschaltbar
+	_paint_mat.set_shader_parameter("paint_on", bool(G.settings.get("paint", true)))
 	# kleiner Pinsel in jeder Auflösung (sanfter Filter; Radius 3 kostet bei 1440p fast doppelt so viel)
 	_paint_mat.set_shader_parameter("radius", 2)
 
@@ -257,6 +261,12 @@ func _apply_debug_args() -> void:
 
 func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("player_pos", G.player.global_position)
+	if _paint_mat:
+		var nf := G.night_factor()
+		_paint_mat.set_shader_parameter("night", nf)
+		_paint_mat.set_shader_parameter("vignette", lerpf(0.3, 0.55, nf))
+		_paint_mat.set_shader_parameter("grain", 0.03 * nf)
+		_paint_mat.set_shader_parameter("time", G.clock)
 	if G.running and not G.paused and not G.over:
 		G.clock += dt
 		if not args.has("shot"):

@@ -38,7 +38,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	body = StaticBody3D.new()
 	body.collision_layer = 3
 	add_child(body)
-	var wall: StandardMaterial3D = camp._planks(Color(0.42, 0.55, 0.38))
+	var wall: StandardMaterial3D = camp._planks(Color(0.95, 0.3, 0.2)) # rot gestrichen (Comic-Stil)
 	var inner: StandardMaterial3D = camp._planks(Color(0.75, 0.62, 0.45))
 	var floor_m: StandardMaterial3D = camp._planks(Color(0.45, 0.34, 0.25))
 	var dark: StandardMaterial3D = camp._mat(Color(0.08, 0.08, 0.08))
@@ -80,7 +80,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	win_mat.emission = Color(1.0, 0.75, 0.4)
 	win_mat.emission_energy_multiplier = 0.0
 	set_meta("win_mat", win_mat)
-	var trim: StandardMaterial3D = camp._mat(Color(0.85, 0.83, 0.76))
+	var trim: StandardMaterial3D = camp._mat(Color(0.96, 0.95, 0.9))
 	for w in [[-1.6, 1.0], [0.1, 1.0], [-1.5, -1.0]]: # x, Seite (+1 vorne, −1 hinten)
 		for s in [1.0, -1.0]: # außen/innen
 			var z: float = w[1] * (WID * 0.5 + 0.012 * s - (T * 2.0 if s < 0.0 else 0.0))
@@ -93,7 +93,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	add_child(hinge)
 	hinge.position = Vector3(DOOR_X - DW * 0.5, FY, WID * 0.5)
 	hinge.rotation.y = -1.75
-	var leaf := _box(Vector3(DW, DH, 0.05), camp._mat(Color(0.12, 0.09, 0.07)), Vector3(DW * 0.5, DH * 0.5, 0))
+	var leaf := _box(Vector3(DW, DH, 0.05), camp._mat(Color(0.82, 0.62, 0.22)), Vector3(DW * 0.5, DH * 0.5, 0))
 	remove_child(leaf)
 	hinge.add_child(leaf)
 	# Treppe: sichtbare Stufen + Rampe als Kollision

@@ -33,11 +33,11 @@ func _ready() -> void:
 	_build_pickup(c + Vector3(-5.0, 0, -10.0), 1.9)
 	cabin = _build_cabin(c + Vector3(9.0, 0, -6.0), -0.35)
 	crate_pos = c + Vector3(3.5, 0, 4.5)
-	_box(crate_pos + Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.7), _planks(Color(0.55, 0.42, 0.3)), 0.4, true)
+	_box(crate_pos + Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.7), _planks(Color(0.85, 0.62, 0.38)), 0.4, true)
 	pile_pos = c + Vector3(-4.5, 0, 6.0)
 	_build_pile(pile_pos)
 	gen_pos = c + Vector3(13.0, 0, -1.0)
-	_box(gen_pos + Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 0.6), _mat(Color(0.75, 0.45, 0.1), 0.6), 0.0, true)
+	_box(gen_pos + Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 0.6), _mat(Color(0.98, 0.74, 0.1), 0.5), 0.0, true)
 	G.camp = self
 	call_deferred("_register")
 
@@ -134,7 +134,7 @@ func _particles(amount: int, life: float, mat: ParticleProcessMaterial, size: fl
 
 func _build_fire(c: Vector3) -> void:
 	# Steinring + Scheite
-	var stone := _mat(Color(0.35, 0.34, 0.32), 0.95)
+	var stone := _mat(Color(0.36, 0.35, 0.34), 0.9)
 	for i in 11:
 		var a := TAU * i / 11.0
 		var s := MeshInstance3D.new()
@@ -264,7 +264,7 @@ func _build_fire(c: Vector3) -> void:
 ## Firstzelt: Stoffbahnen mit leichtem Durchhang, Giebel hinten zu, vorne halb offene Tür,
 ## Stangen + Firststange, Bodenplane, Spannleinen mit Heringen
 func _build_tent(p: Vector3, rot: float) -> void:
-	var cloth := _mat(Color(0.28, 0.33, 0.24), 0.9)
+	var cloth := _mat(Color(0.92, 0.5, 0.12), 0.8) # kräftiges Orange (Comic-Stil)
 	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var dark := _mat(Color(0.04, 0.045, 0.04), 1.0)
 	var root := Node3D.new()
@@ -355,7 +355,7 @@ func _build_tent(p: Vector3, rot: float) -> void:
 	var sb := BoxMesh.new()
 	sb.size = Vector3(W * 2.2, 0.01, L * 2.3)
 	sheet.mesh = sb
-	sheet.material_override = _mat(Color(0.18, 0.22, 0.3), 0.7)
+	sheet.material_override = _mat(Color(0.15, 0.3, 0.6), 0.7)
 	root.add_child(sheet)
 	sheet.position = Vector3(0, 0.01, 0.05)
 	# Spannleinen + Heringe (vom First schräg nach außen)
@@ -406,7 +406,7 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	add_child(root)
 	root.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 	root.rotation.y = rot
-	var paint := _mat(Color(0.4, 0.16, 0.12), 0.55)
+	var paint := _mat(Color(0.12, 0.48, 0.55), 0.4) # Türkis-Lack
 	paint.metallic = 0.3
 	var glass := _mat(Color(0.05, 0.06, 0.07), 0.1)
 	glass.metallic = 0.5
@@ -449,7 +449,7 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	sm.radial_segments = 10
 	sm.rings = 5
 	tarp.mesh = sm
-	tarp.material_override = _mat(Color(0.22, 0.3, 0.2), 0.9)
+	tarp.material_override = _mat(Color(0.2, 0.42, 0.2), 0.9)
 	tarp.position = Vector3(-1.6, 1.15, 0.2)
 	tarp.scale = Vector3(1.3, 0.45, 0.9)
 	root.add_child(tarp)
