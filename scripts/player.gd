@@ -52,13 +52,13 @@ func _ready() -> void:
 	head.add_child(cam)
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.22, -0.2)
-	flash.spot_range = 48.0
+	flash.spot_range = 55.0
 	flash.spot_angle = 24.0
 	flash.spot_angle_attenuation = 0.9
-	flash.spot_attenuation = 1.2
+	flash.spot_attenuation = 0.75 # flacher Abfall: Lichtkegel reicht spürbar weiter
 	flash.light_energy = 0.0
 	flash.light_color = Color(1.0, 0.94, 0.82)
-	flash.light_volumetric_fog_energy = 0.45 # nur ein Hauch Lichtkegel (grobes Nebelraster rauscht sonst)
+	flash.light_volumetric_fog_energy = 0.12 # nur ein Hauch Lichtkegel: mehr macht die Ferne milchig-weiß und verdeckt, was man sucht
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.03
 	flash.light_size = 0.04
