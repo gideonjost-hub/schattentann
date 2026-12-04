@@ -22,38 +22,32 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.add_child(center)
+	# Comic-Karte um den Inhalt (runde Ecken, dicker Rand, Schatten)
+	card = PanelContainer.new()
+	card_sb = UI.box(Color(0.09, 0.1, 0.14, 0.9), UI.INK, 24, 4, 7, 22.0)
+	card_sb.shadow_color = Color(0, 0, 0, 0.45)
+	card_sb.shadow_size = 18
+	card_sb.shadow_offset = Vector2(0, 8)
+	card.add_theme_stylebox_override("panel", card_sb)
+	center.add_child(card)
+	# lange Seiten (Einstellungen bei 720p) scrollen innerhalb der Karte
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	card.add_child(scroll)
 	box = VBoxContainer.new()
 	box.custom_minimum_size = Vector2(520, 0)
-	box.add_theme_constant_override("separation", 10)
-	center.add_child(box)
+	box.add_theme_constant_override("separation", 8)
+	scroll.add_child(box)
 	bg.visible = false
 
+var scroll: ScrollContainer
+
+var card: PanelContainer
+var card_sb: StyleBoxFlat
+const UI := preload("res://scripts/ui_style.gd")
+
 func _make_theme() -> Theme:
-	var t := Theme.new()
-	t.default_font_size = 20
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.16, 0.13, 0.09, 0.92)
-	sb.border_color = Color(0.45, 0.36, 0.22)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = 16
-	sb.content_margin_right = 16
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	var hov := sb.duplicate()
-	hov.bg_color = Color(0.3, 0.22, 0.12, 0.95)
-	hov.border_color = Color(0.85, 0.65, 0.35)
-	var dis := sb.duplicate()
-	dis.bg_color = Color(0.1, 0.09, 0.07, 0.7)
-	t.set_stylebox("normal", "Button", sb)
-	t.set_stylebox("hover", "Button", hov)
-	t.set_stylebox("pressed", "Button", hov)
-	t.set_stylebox("focus", "Button", hov)
-	t.set_stylebox("disabled", "Button", dis)
-	t.set_color("font_color", "Button", Color(0.9, 0.86, 0.76))
-	t.set_color("font_hover_color", "Button", Color(1.0, 0.9, 0.65))
-	t.set_color("font_color", "Label", Color(0.88, 0.84, 0.74))
-	return t
+	return UI.menu_theme()
 
 func is_open() -> bool:
 	return bg.visible
@@ -67,11 +61,15 @@ func _title(text: String, size := 44) -> void:
 	var l := Label.new()
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", Color(0.92, 0.82, 0.62))
+	# dicke gelbe Comic-Überschrift mit schwarzem Rand und Schlagschatten
+	var ls := UI.label_settings(size, UI.ACCENT, maxi(8, size / 5), 1.0)
+	ls.shadow_offset = Vector2(0, maxf(3.0, size / 12.0))
+	ls.shadow_color = Color(0, 0, 0, 0.6)
+	ls.shadow_size = 2
+	l.label_settings = ls
 	box.add_child(l)
 
-func _text(text: String, size := 17, col := Color(0.75, 0.72, 0.64)) -> Label:
+func _text(text: String, size := 17, col := UI.DIM) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -102,6 +100,7 @@ func _open(sname: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	G.paused = G.running
 	_clear()
+	card_sb.bg_color.a = 0.9
 
 func close() -> void:
 	bg.visible = false
@@ -114,7 +113,8 @@ func close() -> void:
 func show_title() -> void:
 	_open("title")
 	bg.color = Color(0.01, 0.015, 0.01, 0.45)
-	_gap(60)
+	card_sb.bg_color.a = 0.55 # Titel: Lagerfeuer-Szene soll durchscheinen
+	_gap(6)
 	_title("SCHATTENTANN" + (" – DEMO" if Platform.demo else ""), 64)
 	_text(G.L("Ein Wald. Eine Hütte. Etwas, das nachts näher kommt.", "A forest. A hut. Something that comes closer at night."), 18)
 	_gap(20)
@@ -355,6 +355,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			"diff": show_title()
 
 func _process(_dt: float) -> void:
+	if bg.visible:
+		# Karte so hoch wie der Inhalt, höchstens Bildhöhe minus Rand (sonst scrollen)
+		var avail := get_viewport().get_visible_rect().size.y - 70.0
+		scroll.custom_minimum_size.y = minf(box.get_combined_minimum_size().y, avail)
 	# Titel/Ende: kein HUD, keine Ausrüstung im Bild
 	var show_hud: bool = G.running and not G.over
 	if G.hud and G.hud.root:

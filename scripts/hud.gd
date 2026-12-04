@@ -15,6 +15,12 @@ var obj_label: Label
 var compass: Label
 var note_log: Array = []
 var _cap_last := {}
+var obj_card: PanelContainer
+var obj_head: Label
+var prompt_box: PanelContainer
+var prompt_key: PanelContainer
+const UI := preload("res://scripts/ui_style.gd")
+const BAR_W := 170.0
 
 func _ready() -> void:
 	layer = 5
@@ -32,45 +38,96 @@ func _ready() -> void:
 	sm.shader = sh
 	hurt_rect.material = sm
 	root.add_child(hurt_rect)
-	clock = _label(Vector2(24, 18), 22)
-	ev_label = _label(Vector2(24, 50), 16)
-	compass = _label(Vector2(0, 14), 18)
-	_at(compass, 0.5, 0.0, -200, 14, 400, 30)
+	# Uhr + Beweise: Karte oben links
+	var tl := _card(UI.CARD)
+	_at(tl, 0.0, 0.0, 18, 16, 0, 0)
+	var tlv := VBoxContainer.new()
+	tlv.add_theme_constant_override("separation", 0)
+	tl.add_child(tlv)
+	clock = _label(Vector2.ZERO, 21, tlv)
+	ev_label = _label(Vector2.ZERO, 15, tlv)
+	ev_label.label_settings.font_color = UI.ACCENT
+	# Kompass: Pille oben Mitte
+	var cpill := _card(UI.CARD, 20)
+	_at(cpill, 0.5, 0.0, -90, 14, 180, 0)
+	compass = _label(Vector2.ZERO, 17, cpill)
 	compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	obj_label = _label(Vector2(0, 18), 15)
-	_at(obj_label, 1.0, 0.0, -420, 18, 400, 200)
+	# Aufgabe: Karte oben rechts mit gelbem Kopf
+	obj_card = _card(UI.CARD)
+	_at(obj_card, 1.0, 0.0, -398, 16, 380, 0)
+	var ov := VBoxContainer.new()
+	ov.add_theme_constant_override("separation", 2)
+	obj_card.add_child(ov)
+	obj_head = _label(Vector2.ZERO, 14, ov)
+	obj_head.label_settings.font_color = UI.ACCENT
+	obj_label = _label(Vector2.ZERO, 15, ov)
 	obj_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	obj_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	obj_label.custom_minimum_size = Vector2(350, 0)
 	notes_box = VBoxContainer.new()
-	_at(notes_box, 0.0, 1.0, 24, -330, 620, 200)
+	_at(notes_box, 0.0, 1.0, 18, -356, 620, 200)
+	notes_box.grow_vertical = Control.GROW_DIRECTION_BEGIN # viele Meldungen wachsen nach oben, nie über die Balken
 	notes_box.alignment = BoxContainer.ALIGNMENT_END
+	notes_box.add_theme_constant_override("separation", 6)
 	notes_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(notes_box)
 	cap_box = VBoxContainer.new()
-	_at(cap_box, 0.5, 1.0, -300, -190, 600, 90)
+	_at(cap_box, 0.5, 1.0, -300, -200, 600, 90)
 	cap_box.alignment = BoxContainer.ALIGNMENT_END
+	cap_box.add_theme_constant_override("separation", 4)
 	root.add_child(cap_box)
-	var y := -120
-	for k in [["hp", G.L("LEBEN", "HEALTH"), Color(0.75, 0.2, 0.18)], ["st", G.L("AUSDAUER", "STAMINA"), Color(0.75, 0.68, 0.4)], ["bat", G.L("LAMPE [F]", "LAMP [F]"), Color(0.85, 0.82, 0.6)]]:
-		var l := _label(Vector2(24, 0), 12)
-		_at(l, 0.0, 1.0, 24, y, 100, 20)
+	# Leben/Ausdauer/Lampe: dicke runde Balken auf einer Karte unten links
+	var bc := _card(UI.CARD)
+	_at(bc, 0.0, 1.0, 18, -146, 0, 0)
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 3)
+	bc.add_child(bv)
+	for k in [["hp", G.L("LEBEN", "HEALTH"), UI.RED], ["st", G.L("AUSDAUER", "STAMINA"), Color(0.35, 0.8, 0.4)], ["bat", G.L("LAMPE [F]", "LAMP [F]"), UI.ACCENT]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		bv.add_child(row)
+		var l := _label(Vector2.ZERO, 12, row)
+		l.custom_minimum_size = Vector2(88, 0)
 		l.text = k[1]
-		var bg := ColorRect.new()
-		bg.color = Color(0, 0, 0, 0.45)
-		_at(bg, 0.0, 1.0, 130, y + 4, 180, 8)
-		root.add_child(bg)
-		var fg := ColorRect.new()
-		fg.color = k[2]
-		fg.size = Vector2(180, 8)
+		var bg := Panel.new()
+		bg.custom_minimum_size = Vector2(BAR_W + 6, 16)
+		bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bg.add_theme_stylebox_override("panel", UI.box(Color(0.03, 0.03, 0.05, 0.85), UI.INK, 8, 2, 0, 0.0))
+		row.add_child(bg)
+		var fg := Panel.new()
+		var fs := UI.box(k[2], k[2].lightened(0.35), 5, 0, 0, 0.0)
+		fs.border_width_top = 2 # heller Glanzstreifen oben
+		fg.add_theme_stylebox_override("panel", fs)
+		fg.position = Vector2(3, 3)
+		fg.size = Vector2(BAR_W, 10)
 		bg.add_child(fg)
 		bars[k[0]] = fg
-		y += 24
-	prompt = _label(Vector2(0, 0), 17)
-	_at(prompt, 0.5, 0.5, -300, 60, 600, 30)
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var dot := ColorRect.new()
-	dot.color = Color(1, 1, 1, 0.55)
-	_at(dot, 0.5, 0.5, -1.5, -1.5, 3, 3)
+	# Interaktion: Pille mit Tastenkappe
+	var pc := CenterContainer.new() # hält die Pille mittig, egal wie lang der Text ist
+	_at(pc, 0.5, 0.5, -400, 54, 800, 40)
+	root.add_child(pc)
+	prompt_box = _card(UI.CARD, 18)
+	root.remove_child(prompt_box)
+	pc.add_child(prompt_box)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 10)
+	ph.alignment = BoxContainer.ALIGNMENT_CENTER
+	prompt_box.add_child(ph)
+	prompt_key = PanelContainer.new()
+	var ks := UI.box(UI.ACCENT, UI.INK, 7, 2, 3, 2.0)
+	ks.content_margin_left = 8
+	ks.content_margin_right = 8
+	prompt_key.add_theme_stylebox_override("panel", ks)
+	ph.add_child(prompt_key)
+	var kl := _label(Vector2.ZERO, 15, prompt_key)
+	kl.text = "E"
+	kl.label_settings = UI.label_settings(15, UI.INK, 0, 0.8)
+	kl.label_settings.shadow_color = Color(0, 0, 0, 0)
+	prompt = _label(Vector2.ZERO, 17, ph)
+	prompt_box.visible = false
+	# Fadenkreuz: runder Punkt mit dunklem Rand
+	var dot := Panel.new()
+	dot.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.85), Color(0, 0, 0, 0.6), 4, 1, 0, 0.0))
+	_at(dot, 0.5, 0.5, -3, -3, 6, 6)
 	root.add_child(dot)
 	fade = ColorRect.new()
 	fade.color = Color(0, 0, 0, 0)
@@ -92,34 +149,41 @@ func _at(c: Control, ax: float, ay: float, x: float, y: float, w: float, h: floa
 	c.offset_right = x + w
 	c.offset_bottom = y + h
 
-func _label(pos: Vector2, size: int) -> Label:
+func _label(pos: Vector2, size: int, parent: Node = null) -> Label:
 	var l := Label.new()
-	var ls := LabelSettings.new()
-	ls.font_size = size
-	ls.font_color = Color(0.92, 0.89, 0.8)
-	ls.outline_size = 4
-	ls.outline_color = Color(0, 0, 0, 0.7)
-	ls.shadow_color = Color(0, 0, 0, 0.35)
-	l.label_settings = ls
+	l.label_settings = UI.label_settings(size)
 	l.position = pos
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(l)
+	(parent if parent else root).add_child(l)
 	return l
+
+## Halbtransparente runde Comic-Karte (wächst mit dem Inhalt)
+func _card(bg: Color, radius := 14) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(bg, Color(0.03, 0.03, 0.05, 0.9), radius, 3, 3, 8.0))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(p)
+	return p
 
 func note(text: String, secs := 5.0, important := false) -> void:
 	note_log.push_front({"text": text, "time": G.time})
 	if note_log.size() > 40:
 		note_log.pop_back()
-	var l := Label.new()
-	var ls := LabelSettings.new()
-	ls.font_size = 16
-	ls.font_color = Color(1.0, 0.85, 0.5) if important else Color(0.93, 0.9, 0.82)
-	ls.outline_size = 5
-	ls.outline_color = Color(0, 0, 0, 0.75)
-	l.label_settings = ls
-	l.text = text
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.custom_minimum_size = Vector2(600, 0)
+	# Meldung als Karte; wichtige mit orangem Rand
+	var l := PanelContainer.new()
+	var sb := UI.box(UI.CARD, UI.ORANGE if important else Color(0.03, 0.03, 0.05, 0.9), 12, 3, 3, 8.0)
+	if important:
+		sb.border_width_left = 8
+	l.add_theme_stylebox_override("panel", sb)
+	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tx := Label.new()
+	tx.label_settings = UI.label_settings(16, Color(1.0, 0.86, 0.55) if important else UI.PAPER, 4)
+	tx.text = text
+	tx.autowrap_mode = TextServer.AUTOWRAP_WORD
+	tx.custom_minimum_size = Vector2(minf(560.0, 14.0 + text.length() * 8.6), 0)
+	tx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_child(tx)
 	notes_box.add_child(l)
 	while notes_box.get_child_count() > 4:
 		notes_box.get_child(0).queue_free()
@@ -149,15 +213,15 @@ func caption(sname: String, pos: Vector3) -> void:
 	var ang := rad_to_deg(G.angle_diff(G.player.yaw, atan2(-d.x, -d.y)))
 	var dir := G.L("vorne", "front") if absf(ang) < 30.0 else (G.L("hinten", "behind") if absf(ang) > 150.0 else (G.L("links", "left") if ang > 0.0 else G.L("rechts", "right")))
 	var dist := G.L("nah", "near") if d.length() < 25.0 else ("" if d.length() < 90.0 else G.L("fern", "far"))
-	var l := Label.new()
-	var ls := LabelSettings.new()
-	ls.font_size = 17
-	ls.font_color = Color(1.0, 0.82, 0.4) if sname in ["roar", "swipe", "breath"] else Color(0.9, 0.9, 0.9)
-	ls.outline_size = 5
-	ls.outline_color = Color(0, 0, 0, 0.8)
-	l.label_settings = ls
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.text = "[%s · %s%s]" % [G.Lp(CAP[sname]), dir, (" · " + dist) if dist != "" else ""]
+	var l := PanelContainer.new()
+	l.add_theme_stylebox_override("panel", UI.box(Color(0.05, 0.05, 0.08, 0.7), Color(0, 0, 0, 0.0), 14, 0, 0, 6.0))
+	l.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tx := Label.new()
+	tx.label_settings = UI.label_settings(17, UI.ACCENT if sname in ["roar", "swipe", "breath"] else UI.PAPER, 4)
+	tx.text = "%s · %s%s" % [G.Lp(CAP[sname]), dir, (" · " + dist) if dist != "" else ""]
+	tx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_child(tx)
 	cap_box.add_child(l)
 	var tw := create_tween()
 	tw.tween_interval(3.2)
@@ -165,7 +229,11 @@ func caption(sname: String, pos: Vector3) -> void:
 	tw.tween_callback(l.queue_free)
 
 func set_prompt(t: String) -> void:
-	prompt.text = t
+	# „[E] …“ → gelbe Tastenkappe + Text
+	var key := t.begins_with("[E] ")
+	prompt_key.visible = key
+	prompt.text = t.substr(4) if key else t
+	prompt_box.visible = t != ""
 
 func _process(dt: float) -> void:
 	if not G.player:
@@ -176,19 +244,33 @@ func _process(dt: float) -> void:
 		wx = "  ·  " + G.weather.label().to_upper()
 	clock.text = "%s %d  ·  %s%s" % [G.L("TAG", "DAY"), G.day, G.fmt_time(G.time), wx]
 	ev_label.text = "%s: %d" % [G.L("Beweise", "Evidence"), G.evidence]
-	bars["hp"].size.x = 180.0 * p.hp / 100.0
-	bars["st"].size.x = 180.0 * p.stamina / 100.0
-	bars["bat"].size.x = 180.0 * p.battery / 100.0
+	for k in [["hp", p.hp], ["st", p.stamina], ["bat", p.battery]]:
+		var w: float = BAR_W * clampf(float(k[1]) / 100.0, 0.0, 1.0)
+		bars[k[0]].size.x = maxf(w, 10.0) # runde Ecken brauchen etwas Breite
+		bars[k[0]].visible = w > 1.0
 	compass.text = "%s  %d°" % [G.compass_name(rad_to_deg(-p.yaw)), int(fposmod(rad_to_deg(-p.yaw), 360.0))]
 	hurt_a = maxf(0.0, hurt_a - dt * 0.5)
 	var low := clampf((35.0 - p.hp) / 35.0, 0.0, 1.0) * (0.35 + 0.15 * sin(Time.get_ticks_msec() / 300.0))
 	(hurt_rect.material as ShaderMaterial).set_shader_parameter("a", maxf(hurt_a, low))
 	_update_m2()
 	if G.progress and G.progress.has_method("objective_text"):
-		obj_label.text = G.progress.objective_text()
+		var ot: String = G.progress.objective_text()
+		var head := ""
+		if ot.begins_with(G.L("AUFGABE", "TASK") + "\n"):
+			head = ot.get_slice("\n", 0)
+			ot = ot.substr(head.length() + 1)
+		obj_head.text = head
+		obj_head.visible = head != ""
+		if obj_label.text != ot:
+			obj_label.text = ot
+			obj_card.reset_size() # schrumpft wieder, wenn der Text kürzer wird
+		obj_card.visible = ot != "" or head != ""
 
 # ======================= M2: Ausrüstung, Fenster, Karte =======================
 var item_labels: Array = []
+var item_tiles: Array = []
+var _tile_on: StyleBoxFlat
+var _tile_off: StyleBoxFlat
 var scope_rect: ColorRect
 var flash_rect: ColorRect
 var shot_box: VBoxContainer
@@ -202,20 +284,26 @@ const MAP_PX := 560.0
 
 func _build_m2() -> void:
 	# Ausrüstungsleiste unten Mitte
+	# Kacheln mit Nummer-Plakette; die gewählte ist gelb und etwas höher
 	var bar := HBoxContainer.new()
-	_at(bar, 0.5, 1.0, -470, -44, 940, 30)
+	_at(bar, 0.5, 1.0, -560, -58, 1120, 46)
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 14)
+	bar.add_theme_constant_override("separation", 6)
 	root.add_child(bar)
+	_tile_off = UI.box(UI.CARD, Color(0.03, 0.03, 0.05, 0.9), 10, 3, 3, 4.0)
+	_tile_on = UI.box(UI.ACCENT, UI.INK, 10, 3, 5, 4.0)
+	_tile_on.expand_margin_top = 6
 	for i in 9:
+		var tile := PanelContainer.new()
+		tile.add_theme_stylebox_override("panel", _tile_off)
+		tile.size_flags_vertical = Control.SIZE_SHRINK_END
+		bar.add_child(tile)
 		var l := Label.new()
-		var ls := LabelSettings.new()
-		ls.font_size = 13
-		ls.outline_size = 4
-		ls.outline_color = Color(0, 0, 0, 0.8)
-		l.label_settings = ls
-		bar.add_child(l)
+		l.label_settings = UI.label_settings(13, UI.PAPER, 4)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tile.add_child(l)
 		item_labels.append(l)
+		item_tiles.append(tile)
 	# Zielfernrohr / Fernglas
 	scope_rect = ColorRect.new()
 	scope_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -238,14 +326,16 @@ func _build_m2() -> void:
 	# Fenster (Funkgerät, Tagebuch, Notizbuch)
 	panel = PanelContainer.new()
 	_at(panel, 0.5, 0.5, -420, -320, 840, 640)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.085, 0.07, 0.94)
-	sb.border_color = Color(0.45, 0.4, 0.3)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(22)
+	var sb := UI.box(Color(0.1, 0.11, 0.15, 0.96), UI.INK, 20, 4, 6, 22.0)
+	sb.set_content_margin_all(26)
+	sb.shadow_color = Color(0, 0, 0, 0.4)
+	sb.shadow_size = 12
+	sb.shadow_offset = Vector2(0, 6)
 	panel.add_theme_stylebox_override("panel", sb)
 	panel_text = RichTextLabel.new()
 	panel_text.bbcode_enabled = true
+	panel_text.add_theme_font_override("normal_font", UI.font(0.25))
+	panel_text.add_theme_font_override("bold_font", UI.font(0.9))
 	panel_text.add_theme_font_size_override("normal_font_size", 16)
 	panel_text.add_theme_font_size_override("bold_font_size", 16)
 	panel_text.add_theme_color_override("default_color", Color(0.9, 0.87, 0.78))
@@ -482,8 +572,11 @@ func _update_m2() -> void:
 			var cnt: String = G.items.count_label(id)
 			l.text = "%d %s%s" % [i + 1, G.items.slot_name(i), (" " + cnt) if cnt != "" else ""]
 			var on: bool = i == G.items.sel
-			l.label_settings.font_color = Color(1.0, 0.86, 0.5) if on else Color(0.8, 0.78, 0.72, 0.75)
-			l.label_settings.font_size = 15 if on else 13
+			l.label_settings.font_color = UI.INK if on else UI.PAPER
+			l.label_settings.outline_size = 0 if on else 4
+			l.label_settings.font_size = 14 if on else 13
+			item_tiles[i].add_theme_stylebox_override("panel", _tile_on if on else _tile_off)
+			item_tiles[i].modulate.a = 1.0 if on else 0.85
 	if G.overlay == "map":
 		map_draw.queue_redraw()
 
