@@ -188,8 +188,8 @@ func apply_paint() -> void:
 		_paint.add_child(cr)
 		add_child(_paint)
 	_paint.visible = bool(G.settings.get("paint", true))
-	# Pinselgröße mit der Auflösung: bis 1080p -> 2, 1440p -> 3
-	_paint_mat.set_shader_parameter("radius", clampi(roundi(get_viewport().get_visible_rect().size.y / 480.0), 2, 3))
+	# kleiner Pinsel in jeder Auflösung (sanfter Filter; Radius 3 kostet bei 1440p fast doppelt so viel)
+	_paint_mat.set_shader_parameter("radius", 2)
 
 ## 3D-Auflösung (FSR 1 hochskaliert): 100 / 85 / 70 %; „niedrig“ höchstens 80 %
 func apply_render_scale() -> void:
@@ -242,6 +242,9 @@ func _apply_debug_args() -> void:
 	if args.has("paint"): # Malfilter für Vergleichsbilder: --paint=0 aus, --paint=1 an
 		G.settings["paint"] = str(args["paint"]) != "0"
 		apply_paint()
+	if args.has("scale"): # 3D-Auflösung für Messungen: --scale=0.85
+		G.settings["render_scale"] = float(args["scale"])
+		apply_render_scale()
 	if args.has("creature"):
 		var d := float(args["creature"])
 		var pl = G.player

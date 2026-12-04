@@ -26,7 +26,7 @@ const BLADES := [
 
 func _ready() -> void:
 	grass_mat = ShaderMaterial.new()
-	grass_mat.shader = load("res://shaders/foliage.gdshader")
+	grass_mat.shader = load("res://shaders/foliage_noaa.gdshader")
 	grass_mat.set_shader_parameter("tex", load("res://assets/models/grass_medium_02/textures/grass_medium_02_diff_1k.jpg"))
 	grass_mat.set_shader_parameter("lum_alpha", true)
 	grass_mat.set_shader_parameter("alpha_cut", 0.4)
@@ -72,8 +72,8 @@ func _mmi(mesh: Mesh, mat: Material, shadows: bool) -> MultiMeshInstance3D:
 	return mmi
 
 func set_quality(q: String) -> void:
-	radius = {"niedrig": 22.0, "mittel": 32.0, "hoch": 42.0, "ultra": 55.0}[q]
-	per_m2 = {"niedrig": 1.3, "mittel": 2.4, "hoch": 3.1, "ultra": 3.8}[q]
+	radius = {"niedrig": 22.0, "mittel": 32.0, "hoch": 42.0, "ultra": 48.0}[q]
+	per_m2 = {"niedrig": 1.3, "mittel": 2.4, "hoch": 3.1, "ultra": 3.4}[q]
 	fern_r = {"niedrig": 25.0, "mittel": 38.0, "hoch": 48.0, "ultra": 60.0}[q]
 	grass_mat.set_shader_parameter("lod_far", radius)
 	fern_mat.set_shader_parameter("lod_far", fern_r)

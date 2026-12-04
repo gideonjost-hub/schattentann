@@ -10,6 +10,7 @@ const CELL := 25.0 # Raster für Abfragen
 
 ## Baumtypen: 0..2 Fichte (3 Varianten), 3..4 Kiefer (2 Varianten), 5 Laubbaum (Herbstfarbe je Instanz)
 const P := "res://assets/textures/painted/"
+const NOAA := preload("res://shaders/foliage_noaa.gdshader")
 const FAR_IMG := ["far_fir_0", "far_fir_1", "far_fir_2", "far_pine_0", "far_pine_1", "far_oak"]
 const FAR_ASPECT := [0.6, 0.6, 0.6, 0.6, 0.6, 0.8]
 const AUTUMN := [Color(1.0, 0.66, 0.18), Color(1.0, 0.48, 0.12), Color(0.9, 0.26, 0.1), Color(1.0, 0.8, 0.26), Color(0.55, 0.78, 0.25)]
@@ -181,9 +182,13 @@ func _build_far() -> void:
 		var fp := _lod(mat_pine, lo, hi)
 		fp.set_shader_parameter("alpha_cut", 0.3)
 		var fl := _lod(mat_leaf, lo, hi)
+		# ferne Bäume ohne Alpha-zu-Abdeckung (klein auf dem Bild, spart viel Füllrate)
+		for fm: ShaderMaterial in [fn, fp, fl]:
+			fm.shader = NOAA
 		for i in meshes.size():
 			if lod == 2: # Fernansicht: ein gemaltes Bild je Baumform
 				var im := _foliage_mat(load(P + FAR_IMG[i] + ".png"), Color(1.0, 1.0, 1.0))
+				im.shader = NOAA
 				im.set_shader_parameter("translucency", 0.2)
 				im.set_shader_parameter("lod_near", lo)
 				im.set_shader_parameter("lod_far", hi)
