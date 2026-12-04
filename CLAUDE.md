@@ -21,6 +21,13 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 - Nur Syntax: `Godot --headless --path . --check-only --script scripts/x.gd` (Fehler zu G/Terrain/Sfx ignorieren)
 - Typinferenz: Werte aus Dictionaries/Arrays brauchen explizite Typen (`var x: float = d["k"]`).
 
+## Grafikstil (malerisch, Vorbild: alte Three.js-Version)
+- Kräftige Farben: Bäume/Gras sattgrün, Boden braun, Himmel blau, wenig Dunst (Ferne leicht bläulich).
+- Baumtexturen und Fernansichten sind gemalt (`tools/paint.gd` → `assets/textures/painted/`); Baumtypen 0–2 Fichte, 3–4 Kiefer, 5 Laubbaum (Herbstfarbe je Instanz).
+- Laub-Shader: Inhalt in `shaders/foliage.gdshaderinc` mit eigenem `light()` (weiche Lichtkante, warm/kühl, Gegenlicht); `foliage.gdshader` mit Kantenglättung (nahe Bäume, Farn), `foliage_noaa.gdshader` ohne (Gras, ferne Bäume – spart bei WQHD ~5 ms).
+- Malfilter `shaders/paint.gdshader` (Einstellung „Malfilter“, an): sanft, halb gemischt + nachgeschärft; nicht stärker machen, sonst wirkt das Bild unscharf.
+- Ziel: Ultra bei 1440p ≥ 60 FPS (zuletzt ~64 FPS beim Laufen).
+
 ## Regeln
 - Assets nur CC0, Quelle in `assets/QUELLEN.md`. Keine Nachbildung bekannter Spiele oder Figuren.
 - Jeder Download nur nach Rückfrage (Datei, Quelle, Größe).
