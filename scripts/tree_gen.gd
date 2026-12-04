@@ -81,7 +81,8 @@ static func _v(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2, c := Color.
 	st.add_vertex(p)
 
 ## Zweigkarte: von base nach außen (Richtung dir), Breite w, hängt durch (droop). Normalen kugelförmig vom Kronenzentrum.
-static func _card(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, w: float, droop: float, roll: float, center: Vector3, shade: float, segs := 3) -> void:
+## grad: innen (am Stamm) dunkler als an der Spitze – gemalte Tiefe in der Krone.
+static func _card(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, w: float, droop: float, roll: float, center: Vector3, shade: float, segs := 3, grad := 0.45) -> void:
 	var side := dir.cross(Vector3.UP).normalized()
 	if side.length() < 0.1:
 		side = Vector3.RIGHT
@@ -96,13 +97,16 @@ static func _card(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, w
 		var r := p + side * ww * 0.5
 		if s > 0:
 			var f0 := float(s - 1) / segs
-			var c0 := Color(shade, shade, shade, 1.0)
+			var sa := shade * lerpf(1.0 - grad, 1.0 + grad * 0.1, f0)
+			var sb := shade * lerpf(1.0 - grad, 1.0 + grad * 0.1, f)
+			var c0 := Color(sa, sa, sa, 1.0)
+			var c1 := Color(sb, sb, sb, 1.0)
 			var nl0 := (prev_l - center).normalized().lerp(Vector3.UP, 0.35).normalized()
 			var nr0 := (prev_r - center).normalized().lerp(Vector3.UP, 0.35).normalized()
 			var nl1 := (l - center).normalized().lerp(Vector3.UP, 0.35).normalized()
 			var nr1 := (r - center).normalized().lerp(Vector3.UP, 0.35).normalized()
-			_v(st, prev_l, nl0, Vector2(f0, 0.0), c0); _v(st, l, nl1, Vector2(f, 0.0), c0); _v(st, prev_r, nr0, Vector2(f0, 1.0), c0)
-			_v(st, prev_r, nr0, Vector2(f0, 1.0), c0); _v(st, l, nl1, Vector2(f, 0.0), c0); _v(st, r, nr1, Vector2(f, 1.0), c0)
+			_v(st, prev_l, nl0, Vector2(f0, 0.0), c0); _v(st, l, nl1, Vector2(f, 0.0), c1); _v(st, prev_r, nr0, Vector2(f0, 1.0), c0)
+			_v(st, prev_r, nr0, Vector2(f0, 1.0), c0); _v(st, l, nl1, Vector2(f, 0.0), c1); _v(st, r, nr1, Vector2(f, 1.0), c1)
 		prev_l = l
 		prev_r = r
 
@@ -123,7 +127,7 @@ static func fir(lod: int, seed_v: int) -> ArrayMesh:
 	for wi in whorls:
 		var f := float(wi) / whorls
 		var y := lerpf(crown0, H * 0.985, f)
-		var reach := lerpf(4.2, 0.35, pow(f, 0.85)) * rng.randf_range(0.85, 1.1)
+		var reach := lerpf(5.3, 0.4, pow(f, 0.8)) * rng.randf_range(0.85, 1.1)
 		var n: int = ([7, 6, 4][lod] if f < 0.85 else 4) if lod < 2 else 4
 		var a0 := rng.randf() * TAU
 		var center := Vector3(0, y - reach * 0.5, 0)
@@ -174,26 +178,87 @@ static func pine(lod: int, seed_v: int) -> ArrayMesh:
 	sb.commit(mesh)
 	return mesh
 
-## Fernansicht: 3 gekreuzte Flächen mit dem gebackenen Bild einer echten Tanne (CC0 fir_tree_01).
-## img: 0 = volle Tanne, 1 = mittlere, 2 = lichte. Höhe auf 20 normiert wie die übrigen Bäume.
-const FAR_IMG := [[-0.080, 18.925], [-0.087, 14.055], [-0.094, 14.52]] # [y_min, Höhe] der Vorlage
-static func impostor(img: int) -> ArrayMesh:
-	var y0: float = FAR_IMG[img][0]
-	var h: float = FAR_IMG[img][1]
-	var k := 20.0 / h
-	var cy := (y0 + h * 0.5) * k
-	var hh := h * 0.51 * k # halbe Bildhöhe
-	var hw := hh * 0.5 # Bild 1:2
+## Laubbaum: kurzer Stamm mit Ästen, runde Krone aus großen Blattbüscheln (Herbstfarbe je Instanz).
+static func oak(lod: int, seed_v: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_trunk(st, 9.5, 0.5, 0.2, [8, 5, 4][lod], [5, 2, 1][lod], rng)
+	var c := Vector3(0, 11.0, 0)
+	for b in [5, 3, 0][lod]:
+		var a := TAU * float(b) / 5.0 + rng.randf_range(-0.3, 0.3)
+		var from := Vector3(0, rng.randf_range(5.5, 8.5), 0)
+		var to := c + Vector3(cos(a) * 2.6, rng.randf_range(-0.8, 1.5), sin(a) * 2.6)
+		_tube(st, from, to, 0.17, 0.05, 5)
+	st.generate_tangents()
+	var mesh := st.commit()
+	var sb := SurfaceTool.new()
+	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: int = [70, 26, 14][lod]
+	for i in n:
+		var a := rng.randf() * TAU
+		var u := rng.randf_range(-1.0, 1.0)
+		var r := pow(rng.randf(), 0.33)
+		var rr := sqrt(1.0 - u * u)
+		var p := c + Vector3(cos(a) * rr * r * 5.2, u * r * 3.8, sin(a) * rr * r * 5.2)
+		var size: float = [rng.randf_range(3.4, 4.8), rng.randf_range(5.0, 6.4), rng.randf_range(6.5, 8.0)][lod]
+		var nrm := (p - c).normalized().lerp(Vector3.UP, 0.25).normalized()
+		var shade := lerpf(0.62, 1.08, clampf((p.y - c.y + 3.8) / 7.6, 0.0, 1.0)) * rng.randf_range(0.9, 1.08)
+		_quad(sb, p, nrm, size, rng.randf() * TAU, c, shade)
+	sb.commit(mesh)
+	return mesh
+
+## Ast als Röhre von a nach b (Vorderseite außen, wie _trunk)
+static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, sides: int) -> void:
+	var ax := (b - a).normalized()
+	var u := ax.cross(Vector3.UP if absf(ax.y) < 0.9 else Vector3.RIGHT).normalized()
+	var w := ax.cross(u).normalized()
+	var ln := a.distance_to(b) / 1.6
+	for i in sides:
+		var a0 := TAU * i / sides
+		var a1 := TAU * (i + 1) / sides
+		var n0 := u * cos(a0) + w * sin(a0)
+		var n1 := u * cos(a1) + w * sin(a1)
+		var q := [a + n0 * r0, a + n1 * r0, b + n0 * r1, b + n1 * r1]
+		var t := [Vector2(float(i) / sides, 0), Vector2(float(i + 1) / sides, 0), Vector2(float(i) / sides, ln), Vector2(float(i + 1) / sides, ln)]
+		var nn := [n0, n1, n0, n1]
+		var tris := [[0, 1, 2], [1, 3, 2]]
+		# Godot: Vorderseite im Uhrzeigersinn -> Kreuzprodukt zeigt nach innen
+		if (q[1] - q[0]).cross(q[2] - q[0]).dot(n0 + n1) > 0.0:
+			tris = [[0, 2, 1], [1, 2, 3]]
+		for tri in tris:
+			for k in tri:
+				_v(st, q[k], nn[k], t[k])
+
+## Fernansicht: 3 gekreuzte Flächen mit dem vorab gemalten Bild des nahen Baums (tools/paint.gd).
+## Bild: Höhe IMP_H ab y = 0, Breite IMP_H * aspect. Normalen nach außen gewölbt (runde Lichtkante statt flacher Fläche).
+const IMP_H := 22.0
+static func impostor(aspect := 0.5) -> ArrayMesh:
+	var hw := IMP_H * aspect * 0.5
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for q in 3:
 		var a := PI * q / 3.0
 		var side := Vector3(cos(a), 0, sin(a))
-		var n := side.cross(Vector3.UP).normalized().lerp(Vector3.UP, 0.6).normalized()
-		var bl := -side * hw + Vector3(0, cy - hh, 0)
-		var br := side * hw + Vector3(0, cy - hh, 0)
-		var tl := -side * hw + Vector3(0, cy + hh, 0)
-		var tr := side * hw + Vector3(0, cy + hh, 0)
-		_v(st, bl, n, Vector2(0, 1)); _v(st, tl, n, Vector2(0, 0)); _v(st, br, n, Vector2(1, 1))
-		_v(st, br, n, Vector2(1, 1)); _v(st, tl, n, Vector2(0, 0)); _v(st, tr, n, Vector2(1, 0))
+		var nl := (-side + Vector3.UP * 0.7).normalized()
+		var nr := (side + Vector3.UP * 0.7).normalized()
+		var bl := -side * hw
+		var br := side * hw
+		var tl := -side * hw + Vector3(0, IMP_H, 0)
+		var tr := side * hw + Vector3(0, IMP_H, 0)
+		_v(st, bl, nl, Vector2(0, 1)); _v(st, tl, nl, Vector2(0, 0)); _v(st, br, nr, Vector2(1, 1))
+		_v(st, br, nr, Vector2(1, 1)); _v(st, tl, nl, Vector2(0, 0)); _v(st, tr, nr, Vector2(1, 0))
 	return st.commit()
+
+## Blattbüschel: Fläche um p, zeigt nach nrm (außen), Normalen kugelförmig vom Kronenzentrum
+static func _quad(st: SurfaceTool, p: Vector3, nrm: Vector3, size: float, rot: float, center: Vector3, shade: float) -> void:
+	var t1 := nrm.cross(Vector3.UP if absf(nrm.y) < 0.95 else Vector3.RIGHT).normalized().rotated(nrm, rot)
+	var t2 := nrm.cross(t1).normalized()
+	var h := size * 0.5
+	var q := [p - t1 * h - t2 * h, p + t1 * h - t2 * h, p - t1 * h + t2 * h, p + t1 * h + t2 * h]
+	var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(0, 0), Vector2(1, 0)]
+	var col := Color(shade, shade, shade, 1.0)
+	for k in [0, 2, 1, 1, 2, 3]:
+		var v: Vector3 = q[k]
+		_v(st, v, (v - center).normalized().lerp(Vector3.UP, 0.3).normalized(), uv[k], col)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://rxgjpqj3fhbd"
-path="res://.godot/imported/fir_branch_b.png-01c2e45ae655ac80e979ee6a69bce6f2.ctex"
+uid="uid://3u21optoq2ta"
+path="res://.godot/imported/far_fir_1.png-c820e2c2e068742e81543da1e9c2425e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/baked/fir_branch_b.png"
-dest_files=["res://.godot/imported/fir_branch_b.png-01c2e45ae655ac80e979ee6a69bce6f2.ctex"]
+source_file="res://assets/textures/painted/far_fir_1.png"
+dest_files=["res://.godot/imported/far_fir_1.png-c820e2c2e068742e81543da1e9c2425e.ctex"]
 
 [params]
 

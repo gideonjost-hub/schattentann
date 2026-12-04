@@ -170,6 +170,26 @@ func apply_quality(q: String) -> void:
 	vp.msaa_3d = {"niedrig": Viewport.MSAA_DISABLED, "mittel": Viewport.MSAA_2X, "hoch": Viewport.MSAA_4X, "ultra": Viewport.MSAA_4X}[q]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == "niedrig" else Viewport.SCREEN_SPACE_AA_DISABLED
 	apply_render_scale()
+	apply_paint()
+
+## Malfilter (Pinselstil, shaders/paint.gdshader) über dem 3D-Bild, unter dem HUD
+var _paint: CanvasLayer
+var _paint_mat: ShaderMaterial
+func apply_paint() -> void:
+	if _paint == null:
+		_paint = CanvasLayer.new()
+		_paint.layer = -1
+		var cr := ColorRect.new()
+		cr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_paint_mat = ShaderMaterial.new()
+		_paint_mat.shader = load("res://shaders/paint.gdshader")
+		cr.material = _paint_mat
+		_paint.add_child(cr)
+		add_child(_paint)
+	_paint.visible = bool(G.settings.get("paint", true))
+	# Pinselgröße mit der Auflösung: 720p -> 2, 1080p -> 3, 1440p -> 4
+	_paint_mat.set_shader_parameter("radius", clampi(roundi(get_viewport().get_visible_rect().size.y / 340.0), 2, 4))
 
 ## 3D-Auflösung (FSR 1 hochskaliert): 100 / 85 / 70 %; „niedrig“ höchstens 80 %
 func apply_render_scale() -> void:
@@ -219,6 +239,9 @@ func _apply_debug_args() -> void:
 		fk["c"] = fw
 	if args.has("flash"):
 		G.player.flash_on = true
+	if args.has("paint"): # Malfilter für Vergleichsbilder: --paint=0 aus, --paint=1 an
+		G.settings["paint"] = str(args["paint"]) != "0"
+		apply_paint()
 	if args.has("creature"):
 		var d := float(args["creature"])
 		var pl = G.player

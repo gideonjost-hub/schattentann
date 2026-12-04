@@ -28,6 +28,7 @@ func shot(name: String) -> void:
 	get_viewport().get_texture().get_image().save_png(out_dir + "/" + name + ".png")
 
 func run() -> void:
+	G.lang = "de" # Prüfungen suchen deutsche Beschriftungen, unabhängig von der gespeicherten Sprache
 	await frames(5)
 	var pl = G.player
 	var cr = G.creature

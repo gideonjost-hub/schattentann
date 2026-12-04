@@ -1,7 +1,7 @@
 // Pflanzen (Zweigkarten, Gras, Farn): Alpha-Ausstanzen, Wind, Durchscheinen, Entfernungs-Überblendung je Instanz.
 // lod_near/lod_far: Instanzen außerhalb [lod_near, lod_far] (Abstand zum Spieler) werden gerastert ausgeblendet.
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap;
+render_mode cull_disabled;
 
 global uniform vec3 player_pos;
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
@@ -17,6 +17,7 @@ uniform float translucency = 0.35;
 uniform float roughness = 0.85;
 uniform bool use_custom = true; // Tönung je Instanz (MultiMesh custom data)
 uniform float base_dark = 0.0; // Gras: Halmansatz abdunkeln (Tiefe zwischen den Halmen)
+uniform float light_gain = 0.9; // Stärke des gemalten Sonnenlichts (Gras etwas gedämpfter)
 
 varying float inst_fade;
 varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
@@ -64,6 +65,17 @@ void fragment() {
 		NORMAL = -NORMAL;
 	}
 	ROUGHNESS = roughness;
-	SPECULAR = 0.25;
-	BACKLIGHT = ALBEDO * translucency;
+	SPECULAR = 0.15;
+
+}
+
+// Gemaltes Licht: breite weiche Lichtkante statt physikalischem Abfall, Lichtseite warm, Schattenseite kühl,
+// Gegenlicht leuchtet gelbgrün durch (wie Blätter vor der Sonne). Kein Glanzlicht.
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	float w = smoothstep(-0.45, 0.6, ndl);
+	vec3 warm = mix(vec3(0.78, 0.88, 1.0), vec3(1.08, 1.0, 0.84), w);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * w * light_gain * warm / PI;
+	float back = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 3.0) * (1.0 - w * 0.5);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * back * translucency * vec3(1.0, 1.1, 0.5) / PI;
 }

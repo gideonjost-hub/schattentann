@@ -58,7 +58,7 @@ func _ready() -> void:
 	flash.spot_attenuation = 1.2
 	flash.light_energy = 0.0
 	flash.light_color = Color(1.0, 0.94, 0.82)
-	flash.light_volumetric_fog_energy = 1.6
+	flash.light_volumetric_fog_energy = 0.45 # nur ein Hauch Lichtkegel (grobes Nebelraster rauscht sonst)
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.03
 	flash.light_size = 0.04

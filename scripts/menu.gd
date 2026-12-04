@@ -253,6 +253,13 @@ func show_settings(back: String) -> void:
 		G.settings["fullscreen"] = on
 		G.main.apply_window())
 	box.add_child(fs)
+	var pf := CheckButton.new()
+	pf.text = G.L("Malfilter (Pinselstil)", "Paint filter (brush style)")
+	pf.button_pressed = bool(G.settings.get("paint", true))
+	pf.toggled.connect(func(on):
+		G.settings["paint"] = on
+		G.main.apply_paint())
+	box.add_child(pf)
 	var inv := CheckButton.new()
 	inv.text = G.L("Maus-Y umkehren", "Invert mouse Y")
 	inv.button_pressed = G.settings["invert_y"]

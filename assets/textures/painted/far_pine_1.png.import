@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dudfs2t3fxu8p"
-path="res://.godot/imported/fir_branch_a.png-c6fee24f98bfc07157c095e350105d0f.ctex"
+uid="uid://bwu6ys54timea"
+path="res://.godot/imported/far_pine_1.png-f21d7008e1d37a4eee47af8b3e10c5ab.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/baked/fir_branch_a.png"
-dest_files=["res://.godot/imported/fir_branch_a.png-c6fee24f98bfc07157c095e350105d0f.ctex"]
+source_file="res://assets/textures/painted/far_pine_1.png"
+dest_files=["res://.godot/imported/far_pine_1.png-f21d7008e1d37a4eee47af8b3e10c5ab.ctex"]
 
 [params]
 

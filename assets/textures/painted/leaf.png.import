@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b4iy5oelxnto6"
-path="res://.godot/imported/fir_far_0.png-2cee10f2d822deb75e69cb8cefbfb5da.ctex"
+uid="uid://5yl01kumy83c"
+path="res://.godot/imported/leaf.png-2e6befc316d44d61fc6f60e056cd8431.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/baked/fir_far_0.png"
-dest_files=["res://.godot/imported/fir_far_0.png-2cee10f2d822deb75e69cb8cefbfb5da.ctex"]
+source_file="res://assets/textures/painted/leaf.png"
+dest_files=["res://.godot/imported/leaf.png-2e6befc316d44d61fc6f60e056cd8431.ctex"]
 
 [params]
 

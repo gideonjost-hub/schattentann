@@ -14,6 +14,7 @@ uniform bool use_custom = true;
 varying float inst_fade;
 varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
 varying vec3 vcol;
+varying float vtint; // 0 = Instanzfarbe nicht auf die Rinde (Laubbäume: Herbstfarbe nur fürs Laub)
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -24,6 +25,7 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	}
 	vcol = use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0);
+	vtint = use_custom ? INSTANCE_CUSTOM.a : 1.0;
 	UV *= uv_scale;
 }
 
@@ -32,7 +34,7 @@ void fragment() {
 	if (inst_fade < 0.999 && mix(dith, 1.0 - dith, fade_in) > inst_fade) {
 		discard;
 	}
-	ALBEDO = texture(albedo_tex, UV).rgb * tint * mix(vec3(1.0), vcol, 0.5);
+	ALBEDO = texture(albedo_tex, UV).rgb * tint * mix(vec3(1.0), vcol, 0.5 * vtint);
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.5;
 	ROUGHNESS = 0.9;

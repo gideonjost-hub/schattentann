@@ -8,7 +8,11 @@ const GATHER_R := 67.0 # so weit werden nahe Bäume gesammelt (mit Überblendzon
 const CHUNK := 100.0
 const CELL := 25.0 # Raster für Abfragen
 
-## Baumtypen: 0..2 Fichte (3 Varianten), 3..4 Kiefer (2 Varianten)
+## Baumtypen: 0..2 Fichte (3 Varianten), 3..4 Kiefer (2 Varianten), 5 Laubbaum (Herbstfarbe je Instanz)
+const P := "res://assets/textures/painted/"
+const FAR_IMG := ["far_fir_0", "far_fir_1", "far_fir_2", "far_pine_0", "far_pine_1", "far_oak"]
+const FAR_ASPECT := [0.6, 0.6, 0.6, 0.6, 0.6, 0.8]
+const AUTUMN := [Color(1.0, 0.66, 0.18), Color(1.0, 0.48, 0.12), Color(0.9, 0.26, 0.1), Color(1.0, 0.8, 0.26), Color(0.55, 0.78, 0.25)]
 var near_meshes: Array[ArrayMesh] = []
 var far_meshes: Array[ArrayMesh] = []
 var far2_meshes: Array[ArrayMesh] = []
@@ -20,6 +24,7 @@ var colliders := {} # Vector2i -> Array[Vector3] (x, z, r) für KI-Ausweichen
 var _last_gather := Vector3(1e9, 0, 1e9)
 var mat_needle: ShaderMaterial
 var mat_pine: ShaderMaterial
+var mat_leaf: ShaderMaterial
 var far_mmi: Array[MultiMeshInstance3D] = []
 var far2_mmi: Array[MultiMeshInstance3D] = []
 
@@ -45,16 +50,21 @@ func _ready() -> void:
 	mat_bark.set_shader_parameter("normal_tex", load(T + "nor_gl_1k.jpg"))
 	mat_bark.set_shader_parameter("uv_scale", Vector2(1.0, 1.0))
 	mat_bark.set_shader_parameter("tint", Color(0.6, 0.55, 0.5)) # Stämme dunkler, weniger orange
-	mat_needle = _foliage_mat(load("res://assets/textures/baked/fir_branch_a.png"), Color(0.95, 1.05, 0.9)) # echter Tannenast (aus CC0 fir_tree_01 gebacken)
-	mat_pine = _foliage_mat(load("res://assets/textures/baked/fir_branch_b.png"), Color(1.0, 1.05, 0.88))
+	mat_needle = _foliage_mat(load(P + "fir.png"), Color(1.0, 1.0, 1.0)) # gemalter Tannenzweig (tools/paint.gd)
+	mat_pine = _foliage_mat(load(P + "pine.png"), Color(1.0, 1.0, 1.0))
+	mat_leaf = _foliage_mat(load(P + "leaf.png"), Color(1.0, 1.0, 1.0))
+	mat_leaf.set_shader_parameter("translucency", 0.3)
 	for i in 3:
 		near_meshes.append(TreeGen.fir(0, 100 + i))
 		far_meshes.append(TreeGen.fir(1, 100 + i))
-		far2_meshes.append(TreeGen.impostor([0, 1, 0][i]))
+		far2_meshes.append(TreeGen.impostor(FAR_ASPECT[i]))
 	for i in 2:
 		near_meshes.append(TreeGen.pine(0, 200 + i))
 		far_meshes.append(TreeGen.pine(1, 200 + i))
-		far2_meshes.append(TreeGen.impostor([2, 1][i]))
+		far2_meshes.append(TreeGen.impostor(FAR_ASPECT[3 + i]))
+	near_meshes.append(TreeGen.oak(0, 300))
+	far_meshes.append(TreeGen.oak(1, 300))
+	far2_meshes.append(TreeGen.impostor(FAR_ASPECT[5]))
 	_scatter()
 	_build_far()
 	_build_near()
@@ -99,6 +109,8 @@ func _ok_spot(x: float, z: float) -> bool:
 func _scatter() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4711
+	var rng_oak := RandomNumberGenerator.new()
+	rng_oak.seed = 815
 	var step := 4.6
 	var n := int(G.SIZE / step)
 	for iz in n:
@@ -120,10 +132,18 @@ func _scatter() -> void:
 			var y := Terrain.height_at(x, z) - 0.15
 			var tint := Color.from_hsv(rng.randf_range(0.22, 0.32), rng.randf_range(0.05, 0.25), rng.randf_range(0.85, 1.1))
 			var r := (0.3 if pine else 0.36) * s
+			var bark_tint := 1.0
+			# Laubbäume am Waldrand und auf Wiesen (eigener Zufall: übrige Verteilung bleibt gleich)
+			if rng_oak.randf() < lerpf(0.3, 0.0, smoothstep(0.15, 0.6, d)) and edge < 0.3:
+				type = 5
+				s = rng_oak.randf_range(0.7, 1.05)
+				tint = AUTUMN[rng_oak.randi() % AUTUMN.size()] * rng_oak.randf_range(0.9, 1.05)
+				r = 0.45 * s
+				bark_tint = 0.0
 			var idx := trees.size()
 			trees.append([x, y, z, s, rng.randf() * TAU, type, r, tint])
 			var b := Basis(Vector3.UP, trees[idx][4]).scaled(Vector3(s, s * rng.randf_range(0.92, 1.12), s))
-			var buf := PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, tint.r, tint.g, tint.b, 1.0])
+			var buf := PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, tint.r, tint.g, tint.b, bark_tint])
 			tree_buf.append(buf)
 			var key := Vector2i(floori(x / CELL), floori(z / CELL))
 			if not grid.has(key):
@@ -160,10 +180,11 @@ func _build_far() -> void:
 		fn.set_shader_parameter("alpha_cut", 0.3)
 		var fp := _lod(mat_pine, lo, hi)
 		fp.set_shader_parameter("alpha_cut", 0.3)
+		var fl := _lod(mat_leaf, lo, hi)
 		for i in meshes.size():
-			if lod == 2: # Fernansicht: ein Bild je Baumform
-				var im := _foliage_mat(load("res://assets/textures/baked/fir_far_%d.png" % [[0, 1, 0, 2, 1][i]]), Color(0.66, 0.76, 0.6))
-				im.set_shader_parameter("translucency", 0.15)
+			if lod == 2: # Fernansicht: ein gemaltes Bild je Baumform
+				var im := _foliage_mat(load(P + FAR_IMG[i] + ".png"), Color(1.0, 1.0, 1.0))
+				im.set_shader_parameter("translucency", 0.2)
 				im.set_shader_parameter("lod_near", lo)
 				im.set_shader_parameter("lod_far", hi)
 				im.set_shader_parameter("alpha_cut", 0.35)
@@ -171,7 +192,7 @@ func _build_far() -> void:
 				meshes[i].surface_set_material(0, im)
 				continue
 			meshes[i].surface_set_material(0, fb)
-			meshes[i].surface_set_material(1, fp if i >= 3 else fn)
+			meshes[i].surface_set_material(1, fl if i == 5 else (fp if i >= 3 else fn))
 		for k in per:
 			var buf: PackedFloat32Array = per[k]
 			var mm := _mm(meshes[k.z], buf.size() / 16)
@@ -189,13 +210,15 @@ func _build_near() -> void:
 	var nb := _lod(mat_bark, -1000.0, NEAR_R)
 	var nn := _lod(mat_needle, -1000.0, NEAR_R)
 	var np := _lod(mat_pine, -1000.0, NEAR_R)
+	var nl := _lod(mat_leaf, -1000.0, NEAR_R)
 	for i in near_meshes.size():
+		var fm: ShaderMaterial = nl if i == 5 else (np if i >= 3 else nn)
 		near_meshes[i].surface_set_material(0, nb)
-		near_meshes[i].surface_set_material(1, np if i >= 3 else nn)
+		near_meshes[i].surface_set_material(1, fm)
 		# Schatten aus dem groben Mesh (spart den Großteil der Dreiecke in den 4 Schattenkaskaden)
-		var sm: ArrayMesh = TreeGen.pine(1, 200 + i - 3) if i >= 3 else TreeGen.fir(1, 100 + i)
+		var sm: ArrayMesh = TreeGen.oak(1, 300) if i == 5 else (TreeGen.pine(1, 200 + i - 3) if i >= 3 else TreeGen.fir(1, 100 + i))
 		sm.surface_set_material(0, nb)
-		sm.surface_set_material(1, np if i >= 3 else nn)
+		sm.surface_set_material(1, fm)
 		near_meshes[i].shadow_mesh = sm
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = _mm(near_meshes[i], 0)
