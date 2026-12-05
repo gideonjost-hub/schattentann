@@ -150,7 +150,7 @@ func start_game(intro: bool) -> void:
 	if intro and G.flow and not args.has("nostory"):
 		G.flow.begin()
 	elif intro:
-		get_tree().create_timer(0.6).timeout.connect(func(): G.note(G.L("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", "Day 1, noon. Use the daylight to look around – it gets dark around half past seven."), 8))
+		get_tree().create_timer(0.6).timeout.connect(func(): G.note(G.L("Tag 1, 8 Uhr morgens. Nutze das Tageslicht, um dich umzusehen – gegen halb acht abends wird es dunkel.", "Day 1, 8 in the morning. Use the daylight to look around – it gets dark around half past seven in the evening."), 8))
 		get_tree().create_timer(4.0).timeout.connect(func(): G.note(G.L("An der Kiste im Camp [E] gibt es Nachschub. Die Straße führt zu Edwins Hütte.", "The crate in camp [E] has supplies. The road leads to Edwin's hut."), 8))
 
 func new_game(diff: String) -> void:

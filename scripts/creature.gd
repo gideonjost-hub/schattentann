@@ -557,7 +557,7 @@ func _s_charge(dt: float, pd: float) -> void:
 			last_strike = G.clock
 			attack_t = 0.0
 			Sfx.swipe(global_position)
-			if pd < 3.6:
+			if pd < 3.6 and G.camp.cabin.door_open:
 				p.damage([24.0, 30.0, 36.0, 44.0][phase], global_position)
 			else:
 				Sfx.wood_bang(global_position)

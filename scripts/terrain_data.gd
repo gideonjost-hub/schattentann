@@ -35,6 +35,7 @@ func _ready() -> void:
 	_build()
 
 ## Wildwechsel zur Lichtung der Rehjagd (setzt story_flow.gd): niedergetretenes Gras
+var clear_spots := PackedVector3Array() # x, z, Radius: dort kein Gras (Feuerholz)
 var game_trail := PackedVector2Array()
 func trail_dist(x: float, z: float) -> float:
 	if game_trail.size() < 2:

@@ -12,7 +12,7 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 - Speichern: `save.gd` (keine class_name, per `preload`), `user://save_<n>.json`, 0 = Autosave jeden Morgen.
 - Koordinaten: Norden = −Z, vorwärts = (−sin yaw, −cos yaw).
 - Figuren: namenloser Jäger (Spieler), George (nur über Funk), Edwin Kessler (vermisster Jäger, Tagebuch „E. K.“), das Biest (Kreatur).
-- Story-Regie `story_flow.gd` (`G.flow`): Tag 1 (Anfangsszene, Tutorial im Camp, Pflicht-Rehjagd, 18-Uhr-Funk, Edwins Hütte, Verfolger), Nacht 1 im Pickup (zerstochene Reifen), Tag 2 bis zur ersten Meldung; danach `step = "free"`. `step == ""` = keine Regie (Selbsttest, alte Spielstände). Erzählt wird mit `hud.say(text, who)` (who: "" Gedanke, "george", "me", "fake"); Routenbremse `flow.brake()` im Spieler (nur Tag 1/Nacht 1); falscher George ab Nacht 3. Funkgerät braucht Strom (`camp.has_power()`).
+- Story-Regie `story_flow.gd` (`G.flow`): Tag 1 (Anfangsszene: Blick über den See mit Motorgeräusch, Ankunft 8:00; Tutorial im Camp mit Reisig am Waldrand, Pflicht-Rehjagd, 18-Uhr-Funk, Edwins Hütte, Verfolger), Nacht 1 im Bauwagen (Tür schließen `camp.toggle_door`, dann Pritsche; morgens Pickup-Reifen zerstochen), Tag 2 bis zur ersten Meldung; danach `step = "free"`. `step == ""` = keine Regie (Selbsttest, alte Spielstände). Erzählt wird mit `hud.say(text, who)` (who: "" Gedanke, "george", "me", "fake"); Routenbremse `flow.brake()` im Spieler (nur Tag 1/Nacht 1); falscher George ab Nacht 3. Funkgerät braucht Strom (`camp.has_power()`).
 
 ## Testen
 - Selbsttest (alle Systeme, ~32 Prüfungen): `Godot --path . -- --selftest[=<ordner für bilder>]`

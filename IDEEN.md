@@ -43,10 +43,10 @@ Aus einem Frage-Antwort-Gespräch mit 20 Fragen (5.12.2026).
 
 ### Tag 1
 
-1. **Ankunft gegen 12:00:** Der Pickup fährt zum Camp. Die Kamera zieht weit über die Spielwelt hinaus, das Bild wird kurz schwarz, und der Spieler steht schon draußen neben dem Pickup. Keine Animationen fürs Aussteigen oder Motor-Abstellen.
+1. **Ankunft um 8:00:** Ruhiger Blick über den See, im Hintergrund nähert sich ein Motor. Das Bild wird kurz schwarz, und der Spieler steht schon draußen neben dem geparkten Pickup. Keine Animationen fürs Aussteigen oder Motor-Abstellen. (Erst 12:00 mit Kamerafahrt, nach dem ersten Anspielen geändert: so bleibt mehr vom Tag.)
 2. Lagerfeuer, Bauwagen, Zelt und Generator **stehen bereits**.
 3. **Tutorial im Camp**, angestoßen durch Gedanken:
-   - Feuerholz in der Nähe sammeln (einzelne Äste und Scheite am Waldrand statt des fertigen Holzstapels)
+   - Feuerholz in der Nähe sammeln: Reisig, am Waldrand zum Trocknen aufgestellt (ragt übers Gras, auf der Karte markiert), statt des fertigen Holzstapels
    - Lagerfeuer anzünden
    - Generator auftanken → das Funkgerät geht
    - Waffe, Munition, Kameras usw. an der Kiste nehmen
@@ -59,7 +59,7 @@ Aus einem Frage-Antwort-Gespräch mit 20 Fragen (5.12.2026).
 
 ### Erste Nacht
 
-- Der Spieler schläft **im Pickup**. Dafür muss man die **Pickup-Tür schließen** können.
+- Der Spieler schläft **im Bauwagen** auf der Pritsche. Vorher muss er die **Bauwagentür schließen** (geht jetzt immer; bei geschlossener Tür kann das Biest nicht hineingreifen).
 - Komische Geräusche wecken ihn, er schläft weiter.
 - Am Morgen sind die **Reifen des Pickups zerstochen**. Damit ist auch klar, warum er nicht einfach wegfährt.
 - Das ist die **einzige Nacht, in der man schläft**. Danach will der Jäger nicht mehr schlafen, weil das Biest herumläuft.
@@ -90,6 +90,7 @@ Aus einem Frage-Antwort-Gespräch mit 20 Fragen (5.12.2026).
 - George übernimmt die Lieferungen; mit jedem gemeldeten Beweis nimmt er einen ernster, das hört man an seinen Funksprüchen (Stufen bei 5 / 12 / 20 / 35 Punkten).
 - Pflicht-Rehjagd: Lichtung mit Wildwechsel (Trampelpfad, Trittsiegel) 80–130 m vom Camp, auf der Karte markiert; Rehe kommen nach, bis eines erlegt ist.
 - Die Pritsche im Bauwagen ist im Story-Spiel kein Zeitsprung mehr („Schlafen? Nicht, solange …“).
+- Ausnahme: Nach dem Reh kann man sich bis kurz vor dem 18-Uhr-Funk auf die Pritsche legen (Zeitsprung auf 17:45).
 
 ### Noch offen
 

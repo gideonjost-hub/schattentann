@@ -11,7 +11,7 @@ const LAKE := Vector3(110, 30, 62) # x, z, r
 const HUT := Vector2(-225, -165)
 const SECONDS_PER_HOUR := 40.0 # 16 Minuten pro Spieltag
 const CAMP_SAFE_R := 30.0
-const START_TIME := 12.0
+const START_TIME := 8.0 # Ankunft am Morgen
 const SUNRISE := 6.0
 const SUNSET := 19.5
 ## Höhle: einer von vier Plätzen am Fuß der Berge

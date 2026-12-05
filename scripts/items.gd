@@ -142,8 +142,15 @@ func restock() -> void:
 ## Ausruhen auf der Pritsche (nur tagsüber)
 func rest() -> void:
 	if G.flow and G.flow.story_game():
-		if G.flow.scripted() and G.day <= 1:
-			G.hud.say(G.L("Jetzt nicht. Schlafen kann ich heute Nacht im Pickup.", "Not now. I can sleep in the pickup tonight."))
+		if G.flow.can_sleep():
+			if G.camp.cabin.door_open:
+				G.hud.say(G.L("Erst mache ich die Tür zu.", "I'll shut the door first."))
+			else:
+				G.flow.sleep()
+		elif G.flow.step == "wait":
+			G.flow.rest_until_call()
+		elif G.flow.scripted() and G.day <= 1:
+			G.hud.say(G.L("Jetzt nicht. Schlafen kann ich heute Nacht.", "Not now. I can sleep tonight."))
 		else:
 			G.hud.say(G.L("Schlafen? Nicht, solange da draußen dieses Ding herumläuft.", "Sleep? Not while that thing is out there."))
 		return

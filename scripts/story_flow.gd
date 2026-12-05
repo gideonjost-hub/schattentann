@@ -1,5 +1,5 @@
 extends Node3D
-## Story-Regie (IDEEN.md, Abschnitt 3): Tag 1 mit Tutorial, erste Nacht im Pickup, Tag 2 bis zur ersten Meldung.
+## Story-Regie (IDEEN.md, Abschnitt 3): Tag 1 mit Tutorial, erste Nacht im Bauwagen, Tag 2 bis zur ersten Meldung.
 ## Danach läuft das Spiel frei (Aufgabenliste aus progress.gd). Erzählt wird über Gedanken des Jägers und
 ## Funksprüche von George (hud.say). Am ersten Tag und in der ersten Nacht bremst eine unsichtbare Leine den
 ## Spieler, wenn er sich zu weit von der gedachten Route entfernt. Ab Nacht 3 meldet sich einmal ein falscher George.
@@ -17,15 +17,15 @@ var _then := Callable() # nach dem Ende der aktuellen Sprechzeilen
 var _brake_t := 0.0
 var _cine_t := 0.0
 var _cam: Camera3D
-var _path: Array = []
-var _path_len := 0.0
-var _engine: AudioStreamPlayer3D
+var _view: Array = [] # Anfangsszene: [Auge, Blickziel, seitwärts]
+var _engine: AudioStreamPlayer
 var _crumbs: Array = [] # Spur des Spielers auf dem Rückweg (Vector2 alle 1,5 m)
 var _st := {} # Verfolger
 var _hut_obj: Array = []
 
 func _ready() -> void:
 	G.flow = self
+	Terrain.clear_spots = PackedVector3Array()
 	hunt_spot = _find_hunt_spot()
 	var tp := _track_pts()
 	Terrain.game_trail = PackedVector2Array([Vector2(tp[0].x, tp[0].z), hunt_spot + (hunt_spot - G.CAMP).normalized() * 6.0])
@@ -61,11 +61,12 @@ func objective() -> String:
 			t += "\n" + _tick(_cam_at_spot()) + G.L("Wildkamera am Wildwechsel aufstellen", "Set up a trail camera on the game trail")
 			t += "\n" + _tick(flags.has("deer")) + G.L("Ein Reh schießen", "Shoot a deer")
 			return t
-		"wait", "call18": return G.L("Zurück ins Camp, bevor es dunkel wird", "Back to camp before it gets dark")
+		"wait": return G.L("Zurück ins Camp, bevor es dunkel wird\n– im Bauwagen ausruhen, bis George sich meldet", "Back to camp before it gets dark\n– rest in the trailer until George calls")
+		"call18": return G.L("Zurück ins Camp, bevor es dunkel wird", "Back to camp before it gets dark")
 		"hut": return G.L("Schau bei Edwins Hütte vorbei – der Straße nach Norden folgen", "Check on Edwin's hut – follow the road north")
 		"return": return G.L("Zurück ins Camp", "Back to camp")
 		"report1": return G.L("Melde George, dass Edwin nicht da ist (Funkgerät)", "Tell George that Edwin isn't there (radio)")
-		"sleep": return G.L("Schlaf im Pickup – Fahrertür [E]", "Sleep in the pickup – driver's door [E]")
+		"sleep": return G.L("Schlaf im Bauwagen – Tür zu, dann auf die Pritsche [E]", "Sleep in the trailer – shut the door, then the cot [E]")
 		"call_d2": return G.L("Funk George an", "Radio George")
 		"trail": return G.L("Sieh dich rund um Edwins Hütte nach Spuren um", "Look around Edwin's hut for signs of him")
 		"report_d2": return G.L("Erzähl George von Edwins Tagebuch (Funkgerät)", "Tell George about Edwin's diary (radio)")
@@ -81,6 +82,10 @@ func radio_label() -> String:
 
 func map_marks() -> Array:
 	var out := []
+	if step == "wood":
+		for s in sticks:
+			if not s["taken"]:
+				out.append({"x": s["pos"].x, "z": s["pos"].z, "text": G.L("Holz", "Wood")})
 	if step in ["call1", "hunt", "wait"] and flags.has("called1"):
 		out.append({"x": hunt_spot.x, "z": hunt_spot.y, "text": G.L("Rehe", "Deer")})
 	if fake.get("state", "") == "called":
@@ -123,7 +128,7 @@ func _once(key: String) -> bool:
 
 # ---------------- Start ----------------
 ## Neues Spiel: Ankunft mit dem Pickup, Camp noch kalt, Generator leer, Ausrüstung in der Kiste
-func begin() -> void:
+func begin(intro := true) -> void:
 	step = "intro"
 	G.camp.fuel = 0.0
 	G.camp.pile = 0
@@ -134,14 +139,21 @@ func begin() -> void:
 	_spawn_sticks()
 	G.creature.set_state("script")
 	_park_creature()
-	_start_intro()
+	if intro:
+		_start_intro()
 
 func go(s: String) -> void:
 	step = s
 	match s:
 		"wood":
 			think(G.L("Ganz schön kühl hier draußen. Am besten sammle ich schnell Holz und mache das Lagerfeuer an.", "Pretty chilly out here. I'd better grab some wood quickly and light the campfire."))
-			think(G.L("Am Waldrand liegen bestimmt ein paar trockene Äste.", "There must be some dry branches at the edge of the forest."))
+			var ns = _nearest_stick()
+			if ns != null:
+				var sp: Vector3 = ns["pos"]
+				var sv := Vector2(sp.x, sp.z)
+				think(G.L("Da drüben am Waldrand im %s steht Reisig zum Trocknen. Das nehme ich." % _dir_word(sv), "Over there at the forest edge to the %s there is brushwood stacked to dry. I will take that." % _dir_word(sv, true)))
+			else:
+				think(G.L("Am Waldrand liegen bestimmt ein paar trockene Äste.", "There must be some dry branches at the edge of the forest."))
 		"fire":
 			think(G.L("Das sollte reichen. Jetzt das Feuer.", "That should do. Now the fire."))
 		"gen":
@@ -164,7 +176,7 @@ func go(s: String) -> void:
 		"report1":
 			pass
 		"sleep":
-			think(G.L("Ich bin hundemüde. Ich schlafe im Pickup – da kann ich wenigstens die Tür zumachen.", "I'm dead tired. I'll sleep in the pickup – at least I can shut the door there."))
+			think(G.L("Ich bin hundemüde. Ab in den Bauwagen – Tür zu und auf die Pritsche.", "I'm dead tired. Into the trailer – shut the door and onto the cot."))
 		"trail":
 			think(G.L("Jugendliche. Hier draußen. Sicher.", "Kids. Out here. Sure."))
 			think(G.L("Erst mal zu Edwins Hütte. Wenn er Spuren hinterlassen hat, dann dort.", "First, Edwin's hut. If he left any trace, it'll be there."))
@@ -277,7 +289,7 @@ func _call1() -> void:
 		george(G.L("Für die Jagd ist es heute schon spät. Morgen früh zeige ich Ihnen die besten Stellen.", "It's late for hunting today. Tomorrow morning I'll show you the best spots."))
 		after(_call18)
 		return
-	george(G.L("Die Rehe stehen nachmittags gern auf der Lichtung im %s, keine %d Meter vom Camp. Ich hab's Ihnen auf der Karte markiert [M]." % [_dir_word(hunt_spot), m], "The deer like to stand in the clearing to the %s in the afternoon, less than %d metres from camp. I've marked it on your map [M]." % [_dir_word(hunt_spot), m]))
+	george(G.L("Die Rehe stehen gern auf der Lichtung im %s, keine %d Meter vom Camp. Ich hab's Ihnen auf der Karte markiert [M]." % [_dir_word(hunt_spot), m], "The deer like to stand in the clearing to the %s, less than %d metres from camp. I've marked it on your map [M]." % [_dir_word(hunt_spot), m]))
 	george(G.L("Achten Sie auf die Fährte am Wildwechsel. Da hängen Sie am besten eine Wildkamera auf.", "Watch for the tracks on the game trail. That's the best place for a trail camera."))
 	george(G.L("Und dann leise ranpirschen. Waidmannsheil! Ende.", "Then sneak up quietly. Good hunting! Over."))
 	after(func():
@@ -341,32 +353,38 @@ func on_kill(a) -> void:
 			step = "wait"
 
 # ---------------- Anfangsszene ----------------
+## Ruhiger Blick über den See am Morgen, im Hintergrund nähert sich ein Motor; dann Schwarzblende,
+## der Jäger steht schon neben dem geparkten Pickup.
 func _start_intro() -> void:
 	cine = true
 	_cine_t = 0.0
 	G.player.frozen = true
+	var L := G.LAKE
+	var lc := Vector2(L.x, L.y)
+	var v := (G.CAMP - lc).normalized()
+	var p := lc + v * (L.z * 0.9)
+	for i in 30:
+		if not Terrain.in_lake(p.x, p.y, 1.2):
+			break
+		p += v * 2.0
+	var far := lc - v * (L.z + 25.0)
+	var eye := Vector3(p.x, Terrain.height_at(p.x, p.y) + 2.4, p.y)
+	var look := Vector3(far.x, maxf(G.WATER, Terrain.height_at(far.x, far.y)) + 9.0, far.y)
+	_view = [eye, look, Vector3(-v.y, 0, v.x)]
+	G.player.spawn(Vector3(p.x, 0, p.y), 0.0) # Gras und Umgebung um den Blickpunkt laden
 	_cam = Camera3D.new()
-	_cam.fov = 62.0
+	_cam.fov = 58.0
 	_cam.far = 1400.0
 	_cam.near = 0.1
 	add_child(_cam)
 	_cam.make_current()
-	# Fahrt auf der Straße vom Norden her ins Camp (letzter Wegpunkt = Parkplatz)
-	var road: Array[Vector2] = Terrain.road
-	var stop: Vector3 = G.camp.pickup_home.origin
-	var a := road[3].lerp(road[2], 0.55)
-	_path = [Vector3(a.x, 0, a.y), Vector3(road[2].x, 0, road[2].y), Vector3(stop.x, 0, stop.z)]
-	_path_len = 0.0
-	for i in _path.size() - 1:
-		_path_len += _path[i].distance_to(_path[i + 1])
-	_engine = AudioStreamPlayer3D.new()
+	_engine = AudioStreamPlayer.new()
 	_engine.stream = _engine_stream()
 	_engine.bus = "Sfx"
-	_engine.unit_size = 12.0
-	_engine.volume_db = -4.0
-	G.camp.pickup.add_child(_engine)
+	_engine.volume_db = -40.0
+	add_child(_engine)
 	_engine.play()
-	get_tree().create_timer(1.2).timeout.connect(func(): G.hud.stamp(G.L("Schattentann · Tag 1 · Mittag", "Schattentann · Day 1 · Noon"), 3.5))
+	get_tree().create_timer(1.2).timeout.connect(func(): G.hud.stamp(G.L("Schattentann · Tag 1 · 8:00 Uhr", "Schattentann · Day 1 · 8:00 am"), 3.5))
 
 func _engine_stream() -> AudioStreamWAV:
 	var R: int = Sfx.RATE
@@ -379,47 +397,30 @@ func _engine_stream() -> AudioStreamWAV:
 		a[i] = v * 0.4 * (0.85 + 0.15 * sin(t * TAU * 8.0))
 	return Sfx._wav(a, true)
 
-func _path_at(d: float) -> Array:
-	var rest := d
-	for i in _path.size() - 1:
-		var s: float = _path[i].distance_to(_path[i + 1])
-		if rest <= s or i == _path.size() - 2:
-			var k := clampf(rest / s, 0.0, 1.0)
-			var p: Vector3 = _path[i].lerp(_path[i + 1], k)
-			p.y = Terrain.height_at(p.x, p.z)
-			return [p, (_path[i + 1] - _path[i]).normalized()]
-		rest -= s
-	return [_path[-1], Vector3.FORWARD]
-
 func _intro(dt: float) -> void:
 	_cine_t += dt
 	if _cine_t < 9.0 and (Input.is_action_just_pressed("use") or Input.is_action_just_pressed("jump")):
 		_cine_t = 9.0
-	var k := clampf(_cine_t / 8.0, 0.0, 1.0)
-	var pd: Array = _path_at(_path_len * k * (2.0 - k))
-	var pos: Vector3 = pd[0]
-	var dir: Vector3 = pd[1]
-	var pk: Node3D = G.camp.pickup
-	pk.global_position = pos
-	pk.rotation.y = atan2(-dir.z, dir.x)
-	pk.position.y += sin(_cine_t * 13.0) * 0.015 * (1.0 - k)
+	# Kamera gleitet langsam seitlich und ein Stück nach vorn
+	var k := clampf(_cine_t / 10.0, 0.0, 1.0)
+	var eye: Vector3 = _view[0]
+	var look: Vector3 = _view[1]
+	var side: Vector3 = _view[2]
+	var fwd := (look - eye) * Vector3(1, 0, 1)
+	_cam.global_position = eye + side * lerpf(-2.5, 2.5, k) + fwd.normalized() * 4.0 * k
+	_cam.look_at(look + side * lerpf(-6.0, 6.0, k), Vector3.UP)
+	# Motor: leise aus der Ferne, kommt näher, gedämpft durch den Wald; verstummt beim Parken
 	if _engine:
-		_engine.pitch_scale = lerpf(1.25, 0.8, k)
-	var C := Vector3(G.CAMP.x, Terrain.height_at(G.CAMP.x, G.CAMP.y), G.CAMP.y)
-	var chase := pos - dir * 9.5 + Vector3.UP * 3.4
-	var high := C + Vector3(30.0, 150.0, 175.0)
-	var z := smoothstep(3.0, 9.5, _cine_t)
-	_cam.global_position = chase.lerp(high, z)
-	var look := (pos + Vector3.UP * 1.2).lerp(C + Vector3(-30.0, 0.0, -160.0), z)
-	if _cam.global_position.distance_to(look) > 0.1:
-		_cam.look_at(look, Vector3.UP)
+		var near := smoothstep(0.5, 7.5, _cine_t)
+		var off := smoothstep(8.4, 9.6, _cine_t)
+		_engine.volume_db = lerpf(-34.0, -13.0, near) - 40.0 * off
+		_engine.pitch_scale = lerpf(1.0, 1.12, near) - 0.25 * off
 	if _cine_t >= 9.2 and not flags.has("intro_fade"):
 		flags["intro_fade"] = true
 		G.hud.fade_out(_end_intro)
 
 func _end_intro() -> void:
-	var pk: Node3D = G.camp.pickup
-	pk.global_transform = G.camp.pickup_home
+	G.camp.pickup.global_transform = G.camp.pickup_home
 	if _engine:
 		_engine.queue_free()
 		_engine = null
@@ -432,55 +433,109 @@ func _end_intro() -> void:
 	G.player.frozen = false
 	go("wood")
 
+## Pritsche im Wartestand (Reh erlegt): Zeit springt bis kurz vor den 18-Uhr-Funk
+func rest_until_call() -> void:
+	var h := fmod(G.time, 24.0)
+	if h >= 17.5:
+		think(G.L("George meldet sich bestimmt gleich.", "George will call any minute."))
+		return
+	G.player.frozen = true
+	G.hud.fade_out(func():
+		G.time += 17.75 - h
+		G.player.stamina = 100.0
+		G.player.frozen = false
+		G.hud.stamp(G.L("17:45", "5:45 pm"), 2.5))
+
 func _place_at_door() -> void:
 	var p: Vector3 = G.camp.pickup_home * Vector3(0.0, 0, -3.2)
 	var C := Vector3(G.CAMP.x, 0, G.CAMP.y)
 	G.player.spawn(p, rad_to_deg(atan2(-(C.x - p.x), -(C.z - p.z))))
 
 # ---------------- Feuerholz ----------------
+## Astbündel am Waldrand, 13–24 m vom Camp, gut verteilt; Gras an den Stellen entfernt, damit man sie sieht
 func _spawn_sticks() -> void:
+	for s in sticks:
+		if is_instance_valid(s["node"]):
+			s["node"].queue_free()
 	sticks.clear()
 	var C := G.CAMP
 	var cands := []
-	for i in 36:
-		var a := TAU * i / 36.0
-		for r in [19.0, 23.0, 27.0]:
+	for i in 48:
+		var a := TAU * i / 48.0
+		for r in [13.0, 16.0, 19.0, 22.0, 24.0]:
 			var p: Vector2 = C + Vector2(sin(a), cos(a)) * r
 			var d := Terrain.forest_density(p.x, p.y)
-			if d < 0.25 or Terrain.road_dist(p.x, p.y) < 4.0 or Terrain.in_lake(p.x, p.y, 0.5):
+			if d < 0.15 or d > 0.6 or Terrain.road_dist(p.x, p.y) < 4.0 or Terrain.in_lake(p.x, p.y, 0.5):
 				continue
-			cands.append([absf(d - 0.55), p])
+			cands.append([absf(d - 0.32) + r * 0.004, p])
 	cands.sort_custom(func(x, y): return x[0] < y[0])
+	var spots := PackedVector3Array()
 	for c in cands:
 		var p: Vector2 = c[1]
-		if sticks.any(func(s): return Vector2(s["pos"].x, s["pos"].z).distance_to(p) < 9.0):
+		if sticks.any(func(s): return Vector2(s["pos"].x, s["pos"].z).distance_to(p) < 8.0):
 			continue
 		var w := Vector3(p.x, Terrain.height_at(p.x, p.y), p.y)
-		sticks.append({"pos": w, "node": _stick_mesh(w), "taken": false})
+		sticks.append({"pos": w, "node": _stick_mesh(w, sticks.size()), "taken": false})
+		spots.append(Vector3(p.x, p.y, 2.6))
 		if sticks.size() >= 5:
 			break
+	Terrain.clear_spots = spots
+	if G.world and G.world.grass:
+		G.world.grass.call("invalidate")
 
-func _stick_mesh(w: Vector3) -> Node3D:
+## Reisig, zum Trocknen kegelförmig aufgestellt: ragt über das Gras und ist von weitem zu sehen
+func _stick_mesh(w: Vector3, idx: int) -> Node3D:
 	var n := Node3D.new()
 	add_child(n)
 	n.global_position = w
-	n.rotation.y = randf() * TAU
+	n.rotation.y = idx * 2.1 + 0.4
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.45, 0.3, 0.18)
+	m.albedo_color = Color(0.46, 0.32, 0.2)
 	m.roughness = 0.95
-	for i in 3:
+	var cut := StandardMaterial3D.new()
+	cut.albedo_color = Color(0.72, 0.58, 0.4)
+	cut.roughness = 0.9
+	for i in 6:
+		var a := TAU * i / 6.0 + (i % 2) * 0.2
+		var lean := 0.36 + (i % 3) * 0.05
+		var ln := 1.55 + (i % 3) * 0.15
 		var mi := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
-		cm.top_radius = 0.045 + i * 0.008
-		cm.bottom_radius = cm.top_radius * 1.1
-		cm.height = 0.8 + i * 0.12
+		cm.top_radius = 0.035 + (i % 2) * 0.01
+		cm.bottom_radius = cm.top_radius * 1.4
+		cm.height = ln
 		cm.radial_segments = 7
+		cm.material = m
 		mi.mesh = cm
-		mi.material_override = m
-		mi.position = Vector3((i - 1) * 0.1, 0.06 + (0.05 if i == 1 else 0.0), 0)
-		mi.rotation = Vector3(PI / 2, (i - 1) * 0.35, 0)
+		var dir := Vector3(sin(a), 0, cos(a))
+		var b := Basis(dir.cross(Vector3.UP).normalized(), lean) # Spitze zur Mitte
+		mi.basis = b
+		mi.position = dir * (sin(lean) * ln * 0.5 - 0.06) + Vector3.UP * cos(lean) * ln * 0.5
 		n.add_child(mi)
+		var ce := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = cm.top_radius * 0.95
+		cyl.bottom_radius = cyl.top_radius
+		cyl.height = 0.02
+		cyl.radial_segments = 7
+		cyl.material = cut
+		ce.mesh = cyl
+		ce.position = Vector3(0, ln * 0.5 + 0.005, 0)
+		mi.add_child(ce)
 	return n
+
+func _nearest_stick() -> Variant:
+	var best = null
+	var bd := 1e9
+	var pp := G.player.global_position
+	for s in sticks:
+		if s["taken"]:
+			continue
+		var d: float = pp.distance_to(s["pos"])
+		if d < bd:
+			bd = d
+			best = s
+	return best
 
 func _sticks_taken() -> int:
 	return sticks.filter(func(s): return s["taken"]).size()
@@ -730,13 +785,12 @@ func _park_creature() -> void:
 	cr.global_position = Vector3(l["x"], Terrain.height_at(l["x"], l["z"]), l["z"])
 	cr.cur_speed = 0.0
 
-# ---------------- Nacht im Pickup ----------------
+# ---------------- Nacht im Bauwagen ----------------
 func sleep() -> void:
 	if step != "sleep":
 		return
 	step = "sleeping"
 	G.player.frozen = true
-	G.camp.toggle_door(true)
 	G.hud.say_clear()
 	get_tree().create_timer(0.6).timeout.connect(func():
 		var tw := create_tween()
@@ -745,9 +799,8 @@ func sleep() -> void:
 
 func _night_sequence() -> void:
 	cine = true
-	G.camp.toggle_door(false)
-	think(G.L("Tür zu. Verriegelt. … Endlich Ruhe.", "Door shut. Locked. … Finally some peace."), 3.5)
-	var pk: Vector3 = G.camp.pickup_home.origin
+	think(G.L("Tür zu. Riegel vor. … Endlich Ruhe.", "Door shut. Bolted. … Finally some peace."), 3.5)
+	var pk: Vector3 = G.camp.cabin.global_position
 	var cr = G.creature
 	var t := get_tree()
 	var at := func(sec: float, cb: Callable) -> void:
@@ -766,14 +819,14 @@ func _night_sequence() -> void:
 		Sfx.breath(cr.global_position)
 		G.hud.caption("breath", cr.global_position))
 	at.call(13.5, func():
-		Sfx.knock(pk + Vector3.UP * 1.2, 2, 0.8)
-		G.hud.caption("knock", pk))
-	at.call(15.0, func(): think(G.L("Da ist etwas. Direkt am Wagen.", "Something's out there. Right by the truck."), 3.0))
+		Sfx.knock(G.camp.cabin.door_pos(), 2, 0.8)
+		G.hud.caption("knock", G.camp.cabin.door_pos()))
+	at.call(15.0, func(): think(G.L("Da ist etwas. Direkt am Wagen.", "Something's out there. Right by the trailer."), 3.0))
 	at.call(18.0, func():
 		Sfx.thump(pk, 1.2)
 		Sfx.play3d("thump", pk + Vector3.UP, 0.0, 0.7, 30.0, 4.0)
 		G.player.shake = 1.2)
-	at.call(19.0, func(): think(G.L("Der Wagen wackelt!", "The truck is rocking!"), 2.5))
+	at.call(19.0, func(): think(G.L("Der Wagen wackelt!", "The trailer is rocking!"), 2.5))
 	at.call(22.5, func():
 		_put_creature(Vector2(pk.x - 25.0, pk.z - 20.0))
 		Sfx.snap(cr.global_position, 1.0)
@@ -793,8 +846,10 @@ func _morning(slept: bool) -> void:
 		G.nights = maxi(G.nights, 1)
 		G.player.hp = 100.0
 		G.player.stamina = 100.0
-		G.camp.toggle_door(true)
-		_place_at_door()
+		G.camp.toggle_door(true, false)
+		var dp: Vector3 = G.camp.cabin.door_outside
+		var pp: Vector3 = G.camp.pickup_home.origin
+		G.player.spawn(dp, rad_to_deg(atan2(-(pp.x - dp.x), -(pp.z - dp.z))))
 		G.hud.stamp(G.L("Tag 2 · 06:40", "Day 2 · 06:40"), 2.5)
 		var tw := create_tween()
 		tw.tween_interval(1.0)
@@ -936,7 +991,7 @@ func to_save() -> Dictionary:
 	if s == "intro":
 		s = "wood"
 	return {"step": s, "flags": flags, "sticks": sticks.map(func(x): return x["taken"]), "fake": fake,
-		"gear": G.items.has_gear, "tires": G.camp.tires_flat, "door": G.camp.door_open, "can": G.camp.pickup_can.visible}
+		"gear": G.items.has_gear, "tires": G.camp.tires_flat, "cdoor": G.camp.cabin.door_open, "can": G.camp.pickup_can.visible}
 
 func from_save(d: Dictionary) -> void:
 	step = str(d.get("step", ""))
@@ -944,7 +999,7 @@ func from_save(d: Dictionary) -> void:
 	fake = d.get("fake", {})
 	G.items.has_gear = bool(d.get("gear", true))
 	G.camp.set_tires_flat(bool(d.get("tires", false)))
-	G.camp.toggle_door(bool(d.get("door", false)))
+	G.camp.toggle_door(bool(d.get("cdoor", true)), false)
 	G.camp.pickup_can.visible = bool(d.get("can", true))
 	if step == "" or step == "free":
 		return
@@ -969,20 +1024,11 @@ func from_save(d: Dictionary) -> void:
 # ---------------- Testen: --story=<schritt> ----------------
 ## Springt direkt in einen Schritt (für Bilder/Tests), Welt wird passend vorbereitet
 func debug_jump(s: String) -> void:
-	begin()
-	if _cam:
-		_cam.queue_free()
-		_cam = null
-	if _engine:
-		_engine.queue_free()
-		_engine = null
-	G.camp.pickup.global_transform = G.camp.pickup_home
-	G.player.cam.make_current()
-	cine = false
-	G.player.frozen = false
 	if s == "intro":
 		begin()
 		return
+	begin(false)
+	G.camp.pickup.global_transform = G.camp.pickup_home
 	var order := ["wood", "fire", "gen", "crate", "call1", "hunt", "wait", "call18", "hut", "return", "report1", "sleep", "call_d2", "trail", "report_d2", "free"]
 	var i := order.find(s)
 	if i >= order.find("gen"):
@@ -1006,10 +1052,8 @@ func debug_jump(s: String) -> void:
 		G.creature.set_state("rest")
 	if not G.main.args.has("pos"):
 		_place_at_door()
-	print("Jagdplatz: ", hunt_spot, "  Hütte: ", G.HUT)
+	print("Jagdplatz: ", hunt_spot, "  Hütte: ", G.HUT, "  Holz: ", sticks.map(func(s): return Vector2(s["pos"].x, s["pos"].z)))
 	go(s)
-	if s == "sleep":
-		G.camp.toggle_door(true)
 
 ## „südlich“, „nordöstlich“ … (für „%d Meter … vom Camp“)
 func _dir_adj(p: Vector2) -> String:

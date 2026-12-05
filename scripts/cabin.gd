@@ -11,6 +11,7 @@ const T := 0.08 # Wandstärke
 const DOOR_X := 1.6
 const DW := 0.9
 const DH := 1.95
+const DOOR_OPEN_ROT := -1.75
 
 var camp: Node
 var body: StaticBody3D
@@ -22,6 +23,9 @@ var door_outside := Vector3.ZERO # global, vor der Treppe
 var radio_pos := Vector3.ZERO
 var monitor_pos := Vector3.ZERO
 var cot_pos := Vector3.ZERO
+var door_hinge: Node3D
+var door_col: CollisionShape3D
+var door_open := true
 
 # Monitore
 var feeds: Array = [] # [{vp, cam, screen_mat}]
@@ -88,14 +92,26 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 			_box(Vector3(1.0, 0.06, 0.03), trim, Vector3(w[0], FY + 1.82, z))
 			_box(Vector3(1.0, 0.06, 0.03), trim, Vector3(w[0], FY + 1.08, z))
 			_box(Vector3(0.03, 0.7, 0.03), trim, Vector3(w[0], FY + 1.45, z))
-	# Tür: nach außen aufgeklappt
-	var hinge := Node3D.new()
-	add_child(hinge)
-	hinge.position = Vector3(DOOR_X - DW * 0.5, FY, WID * 0.5)
-	hinge.rotation.y = -1.75
+	# Tür: schwenkt nach außen auf; zu = Kollision (Spieler sicher vor dem Hineingreifen)
+	door_hinge = Node3D.new()
+	add_child(door_hinge)
+	door_hinge.position = Vector3(DOOR_X - DW * 0.5, FY, WID * 0.5 + 0.03)
+	door_hinge.rotation.y = DOOR_OPEN_ROT
 	var leaf := _box(Vector3(DW, DH, 0.05), camp._mat(Color(0.82, 0.62, 0.22)), Vector3(DW * 0.5, DH * 0.5, 0))
 	remove_child(leaf)
-	hinge.add_child(leaf)
+	door_hinge.add_child(leaf)
+	var knob_m: StandardMaterial3D = camp._mat(Color(0.15, 0.15, 0.16), 0.4)
+	for kz in [0.05, -0.05]:
+		var knob := _box(Vector3(0.1, 0.05, 0.05), knob_m, Vector3(DW - 0.13, 1.0, kz))
+		remove_child(knob)
+		door_hinge.add_child(knob)
+	door_col = CollisionShape3D.new()
+	var dcs := BoxShape3D.new()
+	dcs.size = Vector3(DW, DH, 0.12)
+	door_col.shape = dcs
+	door_col.position = Vector3(DOOR_X, FY + DH * 0.5, WID * 0.5 - T * 0.5)
+	door_col.disabled = true
+	body.add_child(door_col)
 	# Treppe: sichtbare Stufen + Rampe als Kollision
 	var step_m: StandardMaterial3D = camp._planks(Color(0.5, 0.4, 0.3))
 	for i in 3:
@@ -304,6 +320,24 @@ func _mast() -> void:
 		_box(Vector3(0.02, 0.3 - i * 0.04, 0.02), steel, Vector3(mx, 6.6, -1.1 + i * 0.25))
 
 # ---------------- Zustand ----------------
+## Tür auf/zu (zu: Kollision, das Biest kann nicht hineingreifen)
+func toggle_door(open := not door_open, snd := true) -> void:
+	if open == door_open:
+		return
+	door_open = open
+	door_col.set_deferred("disabled", open)
+	var tw := create_tween()
+	tw.tween_property(door_hinge, "rotation:y", DOOR_OPEN_ROT if open else 0.0, 0.5 if snd else 0.01).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT if open else Tween.EASE_IN)
+	if not snd:
+		return
+	if not open:
+		tw.tween_callback(func(): Sfx.play3d("thump", door_pos(), -2.0, 1.4, 40.0, 4.0))
+	else:
+		Sfx.play2d("click", -6.0, 0.7)
+
+func door_pos() -> Vector3:
+	return to_global(Vector3(DOOR_X, FY + 1.0, WID * 0.5))
+
 func in_cabin(p: Vector3) -> bool:
 	var l := to_local(p)
 	return absf(l.x) < LEN * 0.5 - T and absf(l.z) < WID * 0.5 - T and l.y > FY - 0.3 and l.y < FY + HGT

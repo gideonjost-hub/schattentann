@@ -128,6 +128,9 @@ func _grass_weight(x: float, z: float) -> float:
 	var w := lerpf(1.0, 0.22, smoothstep(0.3, 0.85, d))
 	if Terrain.road_dist(x, z) < 2.6:
 		return 0.0
+	for c in Terrain.clear_spots:
+		if Vector2(x - c.x, z - c.y).length() < c.z:
+			return 0.0
 	var dt := Terrain.trail_dist(x, z)
 	if dt < 0.8:
 		return 0.0
@@ -258,6 +261,14 @@ func refresh(pos: Vector3, force := false) -> void:
 	want.sort_custom(func(a, b): return a[0] > b[0])
 	for w in want:
 		_pending.append(w[1])
+
+## Zwischenspeicher verwerfen (z. B. nach neuen Freiflächen) und neu füllen
+func invalidate() -> void:
+	cache.clear()
+	hcache.clear()
+	_pending.clear()
+	if G.player:
+		refresh(G.player.global_position, true)
 
 func _fill(mm: MultiMesh, buf: PackedFloat32Array) -> void:
 	var n := buf.size() / 16

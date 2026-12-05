@@ -89,6 +89,14 @@ func run() -> void:
 	pl.global_position.y = cab.global_position.y + 1.0
 	await frames(20)
 	check("Im Bauwagen", pl.in_cabin, "y %.2f / Boden %.2f" % [pl.global_position.y, cab.global_position.y + 0.6])
+	G.camp.toggle_door(false)
+	await frames(40)
+	var ray := PhysicsRayQueryParameters3D.create(cab.door_pos() + cab.global_basis.z * 1.2, cab.door_pos() - cab.global_basis.z * 0.6)
+	var hit := pl.get_world_3d().direct_space_state.intersect_ray(ray)
+	check("Bauwagentür zu (Kollision)", not cab.door_open and not hit.is_empty())
+	await shot("door_closed")
+	G.camp.toggle_door(true)
+	await frames(5)
 	cab.open_monitor()
 	await frames(10)
 	var tile_ok: bool = cab._tiles.size() == 4 and cab._tiles[0]["tex"].texture != null

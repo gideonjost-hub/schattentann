@@ -27,8 +27,7 @@ var _warned := false
 var pickup: Node3D # Pickup (fährt in der Anfangsszene ins Camp)
 var pickup_home: Transform3D
 var pickup_can: MeshInstance3D # Benzinkanister auf der Ladefläche
-var door: Node3D # Fahrertür (Gelenk vorne)
-var door_open := false
+var door: Node3D # Fahrertür (nur Optik, sackt mit den Reifen ab)
 var tires: Array = [] # [Reifen, Felge]
 var tires_flat := false
 var pile_node: Node3D
@@ -625,8 +624,8 @@ func _register() -> void:
 	var door: Vector3 = cabin.radio_pos
 	W.add_interactable(door, func(): return G.progress.radio_label(), func(): G.progress.open_radio(), 1.9)
 	W.add_interactable(cabin.monitor_pos, func(): return G.L("Kamera-Monitore ansehen", "Watch the camera monitors"), func(): cabin.open_monitor(), 1.9)
-	W.add_interactable(cabin.cot_pos, func(): return G.L("Pritsche", "Cot") if G.flow and G.flow.story_game() else G.L("Auf der Pritsche ausruhen (bis zum Abend)", "Rest on the cot (until evening)"), func(): G.items.rest(), 2.0)
-	W.add_interactable(door_pos(), _door_label, _use_door, 2.4)
+	W.add_interactable(cabin.cot_pos, _cot_label, func(): G.items.rest(), 2.0)
+	W.add_interactable(cabin.door_pos(), _door_label, _use_door, 1.7)
 	W.add_interactable(pickup_home * Vector3(-0.8, 1.3, -0.55), _can_label, _take_can, 2.6)
 
 func _crate_label() -> String:
@@ -708,30 +707,23 @@ func hud_alerts() -> Array:
 		a.append(G.L("Generator: Kabel herausgerissen", "Generator: cable ripped out"))
 	return a
 
-# ---------------- Pickup: Tür, Reifen ----------------
-func toggle_door(open := not door_open) -> void:
-	if open == door_open:
-		return
-	door_open = open
-	var tw := create_tween()
-	tw.tween_property(door, "rotation:y", -1.15 if open else 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT if open else Tween.EASE_IN)
-	if not open:
-		tw.tween_callback(func(): Sfx.play3d("thump", door.global_position + Vector3.UP, -2.0, 1.4, 40.0, 4.0))
-	else:
-		Sfx.play2d("click", -6.0, 0.7)
+# ---------------- Bauwagentür, Pickup-Reifen ----------------
+func toggle_door(open: bool = not cabin.door_open, snd := true) -> void:
+	cabin.toggle_door(open, snd)
 
-func door_pos() -> Vector3:
-	return pickup_home * Vector3(0.45, 1.2, -1.25)
+func _cot_label() -> String:
+	if not (G.flow and G.flow.story_game()):
+		return G.L("Auf der Pritsche ausruhen (bis zum Abend)", "Rest on the cot (until evening)")
+	if G.flow.can_sleep():
+		return G.L("Schlafen – erst die Tür zumachen", "Sleep – shut the door first") if cabin.door_open else G.L("Schlafen", "Sleep")
+	if G.flow.step == "wait":
+		return G.L("Ausruhen, bis George sich meldet", "Rest until George calls")
+	return G.L("Pritsche", "Cot")
 
 func _door_label() -> String:
-	if G.flow and G.flow.can_sleep():
-		return G.L("In den Pickup steigen und schlafen", "Get into the pickup and sleep")
-	return G.L("Pickup-Tür schließen", "Close the pickup door") if door_open else G.L("Pickup-Tür öffnen", "Open the pickup door")
+	return G.L("Tür schließen", "Close the door") if cabin.door_open else G.L("Tür öffnen", "Open the door")
 
 func _use_door() -> void:
-	if G.flow and G.flow.can_sleep():
-		G.flow.sleep()
-		return
 	toggle_door()
 
 ## Zerstochene Reifen: platt gedrückt, Wagen sackt ab
