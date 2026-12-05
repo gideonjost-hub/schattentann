@@ -146,6 +146,8 @@ func run() -> void:
 	await frames(3)
 	await shot("m2_journal")
 	G.hud.close_overlay()
+	G.camp.gen_on = true # Funkgerät braucht Strom
+	G.camp.gas = maxf(G.camp.gas, 50.0)
 	G.progress.open_radio()
 	await frames(3)
 	await shot("m2_radio")
@@ -180,7 +182,7 @@ func run() -> void:
 	for c in st.interactables():
 		if str(c["label"]).contains("Lager"):
 			c["use"].call()
-	check("Albrechts Lager +2", G.evidence == ev1 + 2)
+	check("Edwins Lager +2", G.evidence == ev1 + 2)
 	# Tiere
 	var wl = G.wildlife
 	check("Tiere verteilt", wl.animals.size() >= 8, "%d Tiere" % wl.animals.size())

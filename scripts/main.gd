@@ -56,7 +56,7 @@ func _ready() -> void:
 	add_child(scares)
 	var hud := preload("res://scripts/hud.gd").new()
 	add_child(hud)
-	for s in ["runlog", "items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt", "birds", "devmode"]:
+	for s in ["runlog", "items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt", "birds", "story_flow", "devmode"]:
 		var n: Node = load("res://scripts/%s.gd" % s).new()
 		n.name = s.capitalize()
 		world.add_child(n)
@@ -92,6 +92,10 @@ func _ready() -> void:
 		print("Geladen: Tag %d %s, Beweise %d, Seiten %d, platziert %d, Munition %d" % [G.day, G.fmt_time(G.time), G.evidence, G.story.found.size(), G.placed.size(), G.items.reserve])
 	if args.has("selftest") or args.has("shot"):
 		G.running = true
+		if args.has("story"):
+			G.flow.debug_jump(str(args["story"]))
+			if args.has("flowcall"):
+				G.flow.call(str(args["flowcall"]))
 		if args.has("selftest"):
 			var st: Node = load("res://scripts/selftest.gd").new()
 			st.out_dir = str(args["selftest"]) if str(args["selftest"]) != "1" else ""
@@ -107,7 +111,7 @@ func _ready() -> void:
 						G.time += 0.5
 						G.player.hp = 100.0 - i * 1.5
 						G.runlog.sample()
-					for m in ["Es schleicht dir nach (32 m)", "−24 Gesundheit (Der Hohle)", "Treffer: Brust (−30)", "Die Kreatur erreicht Phase 2", "Das Feuer ist erloschen"]:
+					for m in ["Es schleicht dir nach (32 m)", "−24 Gesundheit (Das Biest)", "Treffer: Brust (−30)", "Die Kreatur erreicht Phase 2", "Das Feuer ist erloschen"]:
 						G.runlog.add("enc" if m.begins_with("Es") else ("hurt" if m.begins_with("−") else ("hit" if m.begins_with("Tr") else ("phase" if m.begins_with("Die") else "fire"))), m, 20)
 					G.menu.show_end(false, "death")
 				_: G.menu.show_title()
@@ -143,9 +147,11 @@ func start_game(intro: bool) -> void:
 	G.paused = false
 	_last_day = G.day
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if intro:
+	if intro and G.flow and not args.has("nostory"):
+		G.flow.begin()
+	elif intro:
 		get_tree().create_timer(0.6).timeout.connect(func(): G.note(G.L("Tag 1, Mittag. Nutze das Tageslicht, um dich umzusehen – gegen halb acht wird es dunkel.", "Day 1, noon. Use the daylight to look around – it gets dark around half past seven."), 8))
-		get_tree().create_timer(4.0).timeout.connect(func(): G.note(G.L("An der Kiste im Camp [E] gibt es Nachschub. Die Straße führt zur Försterhütte.", "The crate in camp [E] has supplies. The road leads to the forester's hut."), 8))
+		get_tree().create_timer(4.0).timeout.connect(func(): G.note(G.L("An der Kiste im Camp [E] gibt es Nachschub. Die Straße führt zu Edwins Hütte.", "The crate in camp [E] has supplies. The road leads to Edwin's hut."), 8))
 
 func new_game(diff: String) -> void:
 	G.reset_state()
@@ -224,6 +230,9 @@ func _apply_debug_args() -> void:
 			var fw: Vector3 = G.player.global_position + Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw)) * 5.0 + Vector3(cos(G.player.yaw), 0, -sin(G.player.yaw)) * (i - 1) * 2.2
 			var an = wlf.make(kd, fw.x, fw.z, 1)
 			wlf.animals.erase(an)
+			if args.has("pose"):
+				an.set_meta("pose", str(args["pose"]))
+				wlf.posed.append(an)
 			an.heading = G.player.yaw + PI * 0.5
 			an.rotation.y = an.heading
 			an.legs[0].rotation.x = 0.4

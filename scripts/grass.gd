@@ -128,6 +128,11 @@ func _grass_weight(x: float, z: float) -> float:
 	var w := lerpf(1.0, 0.22, smoothstep(0.3, 0.85, d))
 	if Terrain.road_dist(x, z) < 2.6:
 		return 0.0
+	var dt := Terrain.trail_dist(x, z)
+	if dt < 0.8:
+		return 0.0
+	if dt < 1.6:
+		w *= 0.35
 	var dc := Vector2(x - G.CAMP.x, z - G.CAMP.y).length()
 	if dc < 8.0:
 		return 0.0

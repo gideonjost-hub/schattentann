@@ -79,7 +79,7 @@ func _cause(from: Vector3) -> String:
 	if from == Vector3.INF:
 		return G.L("Sturz/Falle", "fall/trap")
 	if cr.alive and Vector2(from.x - cr.global_position.x, from.z - cr.global_position.z).length() < 5.0:
-		return G.L("Der Hohle", "the Hollow One")
+		return G.L("Das Biest", "the Beast")
 	if cr.state == "throw" or not cr.rocks.is_empty():
 		return G.L("Steinwurf", "thrown rock")
 	return G.L("Wildtier", "wild animal")
@@ -91,7 +91,7 @@ func on_hit(part: String, lost: float) -> void:
 	add("hit", "%s: %s (−%d)" % [G.L("Treffer", "Hit"), pn, int(lost)], int(lost))
 
 func on_end(kind: String) -> void:
-	add("end", {"kill": G.L("Der Hohle ist tot", "The Hollow One is dead"), "escape": G.L("Mit dem Hubschrauber entkommen", "Escaped by helicopter"),
+	add("end", {"kill": G.L("Das Biest ist tot", "The Beast is dead"), "escape": G.L("Mit dem Hubschrauber entkommen", "Escaped by helicopter"),
 		"death": G.L("Gestorben", "Died"), "demo": G.L("Ende der Demo", "End of the demo")}.get(kind, kind))
 	sample()
 
@@ -156,7 +156,7 @@ func build_review(parent: Container) -> void:
 	var closest: int = st["closest"]
 	for t in [[str(G.day), G.L("Tage", "Days")], [str(G.evidence), G.L("Beweise", "Evidence")], [str(st["enc"]), G.L("Begegnungen", "Encounters")],
 			["–" if closest > 900 else "%d m" % closest, G.L("am nächsten", "closest")], [str(st["dmg"]), G.L("Schaden", "Damage")],
-			[str(st["hits"]), G.L("Treffer am Hohlen", "Hits on it")], [str(st["fire_out"]), G.L("Feuer aus", "Fire out")]]:
+			[str(st["hits"]), G.L("Treffer am Biest", "Hits on it")], [str(st["fire_out"]), G.L("Feuer aus", "Fire out")]]:
 		var v := VBoxContainer.new()
 		var a := Label.new()
 		a.text = t[0]

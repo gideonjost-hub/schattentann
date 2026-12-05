@@ -71,7 +71,7 @@ func _ready() -> void:
 	notes_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(notes_box)
 	cap_box = VBoxContainer.new()
-	_at(cap_box, 0.5, 1.0, -300, -200, 600, 90)
+	_at(cap_box, 0.5, 1.0, -300, -360, 600, 90)
 	cap_box.alignment = BoxContainer.ALIGNMENT_END
 	cap_box.add_theme_constant_override("separation", 4)
 	root.add_child(cap_box)
@@ -136,6 +136,7 @@ func _ready() -> void:
 	add_child(fade)
 	G.note_posted.connect(note)
 	_build_m2()
+	_build_speech()
 	G.hud = self
 
 ## Verankern über Offsets (Elterngröße ist beim Aufbau noch 0)
@@ -238,6 +239,7 @@ func set_prompt(t: String) -> void:
 func _process(dt: float) -> void:
 	if not G.player:
 		return
+	_process_speech(dt)
 	var p = G.player
 	var wx := ""
 	if G.weather and G.weather.has_method("label") and G.weather.label() != "":
@@ -269,6 +271,7 @@ func _process(dt: float) -> void:
 # ======================= M2: Ausrüstung, Fenster, Karte =======================
 var item_labels: Array = []
 var item_tiles: Array = []
+var hotbar: HBoxContainer
 var _tile_on: StyleBoxFlat
 var _tile_off: StyleBoxFlat
 var scope_rect: ColorRect
@@ -286,6 +289,7 @@ func _build_m2() -> void:
 	# Ausrüstungsleiste unten Mitte
 	# Kacheln mit Nummer-Plakette; die gewählte ist gelb und etwas höher
 	var bar := HBoxContainer.new()
+	hotbar = bar
 	_at(bar, 0.5, 1.0, -560, -58, 1120, 46)
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 6)
@@ -519,7 +523,7 @@ func _draw_map() -> void:
 	d.draw_string(font, cp + Vector2(9, 5), "Camp", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
 	var hp := _w2m(G.HUT.x, G.HUT.y)
 	d.draw_rect(Rect2(hp - Vector2(4, 4), Vector2(8, 8)), Color(0.35, 0.22, 0.12))
-	d.draw_string(font, hp + Vector2(8, 5), G.L("Försterhütte", "Forester's hut"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	d.draw_string(font, hp + Vector2(8, 5), G.L("Edwins Hütte", "Edwin's hut"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
 	for b in G.bearings:
 		var a := _w2m(b["x"], b["z"])
 		var e := _w2m(b["x"] + sin(b["ang"]) * 600.0, b["z"] + cos(b["ang"]) * 600.0)
@@ -538,6 +542,11 @@ func _draw_map() -> void:
 			var p := _w2m(hn["x"], hn["z"])
 			d.draw_arc(p, 14.0, 0.0, TAU, 24, Color(0.75, 0.15, 0.1, 0.7), 1.5)
 			d.draw_string(font, p + Vector2(16, 5), G.L("Seite %d?", "Page %d?") % (hn["i"] + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.55, 0.1, 0.05))
+	if G.flow:
+		for m in G.flow.map_marks():
+			var p := _w2m(m["x"], m["z"])
+			d.draw_arc(p, 11.0, 0.0, TAU, 24, Color(0.85, 0.35, 0.0), 2.5)
+			d.draw_string(font, p + Vector2(14, 6), m["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 0.25, 0.0))
 	if G.events:
 		var tk: Dictionary = G.events.mark()
 		if not tk.is_empty():
@@ -566,6 +575,7 @@ func _draw_map() -> void:
 
 func _update_m2() -> void:
 	if G.items:
+		hotbar.visible = G.items.has_gear
 		for i in 9:
 			var id: String = G.items.SLOTS[i][0]
 			var l: Label = item_labels[i]
@@ -588,3 +598,107 @@ func _ignore_mouse(n: Node) -> void:
 		_ignore_mouse(c)
 	if n == self and panel:
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+# ======================= Gedanken und Funksprüche (Story) =======================
+## Eine Zeile nach der anderen unten in der Mitte: Gedanken des Jägers (helle Sprechblase, schräg),
+## George über Funk (türkise Karte mit Kopfzeile) oder eigene Sätze („DU“). Liegt über dem Schwarzbild,
+## damit auch Zwischensequenzen und die Nacht im Pickup erzählt werden können.
+var _say_q: Array = [] # {text, who, secs}
+var _say_t := 0.0
+var _say_box: PanelContainer
+var _say_head: Label
+var _say_text: Label
+var _say_cur := {}
+var _stamp: Label
+
+func _build_speech() -> void:
+	var cc := VBoxContainer.new() # wächst nach oben, Unterkante knapp über der Ausrüstungsleiste
+	_at(cc, 0.5, 1.0, -420, -260, 840, 192)
+	cc.alignment = BoxContainer.ALIGNMENT_END
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cc)
+	_say_box = PanelContainer.new()
+	_say_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_say_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(_say_box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_say_box.add_child(v)
+	_say_head = Label.new()
+	_say_head.label_settings = UI.label_settings(13, UI.ACCENT, 4, 0.8)
+	_say_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_say_head)
+	_say_text = Label.new()
+	_say_text.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_say_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_say_text)
+	_say_box.visible = false
+	_stamp = Label.new()
+	_stamp.label_settings = UI.label_settings(34, UI.PAPER, 8, 0.8)
+	_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_at(_stamp, 0.5, 0.5, -400, -120, 800, 60)
+	_stamp.modulate.a = 0.0
+	_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_stamp)
+
+## who: "" = Gedanke, "george" = Funk, "me" = eigener Satz, "fake" = Funk (sieht aus wie George)
+func say(text: String, who := "", secs := 0.0) -> void:
+	_say_q.append({"text": text, "who": who, "secs": secs if secs > 0.0 else clampf(2.0 + text.length() * 0.055, 2.6, 9.0)})
+
+func say_busy() -> bool:
+	return not _say_q.is_empty() or not _say_cur.is_empty()
+
+func say_clear() -> void:
+	_say_q.clear()
+	_say_cur = {}
+	_say_box.visible = false
+
+## Großer Text in der Bildmitte (Uhrzeit, Tag)
+func stamp(text: String, secs := 3.0) -> void:
+	_stamp.text = text
+	var tw := create_tween()
+	tw.tween_property(_stamp, "modulate:a", 1.0, 0.6)
+	tw.tween_interval(secs)
+	tw.tween_property(_stamp, "modulate:a", 0.0, 0.8)
+
+func _show_line(l: Dictionary) -> void:
+	var who: String = l["who"]
+	var radio := who in ["george", "fake"]
+	var bg := UI.PAPER if who == "" else (UI.TEAL.darkened(0.25) if radio else UI.CARD)
+	var sb := UI.box(Color(bg.r, bg.g, bg.b, 0.93 if who == "" else 0.9), UI.INK, 16 if who == "" else 12, 3, 3, 10.0)
+	_say_box.add_theme_stylebox_override("panel", sb)
+	_say_head.visible = who != ""
+	_say_head.text = (G.L("GEORGE · FUNK", "GEORGE · RADIO") if radio else G.L("DU", "YOU"))
+	if who == "":
+		var ls := UI.label_settings(19, UI.INK, 0)
+		ls.font = UI.font_italic()
+		ls.shadow_color = Color(0, 0, 0, 0)
+		_say_text.label_settings = ls
+		_say_text.text = l["text"]
+	else:
+		_say_text.label_settings = UI.label_settings(18, UI.PAPER, 5)
+		_say_text.text = ("»%s«" if G.lang == "de" else "“%s”") % l["text"]
+	_say_text.custom_minimum_size = Vector2(minf(620.0, 40.0 + l["text"].length() * 9.5), 0)
+	_say_box.reset_size()
+	_say_box.visible = true
+	_say_box.modulate.a = 0.0
+	if radio:
+		Sfx.squelch()
+		Sfx.radio_voice(maxf(1.0, float(l["secs"]) - 1.0))
+
+func _process_speech(dt: float) -> void:
+	if G.paused:
+		return
+	if _say_cur.is_empty():
+		if _say_q.is_empty():
+			return
+		_say_cur = _say_q.pop_front()
+		_say_t = 0.0
+		_show_line(_say_cur)
+	_say_t += dt
+	var secs: float = _say_cur["secs"]
+	_say_box.modulate.a = clampf(minf(_say_t / 0.25, (secs - _say_t) / 0.3), 0.0, 1.0)
+	if _say_t >= secs:
+		_say_cur = {}
+		_say_box.visible = false

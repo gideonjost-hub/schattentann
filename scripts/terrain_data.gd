@@ -34,6 +34,14 @@ func _ready() -> void:
 	road = [Vector2(c.x + 2, c.y + 30), c, Vector2(-85, 118), Vector2(-122, 55), Vector2(-142, -20), Vector2(-186, -96), Vector2(G.HUT.x + 9, G.HUT.y + 12)]
 	_build()
 
+## Wildwechsel zur Lichtung der Rehjagd (setzt story_flow.gd): niedergetretenes Gras
+var game_trail := PackedVector2Array()
+func trail_dist(x: float, z: float) -> float:
+	if game_trail.size() < 2:
+		return 1e9
+	var p := Vector2(x, z)
+	return p.distance_to(Geometry2D.get_closest_point_to_segment(p, game_trail[0], game_trail[1]))
+
 func road_dist(x: float, z: float) -> float:
 	var best := 1e9
 	var p := Vector2(x, z)

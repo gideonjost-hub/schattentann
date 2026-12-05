@@ -317,18 +317,18 @@ func show_end(win: bool, kind: String) -> void:
 	var tw := create_tween()
 	tw.tween_property(bg, "color", Color(0.01, 0.01, 0.01, 0.9), 3.0)
 	var T := {
-		"kill": [G.L("Der Hohle ist tot.", "The Hollow One is dead."), G.L("Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise.", "At dawn it lies between the firs, bigger than any animal you have ever seen. No one in the valley will believe you. But you have the evidence.")],
+		"kill": [G.L("Das Biest ist tot.", "The Beast is dead."), G.L("Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise.", "At dawn it lies between the firs, bigger than any animal you have ever seen. No one in the valley will believe you. But you have the evidence.")],
 		"escape": [G.L("Entkommen – mit den Beweisen.", "Escaped – with the evidence."), G.L("Der Hubschrauber hebt ab. Unter dir versinkt der Schattentann im Nebel, und für einen Moment glaubst du, zwischen den Stämmen zwei helle Augen zu sehen. In deinem Rucksack: %d Beweispunkte, Fotos, Abdrücke, Haare. Es lebt noch. Aber jetzt weiß die Welt davon." % G.evidence, "The helicopter lifts off. Below you the Schattentann sinks into the fog, and for a moment you think you see two pale eyes between the trunks. In your backpack: %d evidence points, photos, casts, hair. It is still alive. But now the world knows." % G.evidence)],
-		"demo": [G.L("Ende der Demo", "End of the demo"), G.L("Du hast zwei Nächte im Schattentann überlebt. Im Vollspiel geht es weiter: Albrechts ganze Geschichte, die Höhle, das Nest, die Abholung – oder die Jagd bis zum Ende. Wenn dir die Demo gefallen hat, setz Schattentann auf deine Steam-Wunschliste.", "You survived two nights in the Schattentann. The full game goes on: Albrecht's whole story, the cave, the nest, the extraction – or the hunt to the very end. If you enjoyed the demo, add Schattentann to your Steam wishlist.")],
+		"demo": [G.L("Ende der Demo", "End of the demo"), G.L("Du hast zwei Nächte im Schattentann überlebt. Im Vollspiel geht es weiter: Edwins ganze Geschichte, die Höhle, das Nest, die Abholung – oder die Jagd bis zum Ende. Wenn dir die Demo gefallen hat, setz Schattentann auf deine Steam-Wunschliste.", "You survived two nights in the Schattentann. The full game goes on: Edwin's whole story, the cave, the nest, the extraction – or the hunt to the very end. If you enjoyed the demo, add Schattentann to your Steam wishlist.")],
 		"death": [G.L("Der Wald hat dich geholt.", "The forest took you."), G.L("Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang.", "Later they only find your camp. The fire is out, the trail cameras smashed. In the mud next to it: footprints, almost fifty centimetres long.")],
 	}
 	var t: Array = T.get(kind, T["death"])
 	var body: String = t[1]
 	var pages: int = G.story.found.size() if G.story else 0
 	if G.story and G.story.remains_found:
-		body += G.L(" Albrechts Hut hast du mitgenommen. Seine Familie wird endlich wissen, was geschah.", " You took Albrecht's hat with you. His family will finally know what happened.")
+		body += G.L(" Edwins Hut hast du mitgenommen. Seine Familie wird endlich wissen, was geschah.", " You took Edwin's hat with you. His family will finally know what happened.")
 	elif pages >= 4:
-		body += G.L(" Was mit Albrecht geschehen ist, ahnst du aus seinen Seiten. Gefunden hast du ihn nicht.", " From his pages you can guess what happened to Albrecht. You never found him.")
+		body += G.L(" Was mit Edwin geschehen ist, ahnst du aus seinen Seiten. Gefunden hast du ihn nicht.", " From his pages you can guess what happened to Edwin. You never found him.")
 	_gap(40)
 	_title(t[0], 42)
 	_gap()
@@ -336,7 +336,7 @@ func show_end(win: bool, kind: String) -> void:
 	_gap()
 	var s: Dictionary = G.stats
 	var nest := G.L(" · Nest verbrannt", " · nest burned") if G.hunt and G.hunt.nest_burned else ""
-	_text(G.L("Tag %d · Beweise: %d · Fotos: %d · Schüsse: %d (Treffer %d) · Albrechts Seiten: %d/7%s · Schwierigkeit: %s", "Day %d · Evidence: %d · Photos: %d · Shots: %d (hits %d) · Albrecht's pages: %d/7%s · Difficulty: %s") % [G.day, G.evidence, int(s["photos"]), int(s["shots"]), int(s["hits"]), pages, nest, G.Lp(G.D["name"])], 15)
+	_text(G.L("Tag %d · Beweise: %d · Fotos: %d · Schüsse: %d (Treffer %d) · Edwins Seiten: %d/7%s · Schwierigkeit: %s", "Day %d · Evidence: %d · Photos: %d · Shots: %d (hits %d) · Edwin's pages: %d/7%s · Difficulty: %s") % [G.day, G.evidence, int(s["photos"]), int(s["shots"]), int(s["hits"]), pages, nest, G.Lp(G.D["name"])], 15)
 	_gap(10)
 	if is_instance_valid(G.runlog):
 		G.runlog.build_review(box)
@@ -360,7 +360,7 @@ func _process(_dt: float) -> void:
 		var avail := get_viewport().get_visible_rect().size.y - 70.0
 		scroll.custom_minimum_size.y = minf(box.get_combined_minimum_size().y, avail)
 	# Titel/Ende: kein HUD, keine Ausrüstung im Bild
-	var show_hud: bool = G.running and not G.over
+	var show_hud: bool = G.running and not G.over and not (G.flow and G.flow.cine)
 	if G.hud and G.hud.root:
 		G.hud.root.visible = show_hud
 	if G.items and G.items.vm and not show_hud:

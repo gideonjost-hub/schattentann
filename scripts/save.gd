@@ -46,6 +46,7 @@ static func collect() -> Dictionary:
 			"meat_placed": pr.meat_placed, "cam_creature": pr.cam_creature},
 		"clues": docs,
 		"story": G.story.to_save(), "events": G.events.to_save(), "hunt": G.hunt.to_save(),
+		"flow": G.flow.to_save() if G.flow else {},
 		"weather": {"kind": G.weather.kind, "next": G.weather.next},
 		"runlog": G.runlog.to_save() if is_instance_valid(G.runlog) else {},
 	}
@@ -139,6 +140,8 @@ static func apply(d: Dictionary) -> void:
 	G.story.from_save(d["story"])
 	G.events.from_save(d["events"])
 	G.hunt.from_save(d["hunt"])
+	if G.flow and d.has("flow"):
+		G.flow.from_save(d["flow"])
 	G.weather.kind = d["weather"]["kind"]
 	G.weather.next = d["weather"]["next"]
 	if is_instance_valid(G.runlog):

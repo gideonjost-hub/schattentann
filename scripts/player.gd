@@ -29,6 +29,7 @@ var in_cabin := false
 var aim_k := 0.0
 var fov_target := -1.0 # von items.gd gesetzt (Zielfernrohr, Fernglas)
 var noise := 0.0 # wie laut man gerade ist (KI)
+var frozen := false # Zwischensequenz / Schlaf: keine Bewegung, kein Umsehen
 
 func _ready() -> void:
 	var cs := CollisionShape3D.new()
@@ -72,7 +73,7 @@ func spawn(p: Vector3, yaw_deg := 0.0) -> void:
 	velocity = Vector3.ZERO
 
 func _input(e: InputEvent) -> void:
-	if not G.running or G.paused:
+	if not G.running or G.paused or frozen:
 		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var m: Vector2 = e.relative
@@ -113,6 +114,9 @@ func damage(amount: float, from: Vector3 = Vector3.INF) -> void:
 func _physics_process(dt: float) -> void:
 	if not G.running or G.paused or G.over:
 		return
+	if frozen:
+		velocity = Vector3.ZERO
+		return
 	var input := Input.get_vector("move_left", "move_right", "move_fwd", "move_back")
 	if G.overlay != "" and G.overlay != "map":
 		input = Vector2.ZERO
@@ -128,6 +132,8 @@ func _physics_process(dt: float) -> void:
 	var bs := Basis(Vector3.UP, yaw)
 	var wish := bs * Vector3(input.x, 0, input.y)
 	var target := wish * speed
+	if G.flow:
+		target = G.flow.brake(global_position, target)
 	var accel := 10.0 if is_on_floor() else 2.0
 	velocity.x = lerpf(velocity.x, target.x, minf(1.0, accel * dt))
 	velocity.z = lerpf(velocity.z, target.z, minf(1.0, accel * dt))

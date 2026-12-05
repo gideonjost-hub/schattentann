@@ -24,6 +24,17 @@ static func font(weight := 0.55) -> Font:
 	_fonts[weight] = fv
 	return fv
 
+## Schräge Schrift für Gedanken
+static func font_italic() -> Font:
+	if _fonts.has("italic"):
+		return _fonts["italic"]
+	var fv := FontVariation.new()
+	fv.base_font = ThemeDB.fallback_font
+	fv.variation_embolden = 0.35
+	fv.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.22, 1), Vector2.ZERO)
+	_fonts["italic"] = fv
+	return fv
+
 ## Runder Kasten; bottom = dickere Unterkante (Knopf-Look)
 static func box(bg: Color, border := INK, radius := 12, bw := 3, bottom := 3, pad := 10.0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()

@@ -1,22 +1,22 @@
 # Ideen und offene Punkte
 
-Stand: 5.12.2026. Noch **nicht umgesetzt** – nur festgehalten.
+Stand: 5.12.2026. **Umgesetzt** ist alles außer den unten als offen markierten Punkten (Regie: `scripts/story_flow.gd`, Tiere: `scripts/wildlife.gd`).
 
 ## 1. Tiere überarbeiten (Reh, Wildschwein, Wolf)
 
-- Die Rehmodelle neu machen.
-- Jedes Tier braucht echte Animationen:
-  - Laufen
-  - Ruhen
-  - Trinken
-  - Fressen
-  - Sterben
-- Dasselbe gilt für Wildschweine und Wölfe.
+- **Offen:** die Rehmodelle neu machen (Körperform).
+- **Umgesetzt:** Animationen für Reh, Wildschwein und Wolf:
+  - Laufen (Schritt → Trab → Galopp mit paarweisem Beinschlag und Rumpfschaukeln)
+  - Ruhen (Beine eingeklappt, Atmen, Umsehen; Wildschweine halten Mittagsruhe, Wölfe legen sich nach dem Fressen hin)
+  - Trinken (Vorderbeine gespreizt, Kopf tief, Schlabbern; Wildschweine und Wölfe gehen jetzt auch ans Ufer)
+  - Fressen (Kopf unten, Kauen, ab und zu sichern; Wildschwein wühlt)
+  - Sterben (einknicken, umkippen, Beine zucken nach)
+  - Wolf sitzt beim Heulen
 
 ## 2. Das Biest (bisher „der Hohle“, später)
 
-- Grafisch und von der KI her überarbeiten.
-- Erst angehen, wenn das Grundgerüst des Spiels steht.
+- **Offen:** grafisch und von der KI her überarbeiten – erst, wenn das Grundgerüst des Spiels steht.
+- **Umgesetzt:** neuer Name überall im Spiel, in Erfolgen und Store-Texten.
 - Heißt künftig **„das Biest“**. Den Namen gibt ihm Edwin in seinem Tagebuch; der Spieler übernimmt ihn von dort.
 
 ## 3. Story, Tutorial und Ablauf
@@ -82,10 +82,18 @@ Aus einem Frage-Antwort-Gespräch mit 20 Fragen (5.12.2026).
 - **Niederlage:** Tod.
 - Keine weiteren Enden.
 
+### Festgelegt beim Umsetzen (änderbar)
+
+- Edwins Nachname: **Kessler**, das Tagebuch ist mit „E. K.“ unterschrieben. Edwin ist jetzt Jäger, nicht mehr Förster.
+- Der falsche George verrät sich zweifach: Er funkt mitten in der Nacht (George sagt am ersten Abend, dass er ab zehn schläft, und Edwins Seite 4 erwähnt es auch) und nennt den Spieler „Edwin“. Er lockt zur „alten Fichte“ (Ort auf der Karte mit „?“); wer hingeht, wird angegriffen. Am Morgen danach streitet der echte George alles ab (+2 Beweis).
+- Edwins Notizbuch in der Hütte enthält nur noch gewöhnliche Jagdnotizen mit leisen Hinweisen; die Spielhinweise (Feuer/Fackeln, Fleisch + Falle, Höhle heilt, Nest anzünden) stehen jetzt auf seinen Tagebuchseiten.
+- George übernimmt die Lieferungen; mit jedem gemeldeten Beweis nimmt er einen ernster, das hört man an seinen Funksprüchen (Stufen bei 5 / 12 / 20 / 35 Punkten).
+- Pflicht-Rehjagd: Lichtung mit Wildwechsel (Trampelpfad, Trittsiegel) 80–130 m vom Camp, auf der Karte markiert; Rehe kommen nach, bis eines erlegt ist.
+- Die Pritsche im Bauwagen ist im Story-Spiel kein Zeitsprung mehr („Schlafen? Nicht, solange …“).
+
 ### Noch offen
 
-- Edwins Nachname bzw. neue Initialen fürs Tagebuch.
-- Welches „falsche Wort“ bzw. welche Auffälligkeit den falschen George verrät.
+- Im Spiel durchspielen und Texte, Zeiten und Abstände feinjustieren (z. B. Verfolger-Abstand 32 m, Bremse ab 22 m außerhalb der Route).
 
 ## Außerdem offen
 

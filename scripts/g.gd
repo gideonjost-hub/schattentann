@@ -61,6 +61,7 @@ var hunt: Node
 var menu: Node
 var runlog: Node
 var dev: Node # Entwicklermodus (devmode.gd)
+var flow: Node # Story-Regie (story_flow.gd)
 var perf := {} # Messung (--bench): Name -> [Summe µs, Max µs, Anzahl]
 var perf_on := false # nur bei --bench messen
 
@@ -154,9 +155,13 @@ func advance_time(dt: float) -> void:
 	var nt := fmod(time, 24.0)
 	if pt < 21.0 and nt >= 21.0:
 		nights += 1
+		if flow != null and flow.scripted():
+			return
 		note(L("Die erste Nacht bricht herein. Bleib in der Nähe des Feuers – oder geh auf die Jagd.", "The first night falls. Stay near the fire – or go hunting.") if nights == 1 else L("Nacht %d. Der Wald wird still.", "Night %d. The forest goes quiet.") % nights, 7, true)
 	if pt < 6.0 and nt >= 6.0:
 		day += 1
+		if flow != null and flow.scripted():
+			return
 		note(L("Tag %d. Die Sonne geht auf. Die Kiste im Camp ist wieder gefüllt.", "Day %d. The sun rises. The crate at camp has been refilled.") % day, 7)
 
 func note(text: String, secs := 5.0, important := false) -> void:

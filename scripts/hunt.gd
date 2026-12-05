@@ -235,7 +235,7 @@ func inspect_blood(b: Dictionary) -> void:
 	if not sampled.has(b["wound"]):
 		sampled[b["wound"]] = true
 		Sfx.clack()
-		G.add_evidence(G.L("Blutprobe des Hohlen", "Blood sample from the Hollow One"), 2)
+		G.add_evidence(G.L("Blutprobe des Biests", "Blood sample from the Beast"), 2)
 
 # ---------------- Nest ----------------
 func _build_nest_fire() -> void:
@@ -283,7 +283,7 @@ func burn_nest(silent := false) -> void:
 		return
 	G.items.counts["flare"] -= 1
 	Sfx.flare(nest_pos())
-	G.add_evidence(G.L("Nest des Hohlen in Brand gesteckt", "Set the Hollow One's nest on fire"), 3)
+	G.add_evidence(G.L("Nest des Biests in Brand gesteckt", "Set the Beast's nest on fire"), 3)
 	G.note(G.L("Das Nest brennt. Hier wird es nie wieder heilen – und es weiß, wer das war.", "The nest is burning. It will never heal here again – and it knows who did it."), 9, true)
 	var cr = G.creature
 	if cr and cr.alive:

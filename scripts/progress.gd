@@ -90,6 +90,10 @@ func unreported() -> int:
 	return maxi(0, G.evidence - reported)
 
 func radio_label() -> String:
+	if G.camp and not G.camp.has_power():
+		return G.L("Funkgerät (kein Strom)", "Radio (no power)")
+	if G.flow and G.flow.radio_label() != "":
+		return G.flow.radio_label()
 	var u := unreported()
 	var p: int = G.items.pelts
 	if u > 0 or p > 0:
@@ -102,16 +106,22 @@ func radio_label() -> String:
 			parts_de.append("%d Fell(e)" % p)
 			parts_en.append("%d pelt(s)" % p)
 		return G.L("Funkgerät: %s melden" % " + ".join(parts_de), "Radio: report %s" % " + ".join(parts_en))
-	return G.L("Funkgerät (Försterei)", "Radio (forestry office)")
+	return G.L("Funkgerät (George)", "Radio (George)")
 
 func open_radio() -> void:
+	if G.camp and not G.camp.has_power():
+		Sfx.play2d("click", -6.0)
+		G.hud.say(G.L("Das Funkgerät ist tot. Ohne Strom vom Generator geht hier nichts.", "The radio is dead. Without power from the generator, nothing works.") if not G.camp.cable_cut else G.L("Kein Strom – das Generatorkabel ist herausgerissen. Ich muss es flicken.", "No power – the generator cable has been ripped out. I have to patch it."))
+		return
+	if G.flow and G.flow.on_radio():
+		return
 	radio_msg = ""
 	G.hud.open_overlay("radio")
 	render_radio()
 	Sfx.squelch()
 
 func render_radio() -> void:
-	var t := "[font_size=24][b]%s[/b][/font_size]\n\n" % G.L("Funkgerät – Försterei Talbach", "Radio – Talbach forestry office")
+	var t := "[font_size=24][b]%s[/b][/font_size]\n\n" % G.L("Funkgerät – George", "Radio – George")
 	t += "%s: [b]%d[/b] %s · %s: [b]%d[/b] · %s: [b]%d[/b]\n" % [G.L("Gemeldet", "Reported"), reported, G.L("Punkte", "points"), G.L("Neu", "New"), unreported(), G.L("Wolfsfelle", "Wolf pelts"), G.items.pelts]
 	for tr in tiers():
 		if not claimed.has(tr["at"]):
@@ -140,7 +150,7 @@ func report() -> void:
 	var u := unreported()
 	var pelts: int = G.items.pelts
 	if u <= 0 and pelts <= 0:
-		radio_msg = G.L("»Hier Talbach. Melden Sie sich, wenn Sie etwas Neues haben. Ende.«", "“Talbach here. Call in when you have something new. Over.”")
+		radio_msg = G.L("»Hier George. Melden Sie sich, wenn Sie etwas Neues haben. Ende.«", "“George here. Call in when you have something new. Over.”")
 		render_radio()
 		Sfx.squelch()
 		Sfx.radio_voice(1.6)
@@ -163,22 +173,22 @@ func report() -> void:
 		var old: Array = pending.get("goods", [])
 		pending = {"at": G.time + DELIVERY_HOURS, "goods": old + goods}
 		var names := ", ".join(goods.map(func(g): return g["name"]))
-		var pl_de := (" und %d Fell(e)" % pelts) if pelts > 0 else ""
-		var pl_en := (" and %d pelt(s)" % pelts) if pelts > 0 else ""
-		radio_msg = G.L("»Verstanden, %d neue Hinweise%s. Wir schicken einen Wagen: %s. Ende.«" % [u, pl_de, names], "“Copy that, %d new leads%s. We're sending a truck: %s. Over.”" % [u, pl_en, names])
+		var pl_de := (" (für %d Fell(e))" % pelts) if pelts > 0 else ""
+		var pl_en := (" (for %d pelt(s))" % pelts) if pelts > 0 else ""
+		radio_msg = G.L("»%s Ich schicke einen Wagen%s: %s. Ende.«" % [belief(), pl_de, names], "“%s I'm sending a truck%s: %s. Over.”" % [belief(), pl_en, names])
 	else:
 		var nxt := "–"
 		for tr in tiers():
 			if not claimed.has(tr["at"]):
 				nxt = str(tr["at"])
 				break
-		radio_msg = G.L("»Verstanden, %d neue Hinweise. Sammeln Sie weiter – bei %s Punkten schicken wir mehr. Ende.«" % [u, nxt], "“Copy that, %d new leads. Keep collecting – at %s points we'll send more. Over.”" % [u, nxt])
+		radio_msg = G.L("»%s Bei %s Punkten schicke ich Ihnen mehr. Ende.«" % [belief(), nxt], "“%s At %s points I'll send you more. Over.”" % [belief(), nxt])
 	Sfx.squelch()
 	Sfx.radio_voice(minf(4.0, 1.2 + radio_msg.length() / 45.0))
 	render_radio()
 
 func crate_label() -> String:
-	return G.L("Lieferung der Försterei abholen!", "Collect the forestry delivery!") if crate.size() > 0 else ""
+	return G.L("Lieferung von George abholen!", "Collect George's delivery!") if crate.size() > 0 else ""
 
 func collect_delivery() -> bool:
 	if crate.is_empty():
@@ -211,7 +221,7 @@ func request_extraction(restore_at := -1.0) -> void:
 	heli["marker"] = l
 	if restore_at >= 0.0:
 		return
-	radio_msg = G.L("»Talbach an Camp: Verstanden. Im Dunkeln fliegt hier keiner – der Hubschrauber startet im Morgengrauen, gegen %s am Landeplatz südlich vom Feuer. Rote Rauchfackel. Halten Sie durch. Ende.«" % G.fmt_time(heli["at"]), "“Talbach to camp: copy. Nobody flies out here in the dark – the helicopter takes off at dawn, at the landing site south of the fire around %s. Red smoke flare. Hold on. Over.”" % G.fmt_time(heli["at"]))
+	radio_msg = G.L("»George an Camp: Verstanden. Im Dunkeln fliegt hier keiner – der Hubschrauber startet im Morgengrauen, gegen %s am Landeplatz südlich vom Feuer. Rote Rauchfackel. Halten Sie durch. Ende.«" % G.fmt_time(heli["at"]), "“George to camp: copy. Nobody flies out here in the dark – the helicopter takes off at dawn, at the landing site south of the fire around %s. Red smoke flare. Hold on. Over.”" % G.fmt_time(heli["at"]))
 	render_radio()
 	var cr = G.creature
 	if cr and cr.alive:
@@ -339,17 +349,17 @@ func objectives() -> Array:
 	if not heli.is_empty():
 		last = G.L("Halte am Landeplatz südlich vom Feuer durch, bis der Hubschrauber landet!", "Hold out at the landing site south of the fire until the helicopter lands!")
 	elif extract_ready:
-		last = G.L("Erlege den Hohlen – oder fordere per Funkgerät [H] die Abholung an.", "Bring down the Hollow One – or request extraction on the radio [H].")
+		last = G.L("Erlege das Biest – oder fordere per Funkgerät [H] die Abholung an.", "Bring down the Beast – or request extraction on the radio [H].")
 	else:
-		last = G.L("Stell ihm eine Falle mit Köder und erlege den Hohlen – oder melde 35 Beweispunkte für die Abholung. Tipp: Verbrennst du sein Nest (Fackel), heilt es nicht mehr.", "Set a baited trap and bring down the Hollow One – or report 35 evidence points for extraction. Tip: if you burn its nest (flare), it can't heal anymore.")
+		last = G.L("Stell ihm eine Falle mit Köder und erlege das Biest – oder melde 35 Beweispunkte für die Abholung. Tipp: Verbrennst du sein Nest (Fackel), heilt es nicht mehr.", "Set a baited trap and bring down the Beast – or report 35 evidence points for extraction. Tip: if you burn its nest (flare), it can't heal anymore.")
 	var lair_found: bool = G.clues != null and G.clues.lair.get("discovered", false)
 	return [
-		{"text": G.L("Folge der Straße zur Försterhütte und lies das Notizbuch.", "Follow the road to the forester's hut and read the notebook."), "done": G.read_hut},
+		{"text": G.L("Folge der Straße zu Edwins Hütte und lies das Notizbuch.", "Follow the road to Edwin's hut and read the notebook."), "done": G.read_hut},
 		{"text": G.L("Stelle 2 Wildkameras an Spuren oder Wildwechseln auf [3].", "Set up 2 trail cameras at tracks or game trails [3]."), "done": cams_placed >= 2},
 		{"text": G.L("Fotografiere Spuren [2] und melde 5 Beweispunkte per Funkgerät am Bauwagen.", "Photograph tracks [2] and report 5 evidence points on the radio at the trailer."), "done": reported >= 5},
 		{"text": G.L("Erlege ein Reh oder Wildschwein, nimm das Fleisch [E] und lege es als Köder aus [5].", "Hunt a deer or wild boar, take the meat [E] and put it out as bait [5]."), "done": meat_placed},
-		{"text": G.L("Warte nachts, bis eine Wildkamera den Hohlen erwischt.", "Wait at night until a trail camera catches the Hollow One."), "done": cam_creature},
-		{"text": G.L("Finde die Höhle des Hohlen im %s." % G.lair_dir(), "Find the Hollow One's cave in %s." % G.lair_dir()), "done": lair_found},
+		{"text": G.L("Warte nachts, bis eine Wildkamera das Biest erwischt.", "Wait at night until a trail camera catches the Beast."), "done": cam_creature},
+		{"text": G.L("Finde die Höhle des Biests im %s." % G.lair_dir(), "Find the Beast's cave in %s." % G.lair_dir()), "done": lair_found},
 		{"text": last, "done": not G.creature.alive},
 	]
 
@@ -362,6 +372,8 @@ func current() -> Dictionary:
 ## Text oben rechts im HUD
 func objective_text() -> String:
 	var c := current()
+	if G.flow and G.flow.objective() != "":
+		c = {"text": G.flow.objective()}
 	var t := ""
 	if not c.is_empty():
 		t = G.L("AUFGABE", "TASK") + "\n" + c["text"]
@@ -389,7 +401,7 @@ func _process(dt: float) -> void:
 	if not pending.is_empty() and G.time >= pending["at"]:
 		crate.append_array(pending["goods"])
 		pending = {}
-		G.note(G.L("Motorengeräusch auf der Straße... Die Försterei hat eine Lieferung an die Ausrüstungskiste gebracht.", "Engine noise on the road... The forestry office has brought a delivery to the supply crate."), 8, true)
+		G.note(G.L("Motorengeräusch auf der Straße... George hat eine Lieferung an die Ausrüstungskiste gebracht.", "Engine noise on the road... George has brought a delivery to the supply crate."), 8, true)
 		Sfx.beep()
 	if G.overlay == "radio":
 		if Input.is_action_just_pressed("reload"):
@@ -399,7 +411,7 @@ func _process(dt: float) -> void:
 	_update_heli(dt)
 	if Input.is_action_just_pressed("night_vision") and G.overlay == "" and not G.paused:
 		if not night_vision:
-			G.note(G.L("Kein Nachtsichtgerät. Die Försterei schickt eins ab 12 gemeldeten Punkten.", "No night vision goggles. The forestry office sends a pair from 12 reported points."), 5)
+			G.note(G.L("Kein Nachtsichtgerät. George schickt eins ab 12 gemeldeten Punkten.", "No night vision goggles. George sends a pair from 12 reported points."), 5)
 		elif G.player.battery <= 0.0:
 			G.note(G.L("Batterie leer.", "Battery empty."), 4)
 		else:
@@ -410,3 +422,15 @@ func _process(dt: float) -> void:
 		if G.player.battery <= 0.0:
 			nv_on = false
 	_nv_rect.visible = nv_on
+
+## George glaubt dir mit jedem gemeldeten Beweis mehr (nach GEMELDETEN Punkten)
+func belief() -> String:
+	if reported < 5:
+		return G.L("Hm. Das kann vieles sein – Wölfe, ein Bär auf Wanderschaft. Aber ich schreibe es mir auf.", "Hm. That could be a lot of things – wolves, a bear passing through. But I'm writing it down.")
+	if reported < 12:
+		return G.L("Das klingt nicht mehr nach Wölfen. Ich weiß nicht, was ich davon halten soll.", "That doesn't sound like wolves anymore. I don't know what to make of it.")
+	if reported < 20:
+		return G.L("Ich glaube Ihnen. Die Polizei lacht mich aus, aber ich glaube Ihnen.", "I believe you. The police laugh at me, but I believe you.")
+	if reported < 35:
+		return G.L("Das ist echt, oder? … Passen Sie auf sich auf. Noch ein paar Beweise, dann hole ich Sie da raus.", "It's real, isn't it? … Take care of yourself. A few more pieces of evidence and I'll get you out.")
+	return G.L("Das reicht. Ich habe einen Hubschrauber organisiert – fordern Sie ihn an, wenn Sie bereit sind [H].", "That's enough. I've arranged a helicopter – request it when you're ready [H].")

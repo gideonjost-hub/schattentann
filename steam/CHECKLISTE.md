@@ -19,16 +19,16 @@ Was schon im Projekt ist:
 ## 3. Erfolge im Steamworks-Backend anlegen (API-Namen exakt so)
 | ID | DE | EN |
 |---|---|---|
-| NOTEBOOK | Revierförster | District forester |
+| NOTEBOOK | Jagdnotizen | Hunting notes |
 | FIRST_PHOTO | Beweisstück | Exhibit A |
 | TRAIL_CAM | Erwischt | Caught on camera |
-| ALL_PAGES | Albrechts Strecke | Albrecht's route |
+| ALL_PAGES | Edwins Strecke | Edwin's route |
 | REMAINS | Heimgekehrt | Brought home |
 | NEST | Kein Ort zum Heilen | Nowhere to heal |
 | STAND | Hochsitz | High seat |
 | NIGHTS_3 | Drei Nächte | Three nights |
 | ESCAPE | Ausgeflogen | Airlifted |
-| KILL | Der Hohle | The Hollow One |
+| KILL | Das Biest | The Beast |
 | NIGHTMARE | Albtraum | Nightmare |
 
 Rich Presence: Lokalisierungsdatei mit `"#Status" "{#status}"`. Der Text kommt fertig aus dem Spiel.

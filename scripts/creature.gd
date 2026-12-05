@@ -1,5 +1,5 @@
 extends "res://scripts/creature_body.gd"
-## KI des Hohlen (aus creature.js): Zustände rest, roam, stalk, freeze, charge, throw, leave, flee, investigate,
+## KI des Biests (aus creature.js): Zustände rest, roam, stalk, freeze, charge, throw, leave, flee, investigate,
 ## bait, hunt, feed, sabotage, trapped, scare, dead. Eskalationsphasen 0–3 über Beweise und Nächte.
 
 const BAL := {
@@ -328,12 +328,14 @@ func _process(dt: float) -> void:
 	if alive:
 		think(dt)
 	rotation.y = heading
-	look_target = G.player.eye_pos() if state in ["stalk", "freeze", "charge", "throw", "scare"] else Vector3.INF
+	look_target = G.player.eye_pos() if state in ["stalk", "freeze", "charge", "throw", "scare"] or (state == "script" and data.get("tense", false)) else Vector3.INF
 	animate(dt, alive)
 	_update_rocks(dt)
 	_ambience(dt)
 
 func think(dt: float) -> void:
+	if state == "script": # Story-Regie bewegt es selbst (story_flow.gd)
+		return
 	_answer_knock(dt)
 	if state != "trapped":
 		for o in G.placed:
@@ -344,7 +346,7 @@ func think(dt: float) -> void:
 	var night := G.night_factor()
 	var pp := G.player.global_position
 	# Leuchtfackeln meidet es
-	if not state in ["flee", "trapped", "rest", "leave", "dead"] and G.items and G.items.has_method("near_flare") and G.items.near_flare(global_position, 7.0 if phase >= 3 else 13.0):
+	if not state in ["flee", "trapped", "rest", "leave", "dead", "script"] and G.items and G.items.has_method("near_flare") and G.items.near_flare(global_position, 7.0 if phase >= 3 else 13.0):
 		set_state("leave", {"from_flare": true})
 		Sfx.growl(global_position)
 	# gesehen werden?
@@ -689,7 +691,7 @@ func trapped(trap: Dictionary) -> void:
 
 func _ambience(dt: float) -> void:
 	var pd := distance_to_player()
-	var tense := alive and state in ["stalk", "freeze", "charge", "throw"] and pd < 40.0
+	var tense: bool = alive and (state in ["stalk", "freeze", "charge", "throw"] or (state == "script" and data.get("tense", false))) and pd < 40.0
 	Sfx.heart = clampf(1.0 - pd / 40.0, 0.2, 1.0) if tense else 0.0
 	_ghost_radio(dt)
 
@@ -749,7 +751,7 @@ func _ghost_radio(dt: float) -> void:
 	Sfx.ghost_radio(rp)
 	if not _ghost_noted:
 		_ghost_noted = true
-		get_tree().create_timer(2.2).timeout.connect(func(): G.note(G.L("Das Funkgerät rauscht. „Hier … Talbach …“ – aber Talbach hat nicht gerufen.", "The radio hisses. 'Talbach … here …' – but Talbach didn't call."), 8, true))
+		get_tree().create_timer(2.2).timeout.connect(func(): G.note(G.L("Das Funkgerät rauscht. „Hier … George …“ – aber George hat nicht gerufen.", "The radio hisses. 'George … here …' – but George didn't call."), 8, true))
 
 # ---------------- Treffer, Klopfen (M2) ----------------
 const DMG := {"head": 70.0, "chest": 30.0, "legs": 18.0}

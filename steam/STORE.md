@@ -2,15 +2,15 @@
 
 ## Kurzbeschreibung (max. 300 Zeichen)
 
-**DE:** Ein abgelegener Tannenwald, ein verschwundener Förster und etwas, das nachts näher kommt. Sammle Beweise mit Kamera, Wildkameras und Gipsabdrücken, halte das Lagerfeuer am Brennen – und entscheide, ob du jagst oder gejagt wirst.
+**DE:** Ein abgelegener Tannenwald, ein verschwundener Jäger und etwas, das nachts näher kommt. Sammle Beweise mit Kamera, Wildkameras und Gipsabdrücken, halte das Lagerfeuer am Brennen – und entscheide, ob du jagst oder gejagt wirst.
 
-**EN:** A remote fir forest, a missing forester and something that comes closer every night. Gather evidence with your camera, trail cams and plaster casts, keep the campfire burning – and decide whether you hunt or are hunted.
+**EN:** A remote fir forest, a missing hunter and something that comes closer every night. Gather evidence with your camera, trail cams and plaster casts, keep the campfire burning – and decide whether you hunt or are hunted.
 
 ## Beschreibung
 
 **DE**
 
-Die Försterei schickt dich in den Schattentann. Revierförster Albrecht ist seit Wochen verschwunden, Jäger finden zerrissene Rehe, Wanderer erzählen von einer großen, aufrechten Gestalt zwischen den Stämmen.
+George schickt dich in den Schattentann. Revierförster Edwin ist seit Wochen verschwunden, Jäger finden zerrissene Rehe, Wanderer erzählen von einer großen, aufrechten Gestalt zwischen den Stämmen.
 
 Tagsüber erkundest du den Wald: Du folgst Spuren, fotografierst Risse und Abdrücke, stellst Wildkameras an Wildwechseln auf und meldest deine Funde per Funk. Jeder Beweis bringt dir bessere Ausrüstung – Nachtsicht, schwereres Kaliber, stärkere Fallen.
 
@@ -19,7 +19,7 @@ Nachts wird es still. Das Feuer im Camp hält es auf Abstand, solange du Holz na
 - Ein offener Wald von 800 × 800 Metern mit Tag-Nacht-Wechsel und Wetter: Nebel, Regen, Gewitter
 - Eine Kreatur mit eigenem Willen, die über die Nächte wütender und mutiger wird
 - Beweise sammeln: Fotos, Wildkameras, Haarproben, Gipsabdrücke, Blutproben
-- Albrechts Geschichte: sein Notizbuch, sieben herausgerissene Seiten, sein letztes Lager
+- Edwins Geschichte: sein Notizbuch, sieben herausgerissene Seiten, sein letztes Lager
 - Rehe, Wildschweine und Wolfsrudel – Fleisch ist der beste Köder
 - Hochsitze, Bärenfallen, Leuchtfackeln, Lockrufe, Klopfholz
 - Zwei Wege zum Ende: genug Beweise für die Abholung – oder die Jagd
@@ -27,7 +27,7 @@ Nachts wird es still. Das Feuer im Camp hält es auf Abstand, solange du Holz na
 
 **EN**
 
-The forestry office sends you into the Schattentann. District forester Albrecht has been missing for weeks, hunters find deer torn apart, hikers talk about a large, upright figure between the trunks.
+George sends you into the Schattentann. Hunter Edwin has not called in for days, hunters find deer torn apart, hikers talk about a large, upright figure between the trunks.
 
 By day you explore the forest: follow tracks, photograph kills and footprints, set up trail cameras at game trails and report your findings by radio. Every piece of evidence earns you better gear – night vision, a heavier calibre, stronger traps.
 
@@ -36,7 +36,7 @@ At night the forest goes quiet. The campfire keeps it at a distance as long as y
 - An open 800 × 800 metre forest with day-night cycle and weather: fog, rain, thunderstorms
 - A creature with a will of its own that grows angrier and bolder night after night
 - Gather evidence: photos, trail cameras, hair samples, plaster casts, blood samples
-- Albrecht's story: his notebook, seven torn-out pages, his last camp
+- Edwin's story: his notebook, seven torn-out pages, his last camp
 - Deer, wild boar and wolf packs – meat is the best bait
 - Hunting stands, bear traps, flares, lure calls, knocking stick
 - Two ways to the end: enough evidence for extraction – or the hunt

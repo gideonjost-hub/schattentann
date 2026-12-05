@@ -1,5 +1,5 @@
 extends Node
-## Mittelteil: Funk-Tagesaufträge der Försterei (ab Tag 2 morgens) und Zufallsereignisse nachts. Port von events.js.
+## Mittelteil: Funk-Tagesaufträge von George (ab Tag 2 morgens) und Zufallsereignisse nachts. Port von events.js.
 ## Aufträge: Riss ansehen · Sichtung prüfen (frische Spur) · Wildkamera an einem Wechsel. Erledigt = +3 Beweise, +5 Patronen.
 
 var task := {} # {kind, x, z, day, track, done}
@@ -48,6 +48,8 @@ static func random_spot(cx: float, cz: float, rmin: float, rmax: float) -> Vecto
 func _process(_dt: float) -> void:
 	if not G.running or G.paused or G.over:
 		return
+	if G.flow and G.flow.scripted(): # Tag 1, Nacht 1 und Tag 2 erzählt die Regie
+		return
 	var h := fmod(G.time, 24.0)
 	if G.day >= 2 and task_day < G.day and h >= 8.0 and h < 12.0:
 		new_task()
@@ -94,9 +96,9 @@ func new_task(kind := "") -> void:
 	var m := int(round(Vector2(dx, dz).length() / 50.0)) * 50
 	var msg := ""
 	match kind:
-		"kadaver": msg = G.L("»Talbach an Bauwagen. Ein Jäger hat %d Meter %s vom Camp ein gerissenes Reh gefunden. So was hat er noch nie gesehen. Schauen Sie es sich an und machen Sie Fotos. Ende.«" % [m, dir], "“Talbach to trailer. A hunter found a torn-apart deer %d metres %s of the camp. Says he's never seen anything like it. Go take a look and take photos. Over.”" % [m, dir])
-		"sichtung": msg = G.L("»Talbach hier. Zwei Wanderer haben letzte Nacht %d Meter %s vom Camp etwas Großes gesehen. Aufrecht, sagen sie. Prüfen Sie, ob es Spuren gibt. Ende.«" % [m, dir], "“Talbach here. Two hikers saw something big last night, %d metres %s of the camp. Upright, they say. Check whether there are tracks. Over.”" % [m, dir])
-		_: msg = G.L("»Talbach. %d Meter %s vom Camp gibt es einen alten Wildwechsel. Stellen Sie dort eine Wildkamera auf, dann sehen wir mehr. Ende.«" % [m, dir], "“Talbach. There's an old game trail %d metres %s of the camp. Set up a trail camera there, then we'll see more. Over.”" % [m, dir])
+		"kadaver": msg = G.L("»George an Bauwagen. Ein Jäger hat %d Meter %s vom Camp ein gerissenes Reh gefunden. So was hat er noch nie gesehen. Schauen Sie es sich an und machen Sie Fotos. Ende.«" % [m, dir], "“George to trailer. A hunter found a torn-apart deer %d metres %s of the camp. Says he's never seen anything like it. Go take a look and take photos. Over.”" % [m, dir])
+		"sichtung": msg = G.L("»George hier. Zwei Wanderer haben letzte Nacht %d Meter %s vom Camp etwas Großes gesehen. Aufrecht, sagen sie. Prüfen Sie, ob es Spuren gibt. Ende.«" % [m, dir], "“George here. Two hikers saw something big last night, %d metres %s of the camp. Upright, they say. Check whether there are tracks. Over.”" % [m, dir])
+		_: msg = G.L("»George. %d Meter %s vom Camp gibt es einen alten Wildwechsel. Stellen Sie dort eine Wildkamera auf, dann sehen wir mehr. Ende.«" % [m, dir], "“George. There's an old game trail %d metres %s of the camp. Set up a trail camera there, then we'll see more. Over.”" % [m, dir])
 	Sfx.squelch()
 	Sfx.radio_voice(minf(4.5, 1.2 + msg.length() / 45.0))
 	G.note(G.L("Funk: %s (Ort auf der Karte [M] als ! markiert)" % msg, "Radio: %s (spot marked on the map [M] with !)" % msg), 14, true)
@@ -124,7 +126,7 @@ func _complete() -> void:
 	Sfx.squelch()
 	G.note(G.L("Funk: »Gute Arbeit, das hilft uns weiter. In der Kiste liegen fünf Patronen extra für Sie. Ende.« (+5 Patronen)", "Radio: “Good work, that helps us. There are five extra rounds for you in the crate. Over.” (+5 rounds)"), 8)
 	var done := {"kadaver": G.L("Riss fotografiert", "kill photographed"), "sichtung": G.L("Spur der Sichtung fotografiert", "sighting tracks photographed"), "kamera": G.L("Wildkamera am Wechsel aufgestellt", "trail camera set up at the game trail")}
-	G.add_evidence(G.L("Auftrag der Försterei: %s" % done[task["kind"]], "Forestry office task: %s" % done[task["kind"]]), 3)
+	G.add_evidence(G.L("Auftrag von George: %s" % done[task["kind"]], "George's task: %s" % done[task["kind"]]), 3)
 
 ## Karten-/Kompassmarke des offenen Auftrags
 func mark() -> Dictionary:

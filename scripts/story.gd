@@ -1,16 +1,16 @@
 extends Node3D
-## Albrechts Spur (Port von story.js + Hütte/Höhle aus world.js): Försterhütte mit Notizbuch und Munition,
+## Edwins Spur (Port von story.js + Hütte/Höhle aus world.js): Edwins Jagdhütte mit Notizbuch und Munition,
 ## ausgestattete Höhle (Nest, Knochen, Felsdach), 7 Tagebuchseiten an Pfählen mit Absperrband auf der Strecke
-## Hütte → Höhle, Albrechts verlassenes Lager (Seite 4) und seine Überreste im Unterschlupf (Seite 7).
+## Hütte → Höhle, Edwins verlassenes Lager (Seite 4) und seine Überreste im Unterschlupf (Seite 7).
 
 const PAGES := [
-	["17. Okt.", "Oct 17.", "Ich bin nicht ins Tal gegangen. Heute Nacht hat jemand um Hilfe gerufen, draußen im Wald. Eine Frauenstimme, ganz deutlich. Ich bin mit der Lampe hin. Da war niemand – nur Abdrücke, größer als meine. Ich reiße die Seiten aus und lasse sie an meiner Strecke, falls mich jemand sucht. Die Stellen markiere ich mit Absperrband.", "I didn't go down to the valley. Tonight someone called for help, out in the forest. A woman's voice, very clear. I went over with the lamp. There was no one – only footprints, bigger than mine. I'm tearing out the pages and leaving them along my route, in case someone comes looking for me. I'm marking the spots with barrier tape."],
-	["18. Okt.", "Oct 18.", "Die Rufe kommen jede Nacht, immer aus einer anderen Richtung. Einmal klang es wie das Klopfen, mit dem ich es gerufen habe – aber falsch. Zu schnell. Wie ein Kind, das etwas nachmacht, das es nicht versteht.", "The calls come every night, always from a different direction. Once it sounded like the knocking I used to call it – but wrong. Too fast. Like a child copying something it doesn't understand."],
-	["19. Okt.", "Oct 19.", "Es hat meine Schritte nachgemacht. Ich bleibe stehen – es bleibt stehen. Ich gehe weiter – es geht weiter. Vierzig Meter hinter mir, im Dunkeln. Ich habe mich nicht umgedreht. Ich weiß nicht, ob das richtig war.", "It copied my footsteps. I stop – it stops. I walk on – it walks on. Forty metres behind me, in the dark. I didn't turn around. I don't know if that was right."],
-	["20. Okt.", "Oct 20.", "Lager am Hang. Das Funkgerät rauscht nachts, obwohl ich es ausgeschaltet habe. Eine Stimme sagt „Hier Talbach“. Talbach meldet sich nie nach zehn Uhr. Ich habe nicht geantwortet.", "Camp on the slope. The radio hisses at night, even though I switched it off. A voice says 'Talbach here'. Talbach never calls after ten. I didn't answer."],
-	["21. Okt.", "Oct 21.", "Es war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch. Es will, dass ich weiß, dass es da war. Ich folge seinen Spuren weiter.", "It was in the camp while I slept. The fire stamped out, the backpack torn open, the lantern broken. All it took was the meat. It wants me to know it was there. I keep following its tracks."],
+	["17. Okt.", "Oct 17.", "Ich bin den Abdrücken vom Seeufer gefolgt. Heute Nacht hat jemand um Hilfe gerufen, draußen im Wald, eine Frauenstimme. Ich bin mit der Lampe hin. Da war niemand – nur Abdrücke, größer als meine. Kein Bär. Kein Mensch. Ich nenne es das Biest, mir fällt kein anderes Wort ein.\n\nIch reiße die Seiten aus und lasse sie an meiner Strecke, falls mich jemand sucht. Die Stellen markiere ich mit Absperrband.", "I followed the prints from the lake shore. Tonight someone called for help, out in the forest, a woman's voice. I went over with the lamp. There was no one – only footprints, bigger than mine. Not a bear. Not a person. I call it the Beast, I can't think of another word.\n\nI'm tearing out the pages and leaving them along my route, in case someone comes looking for me. I'm marking the spots with barrier tape."],
+	["18. Okt.", "Oct 18.", "Die Rufe kommen jede Nacht, immer aus einer anderen Richtung. Einmal klang es wie mein Klopfen am Stamm – aber falsch. Zu schnell. Wie ein Kind, das etwas nachmacht, das es nicht versteht.\n\nDas Biest meidet Feuer und grelles Licht. Eine rote Fackel hält es eine Weile auf Abstand. An mein Lagerfeuer wagt es sich nicht heran. Noch nicht.", "The calls come every night, always from a different direction. Once it sounded like my knocking on a trunk – but wrong. Too fast. Like a child copying something it doesn't understand.\n\nThe Beast avoids fire and bright light. A red flare keeps it at a distance for a while. It doesn't dare come near my campfire. Not yet."],
+	["19. Okt.", "Oct 19.", "Es hat meine Schritte nachgemacht. Ich bleibe stehen – es bleibt stehen. Ich gehe weiter – es geht weiter. Vierzig Meter hinter mir, im Dunkeln. Ich habe mich nicht umgedreht. Ich weiß nicht, ob das richtig war.\n\nEs wirft Steine. Und es versteht, was ein Gewehr ist.", "It copied my footsteps. I stop – it stops. I walk on – it walks on. Forty metres behind me, in the dark. I didn't turn around. I don't know if that was right.\n\nIt throws stones. And it understands what a rifle is."],
+	["20. Okt.", "Oct 20.", "Lager am Hang. Das Funkgerät rauscht nachts, obwohl ich es ausgeschaltet habe. Eine Stimme sagt „Hier George“. Aber George meldet sich nie nach zehn Uhr – um zehn schläft er. Ich habe nicht geantwortet.", "Camp on the slope. The radio hisses at night, even though I switched it off. A voice says 'George here'. But George never calls after ten – at ten he's asleep. I didn't answer."],
+	["21. Okt.", "Oct 21.", "Das Biest war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch.\n\nFleisch lockt es an. Hätte ich eine Falle daneben gestellt, hätte ich es vielleicht halten können.", "The Beast was in the camp while I slept. The fire stamped out, the backpack torn open, the lantern broken. All it took was the meat.\n\nMeat draws it in. If I had set a trap next to it, I might have been able to hold it."],
 	["22. Okt.", "Oct 22.", "Ich habe das Nest gesehen. Unter den Felsen am Fuß der Berge. Dort schläft es, dort heilen seine Wunden. Wer das Nest anzündet, nimmt ihm den einzigen Ort, an dem es sicher ist. Ich habe noch zwei Fackeln.", "I have seen the nest. Under the rocks at the foot of the mountains. That's where it sleeps, where its wounds heal. Whoever sets the nest on fire takes away the only place where it is safe. I have two flares left."],
-	["23. Okt.", "Oct 23.", "Es hat meinen Namen gerufen. Mit meiner Stimme. Ich stand am Eingang und habe mich selbst aus der Dunkelheit rufen hören.\n\nWenn du das liest: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.\n\n– K. A.", "It called my name. With my voice. I stood at the entrance and heard myself calling from the darkness.\n\nIf you are reading this: don't answer if someone calls you. And don't turn around if someone is walking behind you.\n\n– K. A."],
+	["23. Okt.", "Oct 23.", "Es hat meinen Namen gerufen. Mit meiner Stimme. Ich stand am Eingang und habe mich selbst aus der Dunkelheit rufen hören.\n\nWenn du das liest: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.\n\n– E. K.", "It called my name. With my voice. I stood at the entrance and heard myself calling from the darkness.\n\nIf you are reading this: don't answer if someone calls you. And don't turn around if someone is walking behind you.\n\n– E. K."],
 ]
 
 var found := {} # Seitenindex -> true
@@ -125,7 +125,7 @@ func _post_col(parent: Node3D, p: Vector3, r: float, h: float) -> void:
 	parent.add_child(body)
 	body.position = p + Vector3(0, h * 0.5, 0)
 
-# ---------------- Försterhütte ----------------
+# ---------------- Edwins Jagdhütte ----------------
 func _build_hut() -> void:
 	var root := Node3D.new()
 	add_child(root)
@@ -258,7 +258,7 @@ func _build_hut() -> void:
 	_wall(root, Vector3(-2.35, 0, -2.2), Vector3(-2.35, 0, -0.2), 0.6, 0.9)
 	# Interaktion
 	var note_pos := root.to_global(Vector3(1.2, 0.9, -1.4))
-	G.world.add_interactable(note_pos, func(): return G.L("Notizbuch des Försters lesen", "Read the forester's notebook"), read_notebook, 1.8)
+	G.world.add_interactable(note_pos, func(): return G.L("Edwins Notizbuch lesen", "Read Edwin's notebook"), read_notebook, 1.8)
 	G.world.add_interactable(root.to_global(Vector3(1.8, 1.0, -1.6)), func():
 		return G.L("Leere Munitionsschachtel", "Empty ammo box") if G.hut_ammo_taken else G.L("Munition nehmen (+10)", "Take ammo (+10)"),
 		func():
@@ -271,24 +271,25 @@ func _build_hut() -> void:
 			G.note(G.L("+10 Patronen.", "+10 rounds."), 4), 1.8)
 
 func notebook_text() -> String:
-	var d := G.lair_dir()
-	var t := "[font_size=24][b]%s[/b][/font_size]\n\n" % G.L("Notizbuch – K. Albrecht, Revierförster", "Notebook – K. Albrecht, district forester")
-	var de := [["3. Okt.", "Wieder ein Reh. Zerrissen, nicht gefressen. Wölfe machen so etwas nicht."],
-		["7. Okt.", "Abdrücke am Seeufer. Fünf Zehen. So lang wie mein Unterarm."],
-		["9. Okt.", "Nachts habe ich gegen einen Stamm geklopft. Es hat geantwortet. Dreimal, aus %s." % d],
-		["11. Okt.", "Es meidet Feuer und grelles Licht. Die roten Fackeln halten es fern, wenigstens eine Weile. Am Lagerfeuer wagt es sich nicht heran. Noch nicht."],
-		["13. Okt.", "Ich habe Fleisch ausgelegt. Es kam. Es hat sich hingehockt und gefressen wie ein Mensch. Mit einer Falle daneben hätte ich es vielleicht halten können."],
-		["14. Okt.", "Es wirft Steine. Es versteht, was ein Gewehr ist. Wenn es verletzt ist, flieht es zur Höhle unter den Felsen im %s, am Fuß der Berge. Dort heilt es. Man darf ihm keine Ruhe lassen." % d],
-		["16. Okt.", "Jede Nacht kommt es näher. Es steht am Waldrand und sieht zur Hütte. Ich glaube, es lernt. Ich gehe morgen ins Tal und hole Hilfe. Ich"]]
-	var en := [["Oct 3.", "Another deer. Torn apart, not eaten. Wolves don't do that."],
-		["Oct 7.", "Tracks on the lake shore. Five toes. As long as my forearm."],
-		["Oct 9.", "At night I knocked against a trunk. It answered. Three times, from %s." % d],
-		["Oct 11.", "It avoids fire and bright light. The red flares keep it away, at least for a while. It doesn't dare come near the campfire. Not yet."],
-		["Oct 13.", "I put out meat. It came. It squatted down and ate like a person. With a trap next to it I might have been able to hold it."],
-		["Oct 14.", "It throws stones. It understands what a rifle is. When it is wounded, it flees to the cave under the rocks in %s, at the foot of the mountains. There it heals. You must not let it rest." % d],
-		["Oct 16.", "Every night it comes closer. It stands at the edge of the forest and watches the hut. I think it is learning. Tomorrow I'll go down to the valley and get help. I"]]
+	var t := "[font_size=24][b]%s[/b][/font_size]\n\n" % G.L("Notizbuch – Edwin Kessler", "Notebook – Edwin Kessler")
+	# Gewöhnliche Jagdnotizen; dass etwas nicht stimmt, merkt man erst nach und nach
+	var de := [["3. Okt.", "Ansitz am Moor. Zwei Ricken, ein Kitz. Den Bock vom Bachlauf wieder nicht gesehen."],
+		["6. Okt.", "Holz gemacht, Ofenrohr geflickt. George hat gefunkt: ab Donnerstag Regen."],
+		["9. Okt.", "Ein gerissenes Reh am Hang. Wölfe, vermutlich. Komisch nur, dass kaum etwas gefressen ist."],
+		["11. Okt.", "Kein Wild mehr am Bachlauf. Seit Tagen. So ruhig war es hier noch nie."],
+		["13. Okt.", "Nachts Klopfen im Wald. Dreimal, dann Stille. Ein Specht? Nachts?"],
+		["15. Okt.", "Am Seeufer Abdrücke im Schlamm. Fünf Zehen, so lang wie mein Unterarm. Ein Bär? Hier gibt es keine Bären."],
+		["16. Okt.", "Morgen früh gehe ich raus und sehe mir das an. Gewehr geölt, Rucksack gepackt."]]
+	var en := [["Oct 3.", "Sat in the blind by the moor. Two does, one fawn. Still no sign of the buck from the stream."],
+		["Oct 6.", "Chopped wood, patched the stovepipe. George radioed: rain from Thursday."],
+		["Oct 9.", "A torn deer on the slope. Wolves, probably. Odd, though, that hardly anything was eaten."],
+		["Oct 11.", "No more game at the stream. For days now. It's never been this quiet here."],
+		["Oct 13.", "Knocking in the forest at night. Three times, then silence. A woodpecker? At night?"],
+		["Oct 15.", "Prints in the mud on the lake shore. Five toes, as long as my forearm. A bear? There are no bears here."],
+		["Oct 16.", "Tomorrow morning I'll go out and take a look. Rifle oiled, backpack packed."]]
 	for e in (en if G.lang == "en" else de):
 		t += "[b]%s[/b] %s\n\n" % [e[0], e[1]]
+	t += "[color=#999][i]%s[/i][/color]\n\n" % G.L("Danach fehlen ein paar Seiten – sauber herausgerissen.", "After that, a few pages are missing – neatly torn out.")
 	return t
 
 func read_notebook() -> void:
@@ -296,8 +297,8 @@ func read_notebook() -> void:
 	G.read_hut = true
 	G.hud.open_overlay("read")
 	G.hud.set_panel_text(notebook_text() + "[color=#888]%s[/color]" % G.L("[E] schließen", "[E] close"))
-	if first:
-		get_tree().create_timer(0.3).timeout.connect(func(): G.note(G.L("Das Notizbuch endet mitten im Satz. Die letzten Seiten fehlen – herausgerissen. Vielleicht liegen sie an seiner Strecke Richtung %s." % G.lair_dir(), "The notebook ends mid-sentence. The last pages are missing – torn out. Maybe they lie along his route towards %s." % G.lair_dir()), 9, true))
+	if first and not (G.flow and G.flow.scripted()):
+		get_tree().create_timer(0.3).timeout.connect(func(): G.note(G.L("Die letzten Seiten fehlen – herausgerissen. Vielleicht liegen sie an Edwins Strecke Richtung %s." % G.lair_dir(), "The last pages are missing – torn out. Maybe they lie along Edwin's route towards %s." % G.lair_dir()), 9, true))
 
 # ---------------- Höhle ----------------
 ## Nest, Knochen, dunkler Boden und Felsdach am aktuellen Höhlenplatz (Felsring steht schon über props.gd)
@@ -369,7 +370,7 @@ func build_lair() -> void:
 		roof.scale = Vector3(rs, 2.2 / maxf(aabb.size.y, 0.1), rs)
 		roof.position = Vector3(lx, y0 + 3.9, lz)
 
-# ---------------- Albrechts Strecke ----------------
+# ---------------- Edwins Strecke ----------------
 func _marker(p: Vector3, yaw: float, with_page := true) -> Dictionary:
 	var root := Node3D.new()
 	add_child(root)
@@ -546,9 +547,9 @@ func take_page(i: int) -> void:
 	read(i)
 	var n := found.size()
 	if n < PAGES.size():
-		G.note(G.L("Albrechts Tagebuch: %d/%d Seiten. Die Seiten liegen an seiner Strecke Richtung %s – achte auf rot-weißes Band." % [n, PAGES.size(), G.lair_dir()], "Albrecht's diary: %d/%d pages. The pages lie along his route towards %s – look out for red-and-white tape." % [n, PAGES.size(), G.lair_dir()]), 8)
+		G.note(G.L("Edwins Tagebuch: %d/%d Seiten. Die Seiten liegen an seiner Strecke Richtung %s – achte auf rot-weißes Band." % [n, PAGES.size(), G.lair_dir()], "Edwin's diary: %d/%d pages. The pages lie along his route towards %s – look out for red-and-white tape." % [n, PAGES.size(), G.lair_dir()]), 8)
 	else:
-		G.note(G.L("Du hast alle Seiten gefunden. Jetzt weißt du, was mit Albrecht geschehen ist.", "You have found all the pages. Now you know what happened to Albrecht."), 8, true)
+		G.note(G.L("Du hast alle Seiten gefunden. Jetzt weißt du, was mit Edwin geschehen ist.", "You have found all the pages. Now you know what happened to Edwin."), 8, true)
 
 func _page_text(i: int) -> String:
 	var p: Array = PAGES[i]
@@ -556,13 +557,13 @@ func _page_text(i: int) -> String:
 
 func read(i: int) -> void:
 	G.hud.open_overlay("read")
-	G.hud.set_panel_text("[font_size=24][b]%s[/b][/font_size]\n\n%s\n\n[color=#888]%s[/color]" % [G.L("Albrechts Tagebuch – Seite %d" % (i + 1), "Albrecht's diary – page %d" % (i + 1)), _page_text(i), G.L("[E] schließen", "[E] close")])
+	G.hud.set_panel_text("[font_size=24][b]%s[/b][/font_size]\n\n%s\n\n[color=#888]%s[/color]" % [G.L("Edwins Tagebuch – Seite %d" % (i + 1), "Edwin's diary – page %d" % (i + 1)), _page_text(i), G.L("[E] schließen", "[E] close")])
 
 ## Abschnitt fürs Tagebuch [Tab]
 func journal_text() -> String:
 	if not G.read_hut and found.is_empty():
 		return ""
-	var t := "[b]%s – %d/7 %s[/b]\n" % [G.L("Albrechts Tagebuch", "Albrecht's diary"), found.size(), G.L("Seiten", "pages")]
+	var t := "[b]%s – %d/7 %s[/b]\n" % [G.L("Edwins Tagebuch", "Edwin's diary"), found.size(), G.L("Seiten", "pages")]
 	if G.read_hut:
 		t += "[i]%s[/i]\n" % G.L("Das Notizbuch aus der Hütte endet am 16. Okt. mitten im Satz. Die letzten Seiten fehlen – herausgerissen.", "The notebook from the hut ends on Oct 16 in the middle of a sentence. The last pages are missing – torn out.")
 	var ks := found.keys()
@@ -580,18 +581,18 @@ func interactables() -> Array:
 		var pos := page_pos(i)
 		if absf(pos.x - pp.x) > 4.0 or absf(pos.z - pp.z) > 4.0:
 			continue
-		var lbl := G.L("Albrechts Seite %d nochmal lesen" % (i + 1), "Read Albrecht's page %d again" % (i + 1)) if found.has(i) else G.L("Eine Tagebuchseite – lesen", "A diary page – read")
+		var lbl := G.L("Edwins Seite %d nochmal lesen" % (i + 1), "Read Edwin's page %d again" % (i + 1)) if found.has(i) else G.L("Eine Tagebuchseite – lesen", "A diary page – read")
 		out.append({"pos": pos, "label": lbl, "use": take_page.bind(i)})
 	if not camp_found and camp_pos.distance_to(pp) < 5.0:
 		out.append({"pos": camp_pos, "label": G.L("Verlassenes Lager untersuchen", "Examine abandoned camp"), "r": 3.5, "use": func():
 			camp_found = true
-			G.add_evidence(G.L("Albrechts verlassenes Lager", "Albrecht's abandoned camp"), 2)
-			G.note(G.L("Ein eingefallenes Zelt, die Feuerstelle kalt, der Rucksack aufgerissen. Albrechts Lager. Etwas hat hier gewütet.", "A collapsed tent, the fireplace cold, the backpack torn open. Albrecht's camp. Something went on a rampage here."), 8)})
+			G.add_evidence(G.L("Edwins verlassenes Lager", "Edwin's abandoned camp"), 2)
+			G.note(G.L("Ein eingefallenes Zelt, die Feuerstelle kalt, der Rucksack aufgerissen. Edwins Lager. Etwas hat hier gewütet.", "A collapsed tent, the fireplace cold, the backpack torn open. Edwin's camp. Something went on a rampage here."), 8)})
 	if not remains_found and remains_pos.distance_to(pp) < 3.5:
 		out.append({"pos": remains_pos, "label": G.L("Ein grüner Hut …", "A green hat …"), "use": func():
 			remains_found = true
-			G.add_evidence(G.L("Albrechts Überreste im Unterschlupf", "Albrecht's remains in the shelter"), 3)
-			G.note(G.L("Sein Hut. Seine Jacke, zerrissen. Seine Stiefel. Albrecht ist nie ins Tal gekommen.", "His hat. His jacket, torn. His boots. Albrecht never made it to the valley."), 9, true)})
+			G.add_evidence(G.L("Edwins Überreste im Unterschlupf", "Edwin's remains in the shelter"), 3)
+			G.note(G.L("Sein Hut. Seine Jacke, zerrissen. Seine Stiefel. Edwin ist nie ins Tal gekommen.", "His hat. His jacket, torn. His boots. Edwin never made it to the valley."), 9, true)})
 	return out
 
 ## Karten-Hinweis: Bereich der nächsten noch nicht gefundenen Seite

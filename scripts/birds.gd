@@ -1,5 +1,5 @@
 extends Node3D
-## Krähenschwärme (Port von birds.js): picken auf Lichtungen, fliegen krächzend auf, wenn der Hohle
+## Krähenschwärme (Port von birds.js): picken auf Lichtungen, fliegen krächzend auf, wenn das Biest
 ## (oder der Spieler) kommt – ein Warnzeichen. Alle Vögel in 3 MultiMeshes (Körper, linker/rechter Flügel).
 
 const MAX_BIRDS := 40

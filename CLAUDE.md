@@ -5,12 +5,14 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 
 ## Aufbau
 - Autoloads: `G` (Zustand, Einstellungen, Sprache `G.L(de, en)`), `Terrain` (Höhen, See, Straße, Walddichte), `Sfx` (synthetisierte Töne), `Platform` (Steam/Erfolge/Demo).
-- `main.gd` baut alles: Himmel, Welt (Gelände, Wald, Gras, Wasser, Felsen), Camp, Spieler, Kreatur, `Scares`, HUD, Menü, danach unter `World`: items, clues, progress, weather, events, story, wildlife, hunt.
+- `main.gd` baut alles: Himmel, Welt (Gelände, Wald, Gras, Wasser, Felsen), Camp, Spieler, Kreatur, `Scares`, HUD, Menü, danach unter `World`: items, clues, progress, weather, events, story, wildlife, hunt, story_flow.
 - Startablauf: Titel → `new_game(diff)` / `load_game(d)` laden die Szene neu; `G.skip_title` bzw. `G.pending_load` (save.gd `apply`) greifen danach.
 - Interaktionen: `G.world.add_interactable(pos, label_fn, use_fn, r)` oder `interactables()` eines Systems → `[{pos, label, use, r?}]`.
 - Fenster: `G.overlay` ("map", "journal", "read", "radio"); `hud.open_overlay` / `set_panel_text` (BBCode).
 - Speichern: `save.gd` (keine class_name, per `preload`), `user://save_<n>.json`, 0 = Autosave jeden Morgen.
 - Koordinaten: Norden = −Z, vorwärts = (−sin yaw, −cos yaw).
+- Figuren: namenloser Jäger (Spieler), George (nur über Funk), Edwin Kessler (vermisster Jäger, Tagebuch „E. K.“), das Biest (Kreatur).
+- Story-Regie `story_flow.gd` (`G.flow`): Tag 1 (Anfangsszene, Tutorial im Camp, Pflicht-Rehjagd, 18-Uhr-Funk, Edwins Hütte, Verfolger), Nacht 1 im Pickup (zerstochene Reifen), Tag 2 bis zur ersten Meldung; danach `step = "free"`. `step == ""` = keine Regie (Selbsttest, alte Spielstände). Erzählt wird mit `hud.say(text, who)` (who: "" Gedanke, "george", "me", "fake"); Routenbremse `flow.brake()` im Spieler (nur Tag 1/Nacht 1); falscher George ab Nacht 3. Funkgerät braucht Strom (`camp.has_power()`).
 
 ## Testen
 - Selbsttest (alle Systeme, ~32 Prüfungen): `Godot --path . -- --selftest[=<ordner für bilder>]`
@@ -18,6 +20,8 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 - Baumtexturen neu malen: `Godot --path . --script res://tools/paint.gd`, danach `--headless --import`
 - Leistung: `--shot=… --frames=600 --bench [--walk]` gibt GPU-/Bildzeiten und Spitzen je System aus (Gras, Wald); mit `--disable-vsync` vor `--path` ungebremst
 - Entwicklermodus: F9 im Spiel (oder `-- --dev`, Schalter in den Einstellungen): Kreatur/Tiere durch Wände, Spuren (auch Karte), KI-Infokasten, Test-Knöpfe im Pausemenü (`devmode.gd`).
+- Story-Schritt direkt (mit `--shot`): `--story=<schritt>` (intro, wood, fire, gen, crate, call1, hunt, wait, call18, hut, return, report1, sleep, call_d2, trail, report_d2, free) [`--flowcall=<methode>`, z. B. `on_radio`, `sleep`, `_fake_call`]; neues Spiel ohne Story: `-- --nostory`
+- Tier-Posen: `--animal --pose=rest|eat|drink|walk|run|sit|dead` (Reh, Wolf, Wildschwein vor der Kamera)
 - Nur Syntax: `Godot --headless --path . --check-only --script scripts/x.gd` (Fehler zu G/Terrain/Sfx ignorieren)
 - Typinferenz: Werte aus Dictionaries/Arrays brauchen explizite Typen (`var x: float = d["k"]`).
 

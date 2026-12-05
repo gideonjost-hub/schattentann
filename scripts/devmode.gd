@@ -5,7 +5,7 @@ extends Node3D
 ## An/aus wird in den Einstellungen gespeichert.
 
 const COLORS := {"creature": Color(1.0, 0.19, 0.19), "deer": Color(1.0, 0.63, 0.19), "wolf": Color(0.25, 0.63, 1.0), "boar": Color(0.69, 0.44, 1.0)}
-const NAMES := {"creature": "Der Hohle", "deer": "Reh", "wolf": "Wolf", "boar": "Wildschwein"}
+const NAMES := {"creature": "Das Biest", "deer": "Reh", "wolf": "Wolf", "boar": "Wildschwein"}
 const STATE_DE := {
 	"rest": "ruht", "roam": "streift", "stalk": "schleicht an", "freeze": "erstarrt", "charge": "ANGRIFF", "throw": "wirft",
 	"leave": "zieht ab", "flee": "flieht", "investigate": "untersucht", "bait": "zum Köder", "hunt": "jagt Reh", "feed": "frisst",
@@ -281,7 +281,7 @@ func _update_box(tg) -> void:
 	var lines := PackedStringArray()
 	lines.append("ENTWICKLERMODUS (F9)%s" % ("  · UNVERWUNDBAR" if god else ""))
 	lines.append("Leistung: %d FPS (%.1f ms) · %d Aufrufe · %dk Dreiecke · %s" % [Engine.get_frames_per_second(), _ms, draws, prims / 1000, G.settings["quality"]])
-	lines.append("Der Hohle: %s (%d s)" % [STATE_DE.get(cr.state, cr.state), int(cr.state_time)])
+	lines.append("Das Biest: %s (%d s)" % [STATE_DE.get(cr.state, cr.state), int(cr.state_time)])
 	lines.append("  Phase %d · Wut %d · HP %d/%d · %d m" % [cr.phase, cr.anger, int(cr.hp), int(cr.max_hp), int(cr.distance_to_player())])
 	var tgt := ""
 	if tg != null:

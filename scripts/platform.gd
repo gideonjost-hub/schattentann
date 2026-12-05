@@ -4,16 +4,16 @@ extends Node
 ## damit sie auch ohne Steam nicht doppelt gemeldet werden. Demo-Build: Export mit Feature-Tag "demo".
 
 const ACH := {
-	"NOTEBOOK": ["Revierförster", "District forester", "Lies Albrechts Notizbuch in der Hütte.", "Read Albrecht's notebook in the hut."],
+	"NOTEBOOK": ["Jagdnotizen", "Hunting notes", "Lies Edwins Notizbuch in der Hütte.", "Read Edwin's notebook in the hut."],
 	"FIRST_PHOTO": ["Beweisstück", "Exhibit A", "Sichere deinen ersten Beweis mit der Kamera.", "Secure your first piece of evidence with the camera."],
-	"TRAIL_CAM": ["Erwischt", "Caught on camera", "Eine Wildkamera fotografiert den Hohlen.", "A trail camera photographs the Hollow One."],
-	"ALL_PAGES": ["Albrechts Strecke", "Albrecht's route", "Finde alle 7 Tagebuchseiten.", "Find all 7 diary pages."],
-	"REMAINS": ["Heimgekehrt", "Brought home", "Finde, was von Albrecht übrig ist.", "Find what is left of Albrecht."],
-	"NEST": ["Kein Ort zum Heilen", "Nowhere to heal", "Brenne das Nest des Hohlen nieder.", "Burn down the Hollow One's nest."],
+	"TRAIL_CAM": ["Erwischt", "Caught on camera", "Eine Wildkamera fotografiert das Biest.", "A trail camera photographs the Beast."],
+	"ALL_PAGES": ["Edwins Strecke", "Edwin's route", "Finde alle 7 Tagebuchseiten.", "Find all 7 diary pages."],
+	"REMAINS": ["Heimgekehrt", "Brought home", "Finde, was von Edwin übrig ist.", "Find what is left of Edwin."],
+	"NEST": ["Kein Ort zum Heilen", "Nowhere to heal", "Brenne das Nest des Biests nieder.", "Burn down the Beast's nest."],
 	"STAND": ["Hochsitz", "High seat", "Klettere auf einen Hochsitz.", "Climb a hunting stand."],
 	"NIGHTS_3": ["Drei Nächte", "Three nights", "Überlebe drei Nächte im Schattentann.", "Survive three nights in the Schattentann."],
 	"ESCAPE": ["Ausgeflogen", "Airlifted", "Entkomme mit dem Hubschrauber.", "Escape by helicopter."],
-	"KILL": ["Der Hohle", "The Hollow One", "Erlege den Hohlen.", "Bring down the Hollow One."],
+	"KILL": ["Das Biest", "The Beast", "Erlege das Biest.", "Bring down the Beast."],
 	"NIGHTMARE": ["Albtraum", "Nightmare", "Gewinne auf der Schwierigkeit Albtraum.", "Win on Nightmare difficulty."],
 }
 const ACH_PATH := "user://achievements.cfg"

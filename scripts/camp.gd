@@ -24,6 +24,14 @@ var pile_pos: Vector3
 var gen_pos: Vector3
 var _flick := 0.0
 var _warned := false
+var pickup: Node3D # Pickup (fährt in der Anfangsszene ins Camp)
+var pickup_home: Transform3D
+var pickup_can: MeshInstance3D # Benzinkanister auf der Ladefläche
+var door: Node3D # Fahrertür (Gelenk vorne)
+var door_open := false
+var tires: Array = [] # [Reifen, Felge]
+var tires_flat := false
+var pile_node: Node3D
 
 func _ready() -> void:
 	var c := Vector3(G.CAMP.x, Terrain.height_at(G.CAMP.x, G.CAMP.y), G.CAMP.y)
@@ -406,6 +414,7 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	add_child(root)
 	root.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 	root.rotation.y = rot
+	pickup = root
 	var paint := _mat(Color(0.12, 0.48, 0.55), 0.4) # Türkis-Lack
 	paint.metallic = 0.3
 	var glass := _mat(Color(0.05, 0.06, 0.07), 0.1)
@@ -453,7 +462,7 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	tarp.position = Vector3(-1.6, 1.15, 0.2)
 	tarp.scale = Vector3(1.3, 0.45, 0.9)
 	root.add_child(tarp)
-	bx.call(Vector3(0.18, 0.34, 0.3), _mat(Color(0.6, 0.1, 0.08), 0.6), Vector3(-0.8, 1.23, -0.55)) # Kanister
+	pickup_can = bx.call(Vector3(0.18, 0.34, 0.3), _mat(Color(0.85, 0.12, 0.08), 0.6), Vector3(-0.8, 1.23, -0.55)) # Kanister
 	# Räder: Reifen + Felge
 	for x in [1.5, -1.45]:
 		for s in [-1.0, 1.0]:
@@ -479,6 +488,7 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 			rim.position = Vector3(x, 0.38, s * 0.845)
 			rim.rotation.x = PI * 0.5
 			root.add_child(rim)
+			tires.append([tire, rim])
 	for mi in root.get_children():
 		if mi is MeshInstance3D:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -491,6 +501,39 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	cs.position.y = 0.95
 	b.add_child(cs)
 	root.add_child(b)
+	# Fahrertür (links, -Z): Gelenk vorne an der A-Säule, schwenkt nach außen
+	door = Node3D.new()
+	door.position = Vector3(1.04, 0, -0.93)
+	root.add_child(door)
+	var dpanel := MeshInstance3D.new()
+	var dbm := BoxMesh.new()
+	dbm.size = Vector3(1.02, 0.58, 0.05)
+	dpanel.mesh = dbm
+	dpanel.material_override = paint
+	dpanel.position = Vector3(-0.52, 1.03, 0)
+	door.add_child(dpanel)
+	var dwin := MeshInstance3D.new()
+	var dwm := BoxMesh.new()
+	dwm.size = Vector3(0.86, 0.38, 0.03)
+	dwin.mesh = dwm
+	dwin.material_override = glass
+	dwin.position = Vector3(-0.5, 1.5, -0.005)
+	door.add_child(dwin)
+	var dframe := MeshInstance3D.new()
+	var dfm := BoxMesh.new()
+	dfm.size = Vector3(0.06, 0.42, 0.04)
+	dframe.mesh = dfm
+	dframe.material_override = paint
+	dframe.position = Vector3(-0.97, 1.5, 0)
+	door.add_child(dframe)
+	var handle := MeshInstance3D.new()
+	var hbm := BoxMesh.new()
+	hbm.size = Vector3(0.16, 0.04, 0.04)
+	handle.mesh = hbm
+	handle.material_override = chrome
+	handle.position = Vector3(-0.85, 1.22, -0.04)
+	door.add_child(handle)
+	pickup_home = root.global_transform
 
 ## Bauwagen: eigenes Skript (begehbar, Funkstation, Monitore)
 func _build_cabin(p: Vector3, rot: float) -> Node3D:
@@ -503,14 +546,18 @@ func _build_cabin(p: Vector3, rot: float) -> Node3D:
 func _build_pile(p: Vector3) -> void:
 	var bark := _bark()
 	var y := Terrain.height_at(p.x, p.z)
+	pile_node = Node3D.new()
+	add_child(pile_node)
 	for row in 3:
 		for i in 5 - row:
 			var z := (i - (4 - row) * 0.5) * 0.24
 			var a := Vector3(p.x - 0.6, y + 0.12 + row * 0.2, p.z + z)
-			_log(a, a + Vector3(1.2, 0, randf_range(-0.05, 0.05)), 0.11, bark)
+			_log(a, a + Vector3(1.2, 0, randf_range(-0.05, 0.05)), 0.11, bark).reparent(pile_node)
 
 # ---------------- Ablauf ----------------
 func _process(dt: float) -> void:
+	if pile_node:
+		pile_node.visible = pile > 0 or not (G.flow and G.flow.story_game() and G.day == 1)
 	if not G.running:
 		_fire_visual(dt)
 		return
@@ -578,7 +625,9 @@ func _register() -> void:
 	var door: Vector3 = cabin.radio_pos
 	W.add_interactable(door, func(): return G.progress.radio_label(), func(): G.progress.open_radio(), 1.9)
 	W.add_interactable(cabin.monitor_pos, func(): return G.L("Kamera-Monitore ansehen", "Watch the camera monitors"), func(): cabin.open_monitor(), 1.9)
-	W.add_interactable(cabin.cot_pos, func(): return G.L("Auf der Pritsche ausruhen (bis zum Abend)", "Rest on the cot (until evening)"), func(): G.items.rest(), 2.0)
+	W.add_interactable(cabin.cot_pos, func(): return G.L("Pritsche", "Cot") if G.flow and G.flow.story_game() else G.L("Auf der Pritsche ausruhen (bis zum Abend)", "Rest on the cot (until evening)"), func(): G.items.rest(), 2.0)
+	W.add_interactable(door_pos(), _door_label, _use_door, 2.4)
+	W.add_interactable(pickup_home * Vector3(-0.8, 1.3, -0.55), _can_label, _take_can, 2.6)
 
 func _crate_label() -> String:
 	var d: String = G.progress.crate_label()
@@ -608,6 +657,8 @@ func _refill_pile() -> void:
 
 func _pile_label() -> String:
 	_refill_pile()
+	if pile <= 0 and not pile_node.visible:
+		return ""
 	if wood >= CARRY_MAX:
 		return G.L("Holzstapel (%d) – du trägst schon %d Scheite" % [pile, CARRY_MAX], "Woodpile (%d) – you're already carrying %d logs" % [pile, CARRY_MAX])
 	return G.L("Holz nehmen (Stapel: %d)" % pile, "Take wood (pile: %d)" % pile) if pile > 0 else G.L("Holzstapel leer – morgen wieder", "Woodpile empty – refilled tomorrow")
@@ -647,6 +698,8 @@ func _use_gen() -> void:
 
 func hud_alerts() -> Array:
 	var a: Array = []
+	if G.flow and G.flow.step in ["intro", "wood", "fire"]:
+		return a
 	if fuel <= 0.0:
 		a.append(G.L("Lagerfeuer aus – Camp nicht sicher!", "Campfire out – camp not safe!"))
 	elif fuel < 25.0:
@@ -654,3 +707,58 @@ func hud_alerts() -> Array:
 	if cable_cut:
 		a.append(G.L("Generator: Kabel herausgerissen", "Generator: cable ripped out"))
 	return a
+
+# ---------------- Pickup: Tür, Reifen ----------------
+func toggle_door(open := not door_open) -> void:
+	if open == door_open:
+		return
+	door_open = open
+	var tw := create_tween()
+	tw.tween_property(door, "rotation:y", -1.15 if open else 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT if open else Tween.EASE_IN)
+	if not open:
+		tw.tween_callback(func(): Sfx.play3d("thump", door.global_position + Vector3.UP, -2.0, 1.4, 40.0, 4.0))
+	else:
+		Sfx.play2d("click", -6.0, 0.7)
+
+func door_pos() -> Vector3:
+	return pickup_home * Vector3(0.45, 1.2, -1.25)
+
+func _door_label() -> String:
+	if G.flow and G.flow.can_sleep():
+		return G.L("In den Pickup steigen und schlafen", "Get into the pickup and sleep")
+	return G.L("Pickup-Tür schließen", "Close the pickup door") if door_open else G.L("Pickup-Tür öffnen", "Open the pickup door")
+
+func _use_door() -> void:
+	if G.flow and G.flow.can_sleep():
+		G.flow.sleep()
+		return
+	toggle_door()
+
+## Zerstochene Reifen: platt gedrückt, Wagen sackt ab
+func set_tires_flat(on: bool) -> void:
+	if on == tires_flat:
+		return
+	tires_flat = on
+	var k := 0.5 if on else 1.0
+	for t in tires:
+		var tire: MeshInstance3D = t[0]
+		var rim: MeshInstance3D = t[1]
+		tire.scale = Vector3(1.22 if on else 1.0, 1.15 if on else 1.0, k)
+		tire.position.y = 0.38 * k
+		rim.position.y = 0.38 * k + (0.02 if on else 0.0)
+	for c in pickup.get_children():
+		if c is MeshInstance3D and not tires.any(func(t): return t[0] == c or t[1] == c):
+			c.position.y += -0.17 if on else 0.17
+	door.position.y += -0.17 if on else 0.17
+
+func _can_label() -> String:
+	if pickup_can == null or not pickup_can.visible:
+		return ""
+	return G.L("Benzinkanister nehmen", "Take the fuel can")
+
+func _take_can() -> void:
+	pickup_can.visible = false
+	cans += 1
+	Sfx.place_snd()
+	if G.flow:
+		G.flow.on_event("can")

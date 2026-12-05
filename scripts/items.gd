@@ -12,6 +12,7 @@ const SLOTS := [
 const MAX := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "reserve": 20}
 
 var sel := 0
+var has_gear := true # Story: Ausrüstung erst aus der Kiste (Tag 1)
 var last_sel := 1
 var counts := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "meat": 0, "lure": 0, "plaster": 2}
 var pelts := 0
@@ -92,7 +93,7 @@ func count_label(id: String) -> String:
 	return ""
 
 func select(i: int) -> void:
-	if i == sel or i < 0 or i >= SLOTS.size():
+	if i == sel or i < 0 or i >= SLOTS.size() or not has_gear:
 		return
 	last_sel = sel
 	sel = i
@@ -119,6 +120,9 @@ func restock() -> void:
 		G.note(G.L("Die Kiste ist leer. Morgen früh kommt Nachschub.", "The crate is empty. More supplies arrive tomorrow morning."))
 		return
 	G.crate_ready_day = G.day + 1
+	if not has_gear:
+		has_gear = true
+		select(0)
 	reserve = maxi(reserve, MAX["reserve"])
 	G.player.battery = 100.0
 	for k in ["trailcam", "trap"]:
@@ -137,6 +141,12 @@ func restock() -> void:
 
 ## Ausruhen auf der Pritsche (nur tagsüber)
 func rest() -> void:
+	if G.flow and G.flow.story_game():
+		if G.flow.scripted() and G.day <= 1:
+			G.hud.say(G.L("Jetzt nicht. Schlafen kann ich heute Nacht im Pickup.", "Not now. I can sleep in the pickup tonight."))
+		else:
+			G.hud.say(G.L("Schlafen? Nicht, solange da draußen dieses Ding herumläuft.", "Sleep? Not while that thing is out there."))
+		return
 	var t := fmod(G.time, 24.0)
 	if not (t >= 6.0 and t < 18.5):
 		G.note(G.L("Nachts schläft hier draußen niemand.", "Nobody sleeps out here at night."))
@@ -152,7 +162,7 @@ func rest() -> void:
 
 # ---------------- Eingabe ----------------
 func _can_act() -> bool:
-	return G.running and not G.paused and G.overlay == "" and G.player.hp > 0.0
+	return G.running and not G.paused and G.overlay == "" and G.player.hp > 0.0 and not G.player.frozen
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not _can_act():
@@ -177,9 +187,10 @@ func _process(dt: float) -> void:
 	use_anim = maxf(0.0, use_anim - dt * 3.0)
 	recoil = maxf(0.0, recoil - dt * 5.0)
 	var id := slot_id()
-	var rmb := act and Input.is_action_pressed("aim")
-	var lmb_hit := act and Input.is_action_just_pressed("fire")
-	var lmb_held := act and Input.is_action_pressed("fire")
+	var gact := act and has_gear
+	var rmb := gact and Input.is_action_pressed("aim")
+	var lmb_hit := gact and Input.is_action_just_pressed("fire")
+	var lmb_held := gact and Input.is_action_pressed("fire")
 	var p = G.player
 	p.fov_target = -1.0
 	var bino := false
@@ -194,7 +205,7 @@ func _process(dt: float) -> void:
 					mag += n
 					reserve -= n
 					Sfx.clack()
-			elif act and Input.is_action_just_pressed("reload") and mag < 5 and reserve > 0:
+			elif gact and Input.is_action_just_pressed("reload") and mag < 5 and reserve > 0:
 				_start_reload()
 			elif lmb_hit and cool <= 0.0:
 				if mag > 0:
@@ -227,7 +238,7 @@ func _process(dt: float) -> void:
 	# Zielfernrohr: Anlegen, ab 85 % Scope-Ansicht (FOV 12 = 6×)
 	aim_k = clampf(aim_k + (dt * 4.0 if aiming else -dt * 7.0), 0.0, 1.0)
 	scoped = aim_k > 0.85
-	vm.visible = not scoped
+	vm.visible = not scoped and has_gear
 	p.aim_k = aim_k
 	if aiming:
 		p.fov_target = 12.0 if scoped else float(G.settings["fov"]) * 0.7
@@ -311,10 +322,10 @@ func take_photo() -> void:
 				last_creature_photo = G.clock
 				creature_photos += 1
 				var dm := int(round(info["dist"]))
-				results.append({"text": G.L("Foto: Der Hohle (%d m)" % dm, "Photo: the Hollow One (%d m)" % dm), "points": 6})
+				results.append({"text": G.L("Foto: Das Biest (%d m)" % dm, "Photo: the Beast (%d m)" % dm), "points": 6})
 				G.stats["sightings"] += 1
 			else:
-				results.append({"text": G.L("Noch ein Foto vom Hohlen", "Another photo of the Hollow One"), "points": 0})
+				results.append({"text": G.L("Noch ein Foto vom Biest", "Another photo of the Beast"), "points": 0})
 	if G.clues:
 		results.append_array(G.clues.photo_check(origin, dir))
 	var label := " · ".join(results.map(func(r): return r["text"])) if results.size() > 0 else G.L("Nichts Besonderes", "Nothing special")
@@ -346,7 +357,7 @@ func place(type: String) -> void:
 	var use_meat: bool = type == "bait" and counts["meat"] > 0
 	if (counts["meat"] if use_meat else counts[type]) <= 0:
 		if type == "lure":
-			G.note(G.L("Noch kein Lockruf. Die Försterei schickt einen ab 12 gemeldeten Beweispunkten (Funkgerät im Bauwagen).", "No lure call yet. The forestry office sends one from 12 reported evidence points (radio in the trailer)."))
+			G.note(G.L("Noch kein Lockruf. George schickt einen ab 12 gemeldeten Beweispunkten (Funkgerät im Bauwagen).", "No lure call yet. George sends one from 12 reported evidence points (radio in the trailer)."))
 		else:
 			G.note(G.L("Keine %s mehr. Hol Nachschub im Camp." % slot_name(), "No %s left. Get more at camp." % slot_name().to_lower()))
 		cool = 0.5

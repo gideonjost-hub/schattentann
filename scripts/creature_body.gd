@@ -1,5 +1,5 @@
 extends Node3D
-## Körper des Hohlen (~3 m): hager, Buckel, Arme bis unter die Knie, Krallen, nacktes Gesicht, Geäst-Geweih, leuchtende Augen.
+## Körper des Biests (~3 m): hager, Buckel, Arme bis unter die Knie, Krallen, nacktes Gesicht, Geäst-Geweih, leuchtende Augen.
 const Fauna := preload("res://scripts/fauna.gd")
 ## Gelenke als Node3D-Pivots, Animation prozedural (Gehen, Anschleichen, Sprint, Brüllen, Ausholen, Schlag, Wurf, Tod). Blick nach -z.
 
