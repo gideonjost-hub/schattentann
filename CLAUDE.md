@@ -7,7 +7,7 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 - Autoloads: `G` (Zustand, Einstellungen, Sprache `G.L(de, en)`), `Terrain` (Höhen, See, Straße, Walddichte), `Sfx` (synthetisierte Töne), `Platform` (Steam/Erfolge/Demo).
 - `main.gd` baut alles: Himmel, Welt (Gelände, Wald, Gras, Wasser, Felsen), Camp, Spieler, Kreatur, `Scares`, HUD, Menü, danach unter `World`: items, clues, progress, weather, events, story, wildlife, hunt, story_flow.
 - Startablauf: Titel → `new_game(diff)` / `load_game(d)` laden die Szene neu; `G.skip_title` bzw. `G.pending_load` (save.gd `apply`) greifen danach.
-- Interaktionen: `G.world.add_interactable(pos, label_fn, use_fn, r)` oder `interactables()` eines Systems → `[{pos, label, use, r?}]`.
+- Interaktionen: `G.world.add_interactable(pos, label_fn, use_fn, r)` oder `interactables()` eines Systems (abgefragt in `items._update_interact`; neues System dort in die Liste eintragen) → `[{pos, label, use, r?}]`.
 - Fenster: `G.overlay` ("map", "journal", "read", "radio"); `hud.open_overlay` / `set_panel_text` (BBCode).
 - Speichern: `save.gd` (keine class_name, per `preload`), `user://save_<n>.json`, 0 = Autosave jeden Morgen.
 - Koordinaten: Norden = −Z, vorwärts = (−sin yaw, −cos yaw).
@@ -15,6 +15,7 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 - Story-Regie `story_flow.gd` (`G.flow`): Tag 1 (Anfangsszene: Blick über den See mit Motorgeräusch, Ankunft 8:00; Tutorial im Camp mit Reisig am Waldrand, Pflicht-Rehjagd, 18-Uhr-Funk, Edwins Hütte, Verfolger), Nacht 1 im Bauwagen (Tür schließen `camp.toggle_door`, dann Pritsche; morgens Pickup-Reifen zerstochen), Tag 2 bis zur ersten Meldung; danach `step = "free"`. `step == ""` = keine Regie (Selbsttest, alte Spielstände). Erzählt wird mit `hud.say(text, who)` (who: "" Gedanke, "george", "me", "fake"); Routenbremse `flow.brake()` im Spieler (nur Tag 1/Nacht 1); falscher George ab Nacht 3. Funkgerät braucht Strom (`camp.has_power()`).
 
 ## Testen
+- Testläufe mit `--shot` oder `--selftest` sind stumm (Master-Bus), sonst `-- --mute`.
 - Selbsttest (alle Systeme, ~32 Prüfungen): `Godot --path . -- --selftest[=<ordner für bilder>]`
 - Bild: `Godot --path . -- --shot=<pfad.png> --time=14 --pos=x,z,yawGrad,pitchGrad --frames=130 [--flash] [--creature=25] [--q=mittel] [--menu=title|pause|settings|end] [--demo] [--loadslot=n]`
 - Baumtexturen neu malen: `Godot --path . --script res://tools/paint.gd`, danach `--headless --import`

@@ -13,10 +13,14 @@ var _frames := 0
 var quality := "mittel"
 
 func _ready() -> void:
-	RenderingServer.global_shader_parameter_add("player_pos", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
+	if not Engine.has_meta("player_pos"): # Szene wird bei neuem Spiel neu geladen, Parameter nur einmal anlegen
+		Engine.set_meta("player_pos", true)
+		RenderingServer.global_shader_parameter_add("player_pos", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	# Testläufe (Bilder, Selbsttest) ohne Ton
+	AudioServer.set_bus_mute(0, args.has("mute") or args.has("shot") or args.has("selftest"))
 	G.main = self
 	var style: Node = preload("res://scripts/style.gd").new() # vor allem anderen: sieht jeden neuen Mesh-Knoten
 	style.name = "Style"

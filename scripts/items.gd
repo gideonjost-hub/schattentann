@@ -666,7 +666,7 @@ func _update_interact(act: bool) -> void:
 			"bait": lbl = G.L("Reste", "Leftovers") if o["eaten"] else (G.L("Fleisch aufheben", "Pick up meat") if o["strong"] else G.L("Köder aufheben", "Pick up bait"))
 			"lure": lbl = G.L("Lockruf abbauen", "Take down lure call")
 		cands.append({"pos": o["pos"] + Vector3.UP * (1.0 if o["type"] == "trailcam" else 0.1), "label": lbl, "use": pick_up.bind(o), "r": 2.6})
-	for sys in [G.clues, G.camp, G.wildlife, G.hunt, G.story, G.events]:
+	for sys in [G.clues, G.camp, G.wildlife, G.hunt, G.story, G.events, G.flow]:
 		if sys != null and sys.has_method("interactables"):
 			for c in sys.interactables():
 				cands.append({"pos": c["pos"], "label": c["label"], "use": c["use"], "r": c.get("r", 3.2)})

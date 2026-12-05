@@ -97,7 +97,7 @@ func interactables() -> Array:
 	if step in ["", "wood", "fire", "gen", "crate", "call1"] or _sticks_taken() < sticks.size():
 		for s in sticks:
 			if not s["taken"]:
-				out.append({"pos": s["pos"] + Vector3.UP * 0.2, "label": G.L("Feuerholz aufheben", "Pick up firewood") if G.camp.wood < 4 else G.L("Du trägst schon genug Holz", "You're carrying enough wood"), "use": _take_stick.bind(s), "r": 2.6})
+				out.append({"pos": s["pos"] + Vector3.UP * 0.7, "label": G.L("Reisig aufheben", "Pick up brushwood") if G.camp.wood < 4 else G.L("Du trägst schon genug Holz", "You're carrying enough wood"), "use": _take_stick.bind(s), "r": 2.8})
 	if step == "hunt" and not flags.has("tracks"):
 		var tp: Vector3 = _track_pts()[0]
 		out.append({"pos": tp + Vector3.UP * 0.3, "label": G.L("Fährte ansehen", "Look at the tracks"), "use": func():
