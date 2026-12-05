@@ -27,7 +27,7 @@ Aus einem Frage-Antwort-Gespräch mit 20 Fragen (5.12.2026).
 
 - **Hauptcharakter:** namenloser, frisch geschiedener Jäger. Er will an einem Wochenende den Kopf freibekommen und 1–2 Rehe schießen.
 - **George:** lokaler Freund, kümmert sich um die Wälder der Gegend. Spricht **nur über das Funkgerät** (ersetzt die bisherige „Försterei Talbach“).
-- **Edwin:** der vermisste Jäger (ersetzt Albrecht). Seine Tagebuchseiten bleiben. Offen: Nachname, denn das Tagebuch ist bisher mit „K. A.“ unterschrieben.
+- **Edwin:** der vermisste Jäger (ersetzt Albrecht). Nachname Kessler, seine Tagebuchseiten sind mit „E. K.“ unterschrieben.
 
 ### Erzählweise
 
