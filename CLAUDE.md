@@ -38,4 +38,4 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 - Jeder Download nur nach Rückfrage (Datei, Quelle, Größe).
 - Commits: Autor „Schattentann <dev@localhost>“; Push nur auf Wunsch.
 - Steam-Fahrplan: `steam/CHECKLISTE.md`, Store-Texte: `steam/STORE.md`.
-- Ideen und geplante Arbeit (Tiere, Hohler, Story, Tutorial): `IDEEN.md`.
+- Ideen und geplante Arbeit (Tiere, Biest, Story mit Tagesablauf, Tutorial, Enden): `IDEEN.md`.
