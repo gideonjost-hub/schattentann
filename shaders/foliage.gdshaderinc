@@ -75,6 +75,10 @@ void fragment() {
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float w = smoothstep(-0.45, 0.6, ndl);
+	if (LIGHT_IS_DIRECTIONAL) {
+		// Comic-Stil: Laub in zwei weichen Stufen (Kronen lesen sich als helle und dunkle Ballen)
+		w = mix(w, smoothstep(-0.25, -0.05, ndl) * 0.5 + smoothstep(0.2, 0.4, ndl) * 0.5, 0.7);
+	}
 	vec3 warm = mix(vec3(0.78, 0.88, 1.0), vec3(1.08, 1.0, 0.84), w);
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * w * light_gain * warm / PI;
 	float back = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 3.0) * (1.0 - w * 0.5);

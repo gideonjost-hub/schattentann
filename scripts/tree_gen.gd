@@ -80,134 +80,252 @@ static func _v(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2, c := Color.
 	st.set_uv(uv)
 	st.add_vertex(p)
 
-## Zweigkarte: von base nach außen (Richtung dir), Breite w, hängt durch (droop). Normalen kugelförmig vom Kronenzentrum.
-## grad: innen (am Stamm) dunkler als an der Spitze – gemalte Tiefe in der Krone.
-static func _card(st: SurfaceTool, base: Vector3, dir: Vector3, length: float, w: float, droop: float, roll: float, center: Vector3, shade: float, segs := 3, grad := 0.45) -> void:
-	var side := dir.cross(Vector3.UP).normalized()
-	if side.length() < 0.1:
-		side = Vector3.RIGHT
-	side = side.rotated(dir, roll)
-	var prev_l := Vector3.ZERO
-	var prev_r := Vector3.ZERO
-	for s in segs + 1:
-		var f := float(s) / segs
-		var p := base + dir * length * f + Vector3.DOWN * droop * f * f
-		var ww := w * (0.55 + 0.45 * sin(f * PI * 0.9 + 0.2))
-		var l := p - side * ww * 0.5
-		var r := p + side * ww * 0.5
-		if s > 0:
-			var f0 := float(s - 1) / segs
-			var sa := shade * lerpf(1.0 - grad, 1.0 + grad * 0.1, f0)
-			var sb := shade * lerpf(1.0 - grad, 1.0 + grad * 0.1, f)
-			var c0 := Color(sa, sa, sa, 1.0)
-			var c1 := Color(sb, sb, sb, 1.0)
-			var nl0 := (prev_l - center).normalized().lerp(Vector3.UP, 0.35).normalized()
-			var nr0 := (prev_r - center).normalized().lerp(Vector3.UP, 0.35).normalized()
-			var nl1 := (l - center).normalized().lerp(Vector3.UP, 0.35).normalized()
-			var nr1 := (r - center).normalized().lerp(Vector3.UP, 0.35).normalized()
-			_v(st, prev_l, nl0, Vector2(f0, 0.0), c0); _v(st, l, nl1, Vector2(f, 0.0), c1); _v(st, prev_r, nr0, Vector2(f0, 1.0), c0)
-			_v(st, prev_r, nr0, Vector2(f0, 1.0), c0); _v(st, l, nl1, Vector2(f, 0.0), c1); _v(st, r, nr1, Vector2(f, 1.0), c1)
-		prev_l = l
-		prev_r = r
+## Nadelfarben im Comic-Stil (Materialfarbe; die Fernbilder werden damit gemalt, tools/paint.gd)
+## Hell genug, dass die Schattenseite (nur Himmelslicht) grün bleibt; Sonne dafür gedämpft (forest.NEEDLE_GAIN)
+const FIR_COL := Color(0.2, 0.46, 0.3) # Fichte: frisches Blaugrün
+const PINE_COL := Color(0.27, 0.46, 0.16) # Kiefer: Gelbgrün
 
-## Fichte: Krone von 15 % bis Spitze, Quirle mit hängenden Zweigen. Höhe ~1 (Instanz skaliert).
+## Fichte im Comic-Stil: gestapelte Kegel-Stufen mit gezacktem, hängendem Saum (geschlossene Flächen, keine Textur)
 static func fir(lod: int, seed_v: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
 	var H := 20.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_trunk(st, H, 0.36, 0.04, [8, 5, 4][lod], [6, 2, 1][lod], rng)
+	_trunk(st, H * 0.9, 0.36, 0.06, [8, 5, 4][lod], [6, 2, 1][lod], rng)
 	st.generate_tangents()
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var crown0 := H * 0.14
-	var whorls: int = [22, 9, 6][lod]
-	for wi in whorls:
-		var f := float(wi) / whorls
-		var y := lerpf(crown0, H * 0.985, f)
-		var reach := lerpf(5.3, 0.4, pow(f, 0.8)) * rng.randf_range(0.85, 1.1)
-		var n: int = ([7, 6, 4][lod] if f < 0.85 else 4) if lod < 2 else 4
-		var a0 := rng.randf() * TAU
-		var center := Vector3(0, y - reach * 0.5, 0)
-		for b in n:
-			var a := a0 + TAU * b / n + rng.randf_range(-0.25, 0.25)
-			var dir := Vector3(cos(a), rng.randf_range(-0.05, 0.12), sin(a)).normalized()
-			var shade := lerpf(0.55, 1.0, f) * rng.randf_range(0.85, 1.05)
-			if lod == 0:
-				var rl := rng.randf_range(-0.2, 0.2)
-				_card(sb, Vector3(0, y, 0) + dir * 0.1, dir, reach, reach * 0.7, reach * 0.35, rl + 0.6, center, shade, 2)
-				_card(sb, Vector3(0, y, 0) + dir * 0.1, dir, reach * 0.95, reach * 0.7, reach * 0.4, rl - 0.6, center, shade * 0.9, 2)
-			elif lod == 2:
-				_card(sb, Vector3(0, y, 0), dir, reach * 1.3, reach * 2.8, reach * 0.5, 0.0, center, shade, 1)
-			else:
-				_card(sb, Vector3(0, y, 0), dir, reach * 1.15, reach * 1.5, reach * 0.45, 0.7, center, shade, 1)
-				_card(sb, Vector3(0, y, 0), dir, reach * 1.1, reach * 1.5, reach * 0.5, -0.7, center, shade * 0.9, 1)
-	# Spitze
-	_card(sb, Vector3(0, H * 0.94, 0), Vector3(0.05, 1, 0).normalized(), H * 0.07, 0.6, 0.0, 0.0, Vector3(0, H * 0.9, 0), 1.0)
-	_card(sb, Vector3(0, H * 0.94, 0), Vector3(0.05, 1, 0).normalized(), H * 0.07, 0.6, 0.0, PI * 0.5, Vector3(0, H * 0.9, 0), 1.0)
+	var n: int = [7, 6, 5][lod]
+	var sides: int = [14, 10, 8][lod]
+	var cc := Vector3(0, H * 0.45, 0) # Kronenmitte (Normalen leicht kugelig)
+	for i in n:
+		var f := float(i) / (n - 1)
+		var yb := lerpf(H * 0.12, H * 0.74, f) + rng.randf_range(-0.25, 0.25)
+		var th := lerpf(6.6, 5.2, f) if i < n - 1 else H - yb
+		var r := lerpf(5.4, 1.9, f) * rng.randf_range(0.92, 1.08)
+		_tier(sb, yb, yb + th, r, sides, lerpf(0.72, 1.05, f), cc, rng)
 	sb.commit(mesh)
 	return mesh
 
-## Kiefer: langer kahler Stamm, lockere Krone im oberen Drittel aus Büscheln
+## Kegel-Stufe: Spitze (0, yt, 0), Saum bei yb mit Zacken (abwechselnd außen-hängend / innen-hoch), Unterseite dunkel
+static func _tier(st: SurfaceTool, yb: float, yt: float, r: float, sides: int, shade: float, cc: Vector3, rng: RandomNumberGenerator) -> void:
+	var th := yt - yb
+	var a0 := rng.randf() * TAU
+	var mid: Array[Vector3] = []
+	var rim: Array[Vector3] = []
+	for k in sides:
+		var a := a0 + TAU * k / sides
+		var tip := k % 2 == 0
+		var rr := r * (1.0 if tip else 0.8) * rng.randf_range(0.94, 1.06)
+		var yy := yb - (th * 0.1 if tip else -th * 0.06)
+		rim.append(Vector3(cos(a) * rr, yy, sin(a) * rr))
+		mid.append(Vector3(cos(a) * r * 0.6, lerpf(yt, yb, 0.5), sin(a) * r * 0.6))
+	var apex := Vector3(0, yt, 0)
+	var under := Vector3(0, yb + th * 0.3, 0)
+	var nrm := func(q: Vector3) -> Vector3:
+		var cone := (Vector3(q.x, 0.0, q.z).normalized() * th + Vector3.UP * r).normalized()
+		return cone.lerp((q - cc).normalized(), 0.35).normalized()
+	var col := func(t: float) -> Color:
+		var s := shade * lerpf(0.82, 1.08, t)
+		return Color(s, s, s, 1.0)
+	for k in sides:
+		var k2 := (k + 1) % sides
+		_tri(st, apex, mid[k], mid[k2], Vector3.UP, nrm.call(mid[k]), nrm.call(mid[k2]), col.call(0.0), col.call(0.5), col.call(0.5))
+		_tri(st, mid[k], rim[k], mid[k2], nrm.call(mid[k]), nrm.call(rim[k]), nrm.call(mid[k2]), col.call(0.5), col.call(1.0), col.call(0.5))
+		_tri(st, mid[k2], rim[k], rim[k2], nrm.call(mid[k2]), nrm.call(rim[k]), nrm.call(rim[k2]), col.call(0.5), col.call(1.0), col.call(1.0))
+		# Unterseite (von unten sichtbar): etwas dunkler, Normalen schräg nach außen (bekommt noch Himmels-/Seitenlicht)
+		var dn := Color(shade * 0.7, shade * 0.7, shade * 0.7, 1.0)
+		var dc := Color(shade * 0.5, shade * 0.5, shade * 0.5, 1.0)
+		var nu := Vector3(0, -1, 0)
+		var n1 := (Vector3(rim[k].x, 0.0, rim[k].z).normalized() + Vector3.DOWN * 0.5).normalized()
+		var n2 := (Vector3(rim[k2].x, 0.0, rim[k2].z).normalized() + Vector3.DOWN * 0.5).normalized()
+		_tri(st, under, rim[k2], rim[k], nu, n2, n1, dc, dn, dn)
+
+## Dreieck mit Vorderseite in Normalenrichtung (Godot: Uhrzeigersinn)
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+	if (b - a).cross(c - a).dot(na + nb + nc) > 0.0:
+		_v(st, a, na, Vector2.ZERO, ca); _v(st, c, nc, Vector2.ZERO, cc); _v(st, b, nb, Vector2.ZERO, cb)
+	else:
+		_v(st, a, na, Vector2.ZERO, ca); _v(st, b, nb, Vector2.ZERO, cb); _v(st, c, nc, Vector2.ZERO, cc)
+
+## Kiefer im Comic-Stil: langer kahler Stamm, Schirmkrone aus flachen Ballen auf kurzen Ästen
 static func pine(lod: int, seed_v: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
 	var H := 20.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_trunk(st, H * 0.97, 0.3 if lod == 0 else 0.24, 0.07, [8, 5, 4][lod], [6, 2, 1][lod], rng)
+	_trunk(st, H * 0.9, 0.3 if lod == 0 else 0.24, 0.08, [8, 5, 4][lod], [6, 2, 1][lod], rng)
+	var n: int = [6, 5, 4][lod]
+	var spots: Array[Vector3] = []
+	var a0 := rng.randf() * TAU
+	for i in n:
+		var f := float(i) / (n - 1)
+		var a := a0 + i * 2.4 + rng.randf_range(-0.3, 0.3)
+		var off := lerpf(2.8, 0.6, f) * rng.randf_range(0.85, 1.1)
+		var p := Vector3(cos(a) * off, lerpf(H * 0.68, H * 0.93, f) + rng.randf_range(-0.4, 0.4), sin(a) * off)
+		spots.append(p)
+		if lod < 2 and off > 1.0:
+			_tube(st, Vector3(0, p.y - 1.4, 0), p, 0.16, 0.07, 5)
 	st.generate_tangents()
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tufts: int = [26, 12, 8][lod]
-	for i in tufts:
-		var f := rng.randf()
-		var y := lerpf(H * (0.62 if lod == 0 else 0.57), H * 0.98, f)
-		var a := rng.randf() * TAU
-		var r := lerpf(3.2, 0.6, f) * rng.randf_range(0.5, 1.0)
-		var c := Vector3(cos(a) * r, y, sin(a) * r)
-		var center := Vector3(0, H * 0.8, 0)
-		var k: int = [5, 4, 3][lod]
-		var size := rng.randf_range(1.6, 2.4) * (1.0 if lod == 0 else (1.8 if lod == 1 else 2.1))
-		for j in k:
-			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 0.6), rng.randf_range(-1, 1)).normalized()
-			_card(sb, c - d * size * 0.4, d, size, size * 0.8, size * 0.15, rng.randf_range(-1.0, 1.0), center, rng.randf_range(0.75, 1.05), 2 if lod == 0 else 1)
+	var sub: int = [2, 1, 1][lod]
+	var c := Vector3(0, H * 0.82, 0)
+	for i in n:
+		var f := float(i) / (n - 1)
+		var rad := lerpf(2.7, 1.7, f) * rng.randf_range(0.9, 1.1)
+		_blob(sb, spots[i], Vector3(rad, rad * 0.5, rad), sub, c, 4.0, rng)
 	sb.commit(mesh)
 	return mesh
 
-## Laubbaum: kurzer Stamm mit Ästen, runde Krone aus großen Blattbüscheln (Herbstfarbe je Instanz).
+## Laubbaum im Comic-Stil: kräftiger, leicht krummer Stamm mit Ästen, Krone aus 8 verbeulten Ballen
+## (geschlossene Flächen statt Blattkarten). Normalen zur Kronenkugel hin gemischt -> die Krone schattiert wie
+## EIN weicher Ballen. Herbst-/Sommerfarbe je Instanz (forest.gd LEAF).
 static func oak(lod: int, seed_v: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_trunk(st, 9.5, 0.5, 0.2, [8, 5, 4][lod], [5, 2, 1][lod], rng)
+	_trunk(st, 9.5, 0.62, 0.26, [8, 5, 4][lod], [5, 2, 1][lod], rng)
 	var c := Vector3(0, 11.0, 0)
-	for b in [5, 3, 0][lod]:
-		var a := TAU * float(b) / 5.0 + rng.randf_range(-0.3, 0.3)
-		var from := Vector3(0, rng.randf_range(5.5, 8.5), 0)
-		var to := c + Vector3(cos(a) * 2.6, rng.randf_range(-0.8, 1.5), sin(a) * 2.6)
-		_tube(st, from, to, 0.17, 0.05, 5)
+	for b in [4, 3, 0][lod]:
+		var a := TAU * float(b) / 4.0 + rng.randf_range(-0.3, 0.3)
+		var from := Vector3(0, rng.randf_range(6.0, 8.0), 0)
+		var to := c + Vector3(cos(a) * 2.4, rng.randf_range(-1.2, 0.6), sin(a) * 2.4)
+		_tube(st, from, to, 0.24, 0.08, 5)
 	st.generate_tangents()
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n: int = [70, 26, 14][lod]
-	for i in n:
-		var a := rng.randf() * TAU
-		var u := rng.randf_range(-1.0, 1.0)
-		var r := pow(rng.randf(), 0.33)
-		var rr := sqrt(1.0 - u * u)
-		var p := c + Vector3(cos(a) * rr * r * 5.2, u * r * 3.8, sin(a) * rr * r * 5.2)
-		var size: float = [rng.randf_range(3.4, 4.8), rng.randf_range(5.0, 6.4), rng.randf_range(6.5, 8.0)][lod]
-		var nrm := (p - c).normalized().lerp(Vector3.UP, 0.25).normalized()
-		var shade := lerpf(0.62, 1.08, clampf((p.y - c.y + 3.8) / 7.6, 0.0, 1.0)) * rng.randf_range(0.9, 1.08)
-		_quad(sb, p, nrm, size, rng.randf() * TAU, c, shade)
+	var sub: int = [2, 1, 1][lod]
+	var cr := 5.0 # Kronenradius (für Normalen und Farbverlauf)
+	_blob(sb, c + Vector3(0, 0.6, 0), Vector3(3.6, 3.1, 3.6), sub, c, cr, rng)
+	var a0 := rng.randf() * TAU
+	for i in 6:
+		var a := a0 + TAU * i / 6.0 + rng.randf_range(-0.25, 0.25)
+		var rad := rng.randf_range(2.2, 2.9)
+		var p := c + Vector3(cos(a) * 3.0, rng.randf_range(-1.3, 0.9), sin(a) * 3.0)
+		_blob(sb, p, Vector3(rad, rad * 0.82, rad), sub, c, cr, rng)
+	_blob(sb, c + Vector3(rng.randf_range(-0.8, 0.8), 3.4, rng.randf_range(-0.8, 0.8)), Vector3(2.4, 2.0, 2.4), sub, c, cr, rng)
 	sb.commit(mesh)
 	return mesh
+
+## Birke: schlanker, heller Stamm (eigene Rinde, forest.gd), lockere, hochgezogene Krone aus 5 kleineren Ballen
+static func birch(lod: int, seed_v: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var H := 14.0
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_trunk(st, H, 0.24, 0.05, [7, 5, 4][lod], [6, 2, 1][lod], rng)
+	st.generate_tangents()
+	var mesh := st.commit()
+	var sb := SurfaceTool.new()
+	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sub: int = [2, 1, 1][lod]
+	var c := Vector3(0, H * 0.72, 0)
+	var cr := 3.6
+	for i in 5:
+		var f := float(i) / 4.0
+		var a := rng.randf() * TAU
+		var off := lerpf(1.5, 0.4, f)
+		var p := Vector3(cos(a) * off, lerpf(H * 0.5, H * 0.92, f), sin(a) * off)
+		var rad := lerpf(2.1, 1.3, f) * rng.randf_range(0.9, 1.1)
+		_blob(sb, p, Vector3(rad, rad * 1.25, rad), sub, c, cr, rng)
+	sb.commit(mesh)
+	return mesh
+
+## Birkenrinde: weiß mit dunklen Querstrichen und Flecken (UV wie _trunk: u 0..2 rundum, v = Höhe / 1.6)
+static func birch_bark_image() -> Image:
+	var w := 128
+	var h := 256
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.9, 0.88, 0.82))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	for i in 70:
+		var y := rng.randi_range(0, h - 1)
+		var x := rng.randi_range(0, w - 1)
+		var ln := rng.randi_range(6, 26)
+		var th := rng.randi_range(1, 3)
+		var col := Color(0.12, 0.1, 0.09) if rng.randf() < 0.7 else Color(0.45, 0.42, 0.38)
+		for dx in ln:
+			for dy in th:
+				img.set_pixel((x + dx) % w, (y + dy) % h, col)
+	for i in 6: # größere dunkle Flecken
+		var cx := rng.randi_range(0, w - 1)
+		var cy := rng.randi_range(0, h - 1)
+		var r := rng.randi_range(4, 8)
+		for dy in range(-r, r + 1):
+			for dx in range(-r * 2, r * 2 + 1):
+				if float(dx * dx) / 4.0 + dy * dy <= r * r:
+					img.set_pixel(posmod(cx + dx, w), posmod(cy + dy, h), Color(0.1, 0.09, 0.08))
+	img.generate_mipmaps()
+	return img
+
+## Comic-Ballen: verbeulte Ikosaeder-Kugel um p (Halbachsen rad). Normalen zur Kronenkugel (Mitte c) gemischt,
+## Eckfarbe: unten/innen dunkel, oben hell (gemalte Tiefe ohne Textur). UV = 0 (kein Flattern im Laub-Shader).
+static func _blob(st: SurfaceTool, p: Vector3, rad: Vector3, sub: int, c: Vector3, cr: float, rng: RandomNumberGenerator) -> void:
+	var verts: Array[Vector3] = []
+	var faces: Array = []
+	var t := (1.0 + sqrt(5.0)) / 2.0
+	for v in [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0), Vector3(0, -1, t), Vector3(0, 1, t),
+			Vector3(0, -1, -t), Vector3(0, 1, -t), Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]:
+		verts.append(v.normalized())
+	faces = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+		[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]
+	for s in sub:
+		var mid := {}
+		var nf: Array = []
+		for f in faces:
+			var m := []
+			for e in 3:
+				var a: int = f[e]
+				var b: int = f[(e + 1) % 3]
+				var k := Vector2i(mini(a, b), maxi(a, b))
+				if not mid.has(k):
+					mid[k] = verts.size()
+					verts.append((verts[a] + verts[b]).normalized())
+				m.append(mid[k])
+			nf.append([f[0], m[0], m[2]])
+			nf.append([f[1], m[1], m[0]])
+			nf.append([f[2], m[2], m[1]])
+			nf.append([m[0], m[1], m[2]])
+		faces = nf
+	# Beulen: drei Wellen in zufälliger Richtung
+	var waves := []
+	for i in 3:
+		waves.append([Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized() * rng.randf_range(2.5, 4.5), rng.randf() * TAU])
+	var pos: Array[Vector3] = []
+	var nrm: Array[Vector3] = []
+	var col: Array[Color] = []
+	for d in verts:
+		var k := 1.0
+		for wv in waves:
+			k += 0.07 * sin((d as Vector3).dot(wv[0]) + wv[1])
+		var q := p + Vector3(d.x * rad.x, d.y * rad.y, d.z * rad.z) * k
+		pos.append(q)
+		var out := (q - c).normalized()
+		nrm.append(d.lerp(out, 0.6).normalized())
+		var hgt := clampf((q.y - (c.y - cr)) / (cr * 2.0), 0.0, 1.0)
+		var inner := clampf(1.0 - (q - c).length() / cr, 0.0, 1.0) # tief in der Krone dunkler
+		var sh := lerpf(0.62, 1.1, hgt) * (1.0 - inner * 0.35)
+		col.append(Color(sh, sh, sh, 1.0))
+	for f in faces:
+		var i0: int = f[0]
+		var i1: int = f[1]
+		var i2: int = f[2]
+		# Godot: Vorderseite im Uhrzeigersinn -> Kreuzprodukt zeigt nach innen
+		if (pos[i1] - pos[i0]).cross(pos[i2] - pos[i0]).dot(nrm[i0] + nrm[i1] + nrm[i2]) > 0.0:
+			var tmp := i1
+			i1 = i2
+			i2 = tmp
+		for i in [i0, i1, i2]:
+			_v(st, pos[i], nrm[i], Vector2.ZERO, col[i])
 
 ## Ast als Röhre von a nach b (Vorderseite außen, wie _trunk)
 static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, sides: int) -> void:
@@ -250,15 +368,3 @@ static func impostor(aspect := 0.5) -> ArrayMesh:
 		_v(st, bl, nl, Vector2(0, 1)); _v(st, tl, nl, Vector2(0, 0)); _v(st, br, nr, Vector2(1, 1))
 		_v(st, br, nr, Vector2(1, 1)); _v(st, tl, nl, Vector2(0, 0)); _v(st, tr, nr, Vector2(1, 0))
 	return st.commit()
-
-## Blattbüschel: Fläche um p, zeigt nach nrm (außen), Normalen kugelförmig vom Kronenzentrum
-static func _quad(st: SurfaceTool, p: Vector3, nrm: Vector3, size: float, rot: float, center: Vector3, shade: float) -> void:
-	var t1 := nrm.cross(Vector3.UP if absf(nrm.y) < 0.95 else Vector3.RIGHT).normalized().rotated(nrm, rot)
-	var t2 := nrm.cross(t1).normalized()
-	var h := size * 0.5
-	var q := [p - t1 * h - t2 * h, p + t1 * h - t2 * h, p - t1 * h + t2 * h, p + t1 * h + t2 * h]
-	var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(0, 0), Vector2(1, 0)]
-	var col := Color(shade, shade, shade, 1.0)
-	for k in [0, 2, 1, 1, 2, 3]:
-		var v: Vector3 = q[k]
-		_v(st, v, (v - center).normalized().lerp(Vector3.UP, 0.3).normalized(), uv[k], col)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dfnxg2ocaoyyb"
-path="res://.godot/imported/fir.png-9e083f6be06abe7a47e4c6b6d6c53296.ctex"
+uid="uid://ckj2hln44ul13"
+path="res://.godot/imported/far_birch.png-1eaf3a2349309a01e3defd9d5209cd89.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/painted/fir.png"
-dest_files=["res://.godot/imported/fir.png-9e083f6be06abe7a47e4c6b6d6c53296.ctex"]
+source_file="res://assets/textures/painted/far_birch.png"
+dest_files=["res://.godot/imported/far_birch.png-1eaf3a2349309a01e3defd9d5209cd89.ctex"]
 
 [params]
 

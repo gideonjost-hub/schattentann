@@ -34,9 +34,22 @@ void fragment() {
 	if (inst_fade < 0.999 && mix(dith, 1.0 - dith, fade_in) > inst_fade) {
 		discard;
 	}
-	ALBEDO = texture(albedo_tex, UV).rgb * tint * mix(vec3(1.0), vcol, 0.5 * vtint);
-	NORMAL_MAP = texture(normal_tex, UV).rgb;
-	NORMAL_MAP_DEPTH = 1.5;
+	// Comic-Stil: Rinde weichgezeichnet (gröbere Mipmap), flacheres Relief, Licht in Stufen (light() unten)
+	ALBEDO = texture(albedo_tex, UV, 1.2).rgb * tint * mix(vec3(1.0), vcol, 0.5 * vtint);
+	NORMAL_MAP = texture(normal_tex, UV, 1.2).rgb;
+	NORMAL_MAP_DEPTH = 0.8;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.2;
+}
+
+// wie terrain.gdshader: Sonne in zwei weichen Stufen (runde Stämme bekommen eine klare Licht- und Schattenseite)
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	if (LIGHT_IS_DIRECTIONAL) {
+		float b = smoothstep(-0.08, 0.1, ndl) * 0.55 + smoothstep(0.28, 0.46, ndl) * 0.45;
+		vec3 warm = mix(vec3(0.85, 0.92, 1.05), vec3(1.05, 1.0, 0.92), b);
+		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * b * warm / PI;
+	} else {
+		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * max(ndl, 0.0) / PI;
+	}
 }

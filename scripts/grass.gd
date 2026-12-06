@@ -1,5 +1,5 @@
 extends Node3D
-## Gras (Büschel aus Foto-Halmen, CC0 grass_medium_02) und Farne (CC0 fern_02) in Zellen um den Spieler.
+## Gras (Comic-Büschel aus gebauten Halmen, siehe _clump) und Farne (CC0 fern_02) in Zellen um den Spieler.
 ## Je Zelle werden die Instanzdaten einmal berechnet und zwischengespeichert; bei Zellwechsel neu zusammengesetzt.
 
 const CELL := 8.0
@@ -18,24 +18,20 @@ var _cell := Vector2i(999999, 0)
 var grass_mat: ShaderMaterial
 var fern_mat: ShaderMaterial
 
-## Halme im Atlas (Pixel bei 1024²): x0, x1, y0, y1, grün?
-const BLADES := [
-	[30, 100, 20, 985, true], [150, 300, 170, 990, true], [368, 418, 238, 745, true], [462, 628, 60, 780, false],
-	[562, 648, 458, 825, false], [688, 848, 175, 915, true], [880, 1000, 28, 1022, true], [826, 880, 748, 1020, true],
-]
-
 func _ready() -> void:
+	# Comic-Gras: gebaute Halme (keine Foto-Textur), Farbe nur aus Tönung + Eckfarben (Verlauf dunkel → hell)
+	var white := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	white.fill(Color.WHITE)
 	grass_mat = ShaderMaterial.new()
 	grass_mat.shader = load("res://shaders/foliage_noaa.gdshader")
-	grass_mat.set_shader_parameter("tex", load("res://assets/models/grass_medium_02/textures/grass_medium_02_diff_1k.jpg"))
-	grass_mat.set_shader_parameter("lum_alpha", true)
-	grass_mat.set_shader_parameter("alpha_cut", 0.4)
-	grass_mat.set_shader_parameter("wind", 0.6)
-	grass_mat.set_shader_parameter("wind_height", 0.9)
-	grass_mat.set_shader_parameter("tint", Color(0.44, 0.74, 0.3))
-	grass_mat.set_shader_parameter("light_gain", 0.6)
-	grass_mat.set_shader_parameter("translucency", 0.3)
-	grass_mat.set_shader_parameter("base_dark", 0.55)
+	grass_mat.set_shader_parameter("tex", ImageTexture.create_from_image(white))
+	grass_mat.set_shader_parameter("alpha_cut", 0.0)
+	grass_mat.set_shader_parameter("wind", 0.5)
+	grass_mat.set_shader_parameter("wind_height", 0.45)
+	grass_mat.set_shader_parameter("tint", Color(0.33, 0.6, 0.2))
+	grass_mat.set_shader_parameter("light_gain", 0.62)
+	grass_mat.set_shader_parameter("translucency", 0.25)
+	grass_mat.set_shader_parameter("base_dark", 0.3)
 	grass_mat.set_shader_parameter("fade", 8.0)
 	fern_mat = ShaderMaterial.new()
 	fern_mat.shader = load("res://shaders/foliage.gdshader")
@@ -73,7 +69,8 @@ func _mmi(mesh: Mesh, mat: Material, shadows: bool) -> MultiMeshInstance3D:
 
 func set_quality(q: String) -> void:
 	radius = {"niedrig": 22.0, "mittel": 32.0, "hoch": 42.0, "ultra": 48.0}[q]
-	per_m2 = {"niedrig": 1.3, "mittel": 2.4, "hoch": 3.1, "ultra": 3.4}[q]
+	# Comic-Büschel sind schmaler als die alten Halmkarten -> mehr davon, damit die Wiese geschlossen wirkt
+	per_m2 = {"niedrig": 2.2, "mittel": 3.8, "hoch": 4.8, "ultra": 5.2}[q]
 	fern_r = {"niedrig": 25.0, "mittel": 38.0, "hoch": 48.0, "ultra": 60.0}[q]
 	grass_mat.set_shader_parameter("lod_far", radius)
 	fern_mat.set_shader_parameter("lod_far", fern_r)
@@ -83,43 +80,47 @@ func set_quality(q: String) -> void:
 	fcache.clear()
 	_cell = Vector2i(999999, 0)
 
-## ein Büschel aus ~9 gebogenen Halmen (je 4 Segmente)
+## Comic-Büschel: 9 spitz zulaufende, nach außen gebogene Halme (je 3 Segmente + Spitze).
+## Normalen zeigen nach oben -> das Gras schattiert wie der Boden darunter (ruhige Fläche statt Halmrauschen).
+## Eckfarbe: Ansatz dunkel, Spitze hell (Tiefe ohne Textur); UV.x = 1 an der Spitze (Flattern im Shader).
 func _clump(seed_v: int) -> ArrayMesh:
-	# 3 gekreuzte, leicht gebogene Karten; jede zeigt einen Ausschnitt des Halm-Atlas (mehrere Halme).
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var a0 := rng.randf() * TAU
-	for b in 4:
-		var a := a0 + b * PI / 4.0 + rng.randf_range(-0.2, 0.2)
-		var dir := Vector3(cos(a), 0, sin(a))
-		var bend := Vector3(-dir.z, 0, dir.x) * rng.randf_range(-0.18, 0.18)
-		var h := rng.randf_range(0.5, 0.88)
-		var w := rng.randf_range(0.65, 0.95)
-		var u0 := rng.randf_range(0.0, 0.45)
-		var u1 := u0 + 0.55
-		var v0 := 0.03
-		var v1 := 0.91
+	var n_up := Vector3.UP
+	for b in 9: # 11 kostete bei Ultra ~0,6 ms mehr als das alte Foto-Gras, 9 reicht für volle Büschel
+		var a := rng.randf() * TAU
+		var dir := Vector3(cos(a), 0, sin(a)) # Neigung nach außen
+		var root := dir * rng.randf_range(0.0, 0.12)
+		var side := Vector3(-dir.z, 0, dir.x).rotated(Vector3.UP, rng.randf_range(-0.6, 0.6))
+		var h := rng.randf_range(0.22, 0.42)
+		var lean := rng.randf_range(0.06, 0.2) * (0.6 + h * 1.5)
+		var w := rng.randf_range(0.03, 0.05)
+		var tip := rng.randf_range(0.0, 1.0) # einzelne Halme heller (Sonnenspitzen)
 		var segs := 3
+		var pts: Array[Vector3] = []
+		var cols: Array[Color] = []
+		var wid: Array[float] = []
+		for s in segs + 1:
+			var f := float(s) / segs
+			pts.append(root + Vector3.UP * h * f + dir * lean * f * f)
+			cols.append(Color.WHITE * lerpf(0.45, 1.0 + tip * 0.12, f))
+			wid.append(w * (1.0 - f * 0.85) if s < segs else 0.0)
 		for s in segs:
-			var f0 := float(s) / segs
-			var f1 := float(s + 1) / segs
-			var p0 := Vector3.UP * h * f0 + bend * f0 * f0
-			var p1 := Vector3.UP * h * f1 + bend * f1 * f1
-			var c0 := Color.WHITE * lerpf(0.5, 1.0, f0)
-			var c1 := Color.WHITE * lerpf(0.5, 1.0, f1)
-			var va := v1 + (v0 - v1) * f0
-			var vb := v1 + (v0 - v1) * f1
-			var n := (Vector3.UP * 0.7 + bend.normalized() * 0.3).normalized() if bend.length() > 0.01 else Vector3.UP
-			var l0 := p0 - dir * w * 0.5
-			var r0 := p0 + dir * w * 0.5
-			var l1 := p1 - dir * w * 0.5
-			var r1 := p1 + dir * w * 0.5
-			for v in [[l0, Vector2(u0, va), c0], [r0, Vector2(u1, va), c0], [l1, Vector2(u0, vb), c1], [r0, Vector2(u1, va), c0], [r1, Vector2(u1, vb), c1], [l1, Vector2(u0, vb), c1]]:
+			var l0 := pts[s] - side * wid[s]
+			var r0 := pts[s] + side * wid[s]
+			var l1 := pts[s + 1] - side * wid[s + 1]
+			var r1 := pts[s + 1] + side * wid[s + 1]
+			var u0 := float(s) / segs
+			var u1 := float(s + 1) / segs
+			var quad := [[l0, u0, cols[s]], [r0, u0, cols[s]], [l1, u1, cols[s + 1]]]
+			if s < segs - 1:
+				quad += [[r0, u0, cols[s]], [r1, u1, cols[s + 1]], [l1, u1, cols[s + 1]]]
+			for v in quad:
 				st.set_color(v[2])
-				st.set_normal(n)
-				st.set_uv(v[1])
+				st.set_normal(n_up)
+				st.set_uv(Vector2(v[1], 0.5))
 				st.add_vertex(v[0])
 	return st.commit()
 

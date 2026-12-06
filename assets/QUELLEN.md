@@ -35,4 +35,4 @@ Quelle: [Poly Haven](https://polyhaven.com) – Auflösung jeweils 1k.
 ## Per Code erzeugt
 
 Bäume (Stämme, Zweigkarten, Nadeltextur), Himmel, Wasser, Kreatur, alle Geräusche.
-Gemalte Baumtexturen und Fernansichten in `textures/painted/` (Pinseltupfer per Code, `tools/paint.gd`).
+Fernansichten der Bäume in `textures/painted/` (aus den im Code gebauten Baum-Meshes gerendert, `tools/paint.gd`).

@@ -5,7 +5,7 @@ extends Node
 ## Läuft automatisch für jeden neuen MeshInstance3D (node_added); Material/Knoten mit Meta "nostyle" bleiben unberührt.
 
 const SAT := 1.22 # Sättigung der Grundfarben
-const VAL := 1.08 # Helligkeit der Grundfarben
+const VAL := 0.94 # Helligkeit der Grundfarben (Toon-Licht macht die ganze Lichtseite voll hell -> etwas dunkler, sonst brennt Haut aus)
 
 var _pending: Array[MeshInstance3D] = []
 var _box_cache := {}
@@ -68,11 +68,21 @@ func style_mat(m: StandardMaterial3D) -> void:
 		return
 	if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and m.albedo_color.a < 0.95:
 		return # Glas, Rauch, Lichtkegel
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	# Comic-Licht: Licht- und Schattenseite mit weicher Kante (Breite = Rauheit, daher 0.3–0.5).
+	# Nichtmetalle matt: kein Glanzpunkt und keine Himmelsspiegelung (bei der niedrigen Rauheit spiegelten
+	# Hände und Gewehrschaft den Himmel als weiße Flecken). Metall behält Glanz und Rauheit.
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	if m.metallic < 0.5:
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		m.metallic_specular = 0.0
+		m.roughness = clampf(m.roughness, 0.3, 0.5)
+	# Randlicht: Godot macht es bei niedriger Rauheit schmal und grell -> schwächer und in der Eigenfarbe
+	# (sonst weiße Kanten an Daumen und Gewehrschaft im Gegenlicht)
 	if not m.rim_enabled:
 		m.rim_enabled = true
 		m.rim = 0.3
-		m.rim_tint = 0.55
+	m.rim = minf(m.rim, 0.18)
+	m.rim_tint = maxf(m.rim_tint, 0.85)
 	var c := m.albedo_color
 	if c.s > 0.08 and c.v > 0.25: # dunkle Töne (Metall, Schatten) nicht bunt machen
 		c = Color.from_hsv(c.h, minf(1.0, c.s * SAT), minf(1.0, c.v * VAL), c.a)
