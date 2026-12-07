@@ -271,7 +271,7 @@ func _build_fire(c: Vector3) -> void:
 ## Firstzelt: Stoffbahnen mit leichtem Durchhang, Giebel hinten zu, vorne halb offene Tür,
 ## Stangen + Firststange, Bodenplane, Spannleinen mit Heringen
 func _build_tent(p: Vector3, rot: float) -> void:
-	var cloth := _mat(Color(0.92, 0.5, 0.12), 0.8) # kräftiges Orange (Comic-Stil)
+	var cloth := _mat(Color(0.92, 0.5, 0.12), 0.8) # kräftiges Orange
 	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var dark := _mat(Color(0.04, 0.045, 0.04), 1.0)
 	var root := Node3D.new()

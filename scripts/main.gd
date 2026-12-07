@@ -1,5 +1,6 @@
 extends Node3D
 const SaveGame := preload("res://scripts/save.gd")
+const Look := preload("res://scripts/look.gd")
 ## Einstieg: baut Welt, Camp, Spieler, Kreatur, HUD; Spielschleife (Zeit, Umgebung), Grafikstufen, Spielende.
 ## Testbilder per Kommandozeile:  Godot --path . -- --shot=C:/pfad/bild.png --time=22 --pos=x,z,yaw,pitch --frames=120 [--flash] [--creature=25]
 
@@ -22,6 +23,7 @@ func _ready() -> void:
 	# Testläufe (Bilder, Selbsttest) ohne Ton
 	AudioServer.set_bus_mute(0, args.has("mute") or args.has("shot") or args.has("selftest"))
 	G.main = self
+	G.look = Look.V # Grafikwerte (Retro-Stil), vor allem anderen
 	var style: Node = preload("res://scripts/style.gd").new() # vor allem anderen: sieht jeden neuen Mesh-Knoten
 	style.name = "Style"
 	add_child(style)
@@ -179,13 +181,14 @@ func apply_quality(q: String) -> void:
 	grass.set_quality(q)
 	forest.set_quality(q)
 	var vp := get_viewport()
-	# Ultra: 4x MSAA reicht (8x kostet bei dichtem Laub mit Alpha-Kanten viel und bringt kaum etwas)
-	vp.msaa_3d = {"niedrig": Viewport.MSAA_DISABLED, "mittel": Viewport.MSAA_2X, "hoch": Viewport.MSAA_4X, "ultra": Viewport.MSAA_4X}[q]
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == "niedrig" else Viewport.SCREEN_SPACE_AA_DISABLED
+	# harte Pixelkanten: Kantenglättung wäre verschwendet
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	apply_render_scale()
 	apply_paint()
 
-## Bild-Look (shaders/paint.gdshader) über dem 3D-Bild, unter dem HUD: Malfilter (Einstellung) + Stil-Grading
+## Bildfilter (shaders/paint.gdshader) über dem 3D-Bild, unter dem HUD: grobe Pixel, Farbstimmung, Vignette,
+## Filmkorn, feste Farbpalette mit Rasterpunkten
 var _paint: CanvasLayer
 var _paint_mat: ShaderMaterial
 func apply_paint() -> void:
@@ -200,19 +203,25 @@ func apply_paint() -> void:
 		cr.material = _paint_mat
 		_paint.add_child(cr)
 		add_child(_paint)
-	# Ebene bleibt immer an (Stil-Grading, Vignette); nur der Pinsel-Teil ist abschaltbar
-	_paint_mat.set_shader_parameter("paint_on", bool(G.settings.get("paint", true)))
-	# kleiner Pinsel in jeder Auflösung (sanfter Filter; Radius 3 kostet bei 1440p fast doppelt so viel)
-	_paint_mat.set_shader_parameter("radius", 2)
+	var lk := G.look
+	var st: Color = lk["shadow_tint"]
+	var lt: Color = lk["light_tint"]
+	_paint_mat.set_shader_parameter("shadow_tint", Vector3(st.r, st.g, st.b))
+	_paint_mat.set_shader_parameter("light_tint", Vector3(lt.r, lt.g, lt.b))
+	_paint_mat.set_shader_parameter("pixel", float(lk["pixel"]))
+	var pal := PackedVector3Array()
+	for c: Color in Look.PALETTE:
+		pal.append(Vector3(c.r, c.g, c.b))
+	pal.resize(48) # feste Größe der Uniform im Shader
+	_paint_mat.set_shader_parameter("pal", pal)
+	_paint_mat.set_shader_parameter("pal_n", Look.PALETTE.size())
+	_paint_mat.set_shader_parameter("pal_dither", float(lk["palette"]))
 
-## 3D-Auflösung (FSR 1 hochskaliert): 100 / 85 / 70 %; „niedrig“ höchstens 80 %
+## 3D wirklich in 1/pixel Auflösung, scharf hochskaliert (grobe Pixel, HUD bleibt scharf; spart viel GPU)
 func apply_render_scale() -> void:
 	var vp := get_viewport()
-	var s: float = float(G.settings.get("render_scale", 1.0))
-	if quality == "niedrig":
-		s = minf(s, 0.8)
-	vp.scaling_3d_scale = s
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if s < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = 1.0 / maxf(1.0, float(G.look["pixel"]))
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
 
 func apply_window() -> void:
 	if args.has("shot") or args.has("selftest"):
@@ -256,12 +265,6 @@ func _apply_debug_args() -> void:
 		fk["c"] = fw
 	if args.has("flash"):
 		G.player.flash_on = true
-	if args.has("paint"): # Malfilter für Vergleichsbilder: --paint=0 aus, --paint=1 an
-		G.settings["paint"] = str(args["paint"]) != "0"
-		apply_paint()
-	if args.has("scale"): # 3D-Auflösung für Messungen: --scale=0.85
-		G.settings["render_scale"] = float(args["scale"])
-		apply_render_scale()
 	if args.has("creature"):
 		var d := float(args["creature"])
 		var pl = G.player
@@ -277,8 +280,8 @@ func _process(dt: float) -> void:
 	if _paint_mat:
 		var nf := G.night_factor()
 		_paint_mat.set_shader_parameter("night", nf)
-		_paint_mat.set_shader_parameter("vignette", lerpf(0.3, 0.55, nf))
-		_paint_mat.set_shader_parameter("grain", 0.03 * nf)
+		_paint_mat.set_shader_parameter("vignette", Look.dn(G.look["vignette"], nf))
+		_paint_mat.set_shader_parameter("grain", Look.dn(G.look["grain"], nf))
 		_paint_mat.set_shader_parameter("time", G.clock)
 	if G.running and not G.paused and not G.over:
 		G.clock += dt
@@ -292,6 +295,13 @@ func _process(dt: float) -> void:
 	Sfx.update_ambience(G.night_factor(), G.player.in_cabin)
 	if args.has("shot"):
 		_frames += 1
+		if args.has("nohud") and _frames == 5: # Testbilder ohne HUD/Entwickler-Infokasten (Bildfilter bleibt)
+			for cl in find_children("*", "CanvasLayer", true, false):
+				if cl != _paint:
+					(cl as CanvasLayer).visible = false
+			if is_instance_valid(G.dev): # Entwicklermodus nur für dieses Bild aus (Einstellung bleibt)
+				G.dev.on = false
+				G.dev._apply()
 		if args.has("walk") and _frames > 40:
 			var f := Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw))
 			var np := G.player.global_position + f * dt * 6.0

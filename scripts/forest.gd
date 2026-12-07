@@ -9,8 +9,9 @@ const CHUNK := 100.0
 const CELL := 25.0 # Raster für Abfragen
 
 ## Baumtypen: 0..2 Fichte (3 Varianten), 3..4 Kiefer (2 Varianten), 5 Laubbaum, 6 Birke (Laubfarbe je Instanz)
-## Comic-Stil: Laubbäume und Birken mit Ballenkronen; Mischwald hell um Camp/See/Wiesen, zur Höhle des Biests
+## Laubbäume und Birken mit Ballenkronen; Mischwald hell um Camp/See/Wiesen, zur Höhle des Biests
 ## und zu den Randhügeln hin immer mehr Fichten (die Stimmung kippt, wo es wohnt).
+const Look := preload("res://scripts/look.gd")
 const P := "res://assets/textures/painted/"
 const NOAA := preload("res://shaders/foliage_noaa.gdshader")
 const FAR_IMG := ["far_fir_0", "far_fir_1", "far_fir_2", "far_pine_0", "far_pine_1", "far_oak", "far_birch"]
@@ -43,6 +44,10 @@ var far2_mmi: Array[MultiMeshInstance3D] = []
 ## Sichtweite der fernen Bäume je Grafikstufe (Nebel verdeckt den Rand)
 func set_quality(q: String) -> void:
 	var r: float = {"niedrig": 230.0, "mittel": 330.0, "hoch": 480.0, "ultra": 650.0}[q]
+	# dichter Tagesnebel (Retro): dahinter ist ohnehin nichts mehr zu sehen (exp(-4.5) ≈ 1 %)
+	var fog: float = Look.dn(G.look.get("fog", [0.0, 0.0]), 0.0)
+	if fog > 0.0:
+		r = maxf(minf(r, 4.5 / fog), MID_R + 40.0)
 	# Blöcke (100 m, halbe Diagonale ~71 m) nur zeichnen, wo ihre LOD-Stufe vorkommen kann
 	for m in far_mmi:
 		m.visibility_range_end = minf(MID_R + 75.0, r)
@@ -62,18 +67,23 @@ func _ready() -> void:
 	mat_bark.set_shader_parameter("normal_tex", load(T + "nor_gl_1k.jpg"))
 	mat_bark.set_shader_parameter("uv_scale", Vector2(1.0, 1.0))
 	mat_bark.set_shader_parameter("tint", Color(0.6, 0.55, 0.5)) # Stämme dunkler, weniger orange
-	# ohne Textur ist die Grundfarbe viel heller als gemalte Zweige -> abdunkeln, sonst überstrahlt die Sonnenseite weiß
-	mat_blob = _foliage_mat(white_tex(), Color(BLOB_VAL, BLOB_VAL, BLOB_VAL))
+	# Kronen: kleine Pixel-Texturen; Farbe = Eckfarbe × Instanzfarbe × tint (× TEX_GAIN, weil die Texturen im Mittel
+	# dunkler sind als eine weiße Fläche); Ballenkronen abgedunkelt, sonst überstrahlt die Sonnenseite weiß
+	var g := TreeGen.TEX_GAIN
+	var needle_t := ImageTexture.create_from_image(TreeGen.needle_pixel_image())
+	mat_blob = _foliage_mat(ImageTexture.create_from_image(TreeGen.leaf_pixel_image()), Color(BLOB_VAL * g, BLOB_VAL * g, BLOB_VAL * g))
 	mat_blob.set_shader_parameter("light_gain", BLOB_GAIN)
 	mat_blob.set_shader_parameter("alpha_cut", 0.0)
 	mat_blob.set_shader_parameter("translucency", 0.2)
 	mat_blob.set_shader_parameter("wind", 0.3)
-	# Fichte/Kiefer: geschlossene Comic-Formen wie die Ballenkronen, Nadelfarbe im Material
+	mat_blob.set_shader_parameter("flutter", 0.0)
+	# Fichte/Kiefer: geschlossene Formen wie die Ballenkronen, Nadelfarbe im Material
 	mat_needle = mat_blob.duplicate() as ShaderMaterial
-	mat_needle.set_shader_parameter("tint", TreeGen.FIR_COL)
+	mat_needle.set_shader_parameter("tex", needle_t)
+	mat_needle.set_shader_parameter("tint", TreeGen.FIR_COL * g)
 	mat_needle.set_shader_parameter("light_gain", NEEDLE_GAIN)
 	mat_pine = mat_needle.duplicate() as ShaderMaterial
-	mat_pine.set_shader_parameter("tint", TreeGen.PINE_COL)
+	mat_pine.set_shader_parameter("tint", TreeGen.PINE_COL * g)
 	mat_birch_bark = mat_bark.duplicate() as ShaderMaterial
 	mat_birch_bark.set_shader_parameter("albedo_tex", ImageTexture.create_from_image(TreeGen.birch_bark_image()))
 	var flat := Image.create(4, 4, false, Image.FORMAT_RGBA8)
@@ -107,11 +117,6 @@ func _foliage_mat(t: Texture2D, tint: Color) -> ShaderMaterial:
 	m.set_shader_parameter("wind", 0.5)
 	m.set_shader_parameter("alpha_cut", 0.4)
 	return m
-
-static func white_tex() -> ImageTexture:
-	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
-	img.fill(Color.WHITE)
-	return ImageTexture.create_from_image(img)
 
 ## Kronen-/Rindenmaterial je Baumtyp (needle, pine, blob bzw. bark, birch)
 func _crown_mat(i: int, needle: ShaderMaterial, pine: ShaderMaterial, blob: ShaderMaterial) -> ShaderMaterial:
@@ -241,7 +246,7 @@ func _build_far() -> void:
 			fm.shader = NOAA
 		for i in meshes.size():
 			if lod == 2: # Fernansicht: ein gemaltes Bild je Baumform
-				var v := BLOB_VAL if i >= T_OAK else 1.0
+				var v := BLOB_VAL * TreeGen.TEX_GAIN if i >= T_OAK else 1.0
 				var im := _foliage_mat(load(P + FAR_IMG[i] + ".png"), Color(v, v, v))
 				im.shader = NOAA
 				im.set_shader_parameter("translucency", 0.2)

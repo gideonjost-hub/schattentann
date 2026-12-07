@@ -55,7 +55,7 @@ func _ready() -> void:
 	flash.position = Vector3(0.18, -0.22, -0.2)
 	flash.spot_range = 55.0
 	flash.spot_angle = 24.0
-	flash.spot_angle_attenuation = 0.9
+	flash.spot_angle_attenuation = float(G.look["lamp_edge"]) # klein: hell bis kurz vor den Rand, dann harte Kante
 	flash.spot_attenuation = 0.75 # flacher Abfall: Lichtkegel reicht spürbar weiter
 	flash.light_energy = 0.0
 	flash.light_color = Color(1.0, 0.94, 0.82)

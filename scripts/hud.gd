@@ -158,7 +158,7 @@ func _label(pos: Vector2, size: int, parent: Node = null) -> Label:
 	(parent if parent else root).add_child(l)
 	return l
 
-## Halbtransparente runde Comic-Karte (wächst mit dem Inhalt)
+## Halbtransparente Karte (wächst mit dem Inhalt)
 func _card(bg: Color, radius := 14) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.box(bg, Color(0.03, 0.03, 0.05, 0.9), radius, 3, 3, 8.0))
@@ -340,8 +340,8 @@ func _build_m2() -> void:
 	panel_text.bbcode_enabled = true
 	panel_text.add_theme_font_override("normal_font", UI.font(0.25))
 	panel_text.add_theme_font_override("bold_font", UI.font(0.9))
-	panel_text.add_theme_font_size_override("normal_font_size", 16)
-	panel_text.add_theme_font_size_override("bold_font_size", 16)
+	panel_text.add_theme_font_size_override("normal_font_size", UI.fs(16))
+	panel_text.add_theme_font_size_override("bold_font_size", UI.fs(16))
 	panel_text.add_theme_color_override("default_color", Color(0.9, 0.87, 0.78))
 	panel.add_child(panel_text)
 	panel.visible = false
@@ -407,7 +407,7 @@ func show_cam_shot(tex: Texture2D, label: String) -> void:
 	shot_box.add_child(tr)
 	var l := Label.new()
 	l.text = label
-	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_font_size_override("font_size", UI.fs(12))
 	shot_box.add_child(l)
 	shot_box.modulate.a = 1.0
 	var tw := create_tween()
@@ -443,7 +443,7 @@ func close_overlay() -> void:
 
 func set_panel_text(bb: String) -> void:
 	panel_text.clear()
-	panel_text.append_text(bb)
+	panel_text.append_text(bb.replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not G.running or G.paused:
@@ -475,7 +475,7 @@ func _render_journal() -> void:
 	t += "[b]%s[/b] (%d)\n" % [G.L("Beweise", "Evidence"), G.evidence]
 	for e in G.evidence_log:
 		t += "+%d  %s  [color=#888]%s[/color]\n" % [e["points"], e["text"], G.fmt_time(e["time"])]
-	panel_text.append_text(t)
+	panel_text.append_text(t.replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
 	var shots: Array = []
 	if G.items:
 		shots = G.items.cam_shots + G.items.photos
@@ -584,7 +584,7 @@ func _update_m2() -> void:
 			var on: bool = i == G.items.sel
 			l.label_settings.font_color = UI.INK if on else UI.PAPER
 			l.label_settings.outline_size = 0 if on else 4
-			l.label_settings.font_size = 14 if on else 13
+			l.label_settings.font_size = UI.fs(14 if on else 13)
 			item_tiles[i].add_theme_stylebox_override("panel", _tile_on if on else _tile_off)
 			item_tiles[i].modulate.a = 1.0 if on else 0.85
 	if G.overlay == "map":

@@ -22,7 +22,7 @@ func _ready() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.add_child(center)
-	# Comic-Karte um den Inhalt (runde Ecken, dicker Rand, Schatten)
+	# Karte um den Inhalt
 	card = PanelContainer.new()
 	card_sb = UI.box(Color(0.09, 0.1, 0.14, 0.9), UI.INK, 24, 4, 7, 22.0)
 	card_sb.shadow_color = Color(0, 0, 0, 0.45)
@@ -61,7 +61,7 @@ func _title(text: String, size := 44) -> void:
 	var l := Label.new()
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# dicke gelbe Comic-Überschrift mit schwarzem Rand und Schlagschatten
+	# Überschrift in Ocker mit dunklem Rand und Schlagschatten
 	var ls := UI.label_settings(size, UI.ACCENT, maxi(8, size / 5), 1.0)
 	ls.shadow_offset = Vector2(0, maxf(3.0, size / 12.0))
 	ls.shadow_color = Color(0, 0, 0, 0.6)
@@ -74,7 +74,7 @@ func _text(text: String, size := 17, col := UI.DIM) -> Label:
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", UI.fs(size))
 	l.add_theme_color_override("font_color", col)
 	box.add_child(l)
 	return l
@@ -237,15 +237,6 @@ func show_settings(back: String) -> void:
 		G.settings["quality"] = qs[i]
 		G.main.apply_quality(qs[i]))
 	box.add_child(q)
-	var rs := OptionButton.new()
-	var scales := [1.0, 0.85, 0.7]
-	for i in 3:
-		rs.add_item(G.L("3D-Auflösung: %d %%", "3D resolution: %d %%") % int(scales[i] * 100.0), i)
-	rs.selected = maxi(0, scales.find(snappedf(float(G.settings.get("render_scale", 1.0)), 0.05)))
-	rs.item_selected.connect(func(i):
-		G.settings["render_scale"] = scales[i]
-		G.main.apply_render_scale())
-	box.add_child(rs)
 	var fs := CheckButton.new()
 	fs.text = G.L("Vollbild (F11)", "Fullscreen (F11)")
 	fs.button_pressed = G.settings.get("fullscreen", false)
@@ -253,13 +244,6 @@ func show_settings(back: String) -> void:
 		G.settings["fullscreen"] = on
 		G.main.apply_window())
 	box.add_child(fs)
-	var pf := CheckButton.new()
-	pf.text = G.L("Malfilter (Pinselstil)", "Paint filter (brush style)")
-	pf.button_pressed = bool(G.settings.get("paint", true))
-	pf.toggled.connect(func(on):
-		G.settings["paint"] = on
-		G.main.apply_paint())
-	box.add_child(pf)
 	var inv := CheckButton.new()
 	inv.text = G.L("Maus-Y umkehren", "Invert mouse Y")
 	inv.button_pressed = G.settings["invert_y"]

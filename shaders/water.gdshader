@@ -1,11 +1,16 @@
 // See: dunkles Wasser, Wellen-Normalen aus zwei verschobenen Rauschtexturen, Fresnel, Ufer-Ausblendung über Tiefe.
 shader_type spatial;
 render_mode cull_back, depth_draw_always;
+#include "res://shaders/retro.gdshaderinc"
 
 uniform sampler2D wave : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform vec3 deep : source_color = vec3(0.02, 0.045, 0.05);
 uniform vec3 shallow : source_color = vec3(0.09, 0.12, 0.1);
+
+void vertex() {
+	POSITION = retro_snap(VERTEX, MODELVIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE); // Retro: wackelnde Ecken
+}
 
 void fragment() {
 	vec2 p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz;

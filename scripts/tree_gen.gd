@@ -1,51 +1,8 @@
 class_name TreeGen
-## Baum-Meshes per Code: Stamm (Foto-Rinde) + Zweigkarten (gezeichnete Nadeltextur).
-## Fläche 0 = Stamm, Fläche 1 = Nadeln. lod 0 = nah (viele Karten), 1 = fern (wenige große Karten).
-
-## Nadelzweig-Textur: Mittelrippe + Seitenzweige + Nadeln, Alpha. Einmal gezeichnet.
-static func needle_texture(pine := false) -> ImageTexture:
-	var w := 256
-	var h := 128
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var base := Color(0.09, 0.24, 0.08) if not pine else Color(0.14, 0.29, 0.08)
-	img.fill(Color(base.r, base.g, base.b, 0.0)) # helle Füllung gegen dunkle Säume
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7 if not pine else 11
-	# Seitenzweige von der Mittelrippe (y = h/2), nach außen kürzer
-	var twigs := 14
-	for i in twigs:
-		var x0 := 10.0 + i * (w - 30.0) / twigs
-		var len := lerpf(52.0, 18.0, float(i) / twigs) * rng.randf_range(0.8, 1.15)
-		for side in [-1.0, 1.0]:
-			var ang: float = side * rng.randf_range(0.45, 0.8)
-			var p := Vector2(x0, h * 0.5)
-			var dir := Vector2(cos(ang), sin(ang))
-			var steps := int(len)
-			for s in steps:
-				p += dir
-				dir = dir.rotated(side * 0.004)
-				_dot(img, p, Color(0.2, 0.15, 0.1, 1.0), 0)
-				# Nadeln
-				if s % 2 == 0:
-					for ns in [-1.0, 1.0]:
-						var nd: Vector2 = dir.rotated(ns * rng.randf_range(0.7, 1.2))
-						var nl := rng.randf_range(4.0, 8.0) * (1.0 - float(s) / steps * 0.4)
-						var c := base.lerp(Color(0.2, 0.44, 0.12) if not pine else Color(0.3, 0.48, 0.12), rng.randf() * 0.6)
-						for k in int(nl):
-							_dot(img, p + nd * k, Color(c.r, c.g, c.b, 1.0), 0)
-	# Mittelrippe
-	for x in range(2, w - 6):
-		_dot(img, Vector2(x, h * 0.5), Color(0.22, 0.16, 0.1, 1.0), 1)
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-static func _dot(img: Image, p: Vector2, c: Color, r: int) -> void:
-	for dy in range(-r, r + 1):
-		for dx in range(-r, r + 1):
-			var x := int(p.x) + dx
-			var y := int(p.y) + dy
-			if x >= 0 and y >= 0 and x < img.get_width() and y < img.get_height():
-				img.set_pixel(x, y, c)
+## Baum-Meshes per Code (Retro-Stil: wenige Ecken, kleine Pixel-Texturen auf den Kronen).
+## Fläche 0 = Stamm (Foto-Rinde), Fläche 1 = Krone. lod 0 = nah, 1 = mittel, 2 = gröber.
+## Typen: Fichte (gestapelte Kegel-Stufen), Kiefer (kahler Stamm, Schirmkrone aus flachen Ballen),
+## Laubbaum und Birke (Ballenkronen aus verformten Kugeln).
 
 ## Stamm als Kegelstumpf-Röhre
 static func _trunk(st: SurfaceTool, height: float, r0: float, r1: float, sides: int, rings: int, rng: RandomNumberGenerator) -> void:
@@ -80,12 +37,19 @@ static func _v(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2, c := Color.
 	st.set_uv(uv)
 	st.add_vertex(p)
 
-## Nadelfarben im Comic-Stil (Materialfarbe; die Fernbilder werden damit gemalt, tools/paint.gd)
+## Nadelfarben (Materialfarbe × TEX_GAIN; die Fernbilder werden damit gemalt, tools/paint.gd)
 ## Hell genug, dass die Schattenseite (nur Himmelslicht) grün bleibt; Sonne dafür gedämpft (forest.NEEDLE_GAIN)
 const FIR_COL := Color(0.2, 0.46, 0.3) # Fichte: frisches Blaugrün
 const PINE_COL := Color(0.27, 0.46, 0.16) # Kiefer: Gelbgrün
 
-## Fichte im Comic-Stil: gestapelte Kegel-Stufen mit gezacktem, hängendem Saum (geschlossene Flächen, keine Textur)
+## Kronen-Texturen: needle_pixel_image / leaf_pixel_image (32×32), eine Wiederholung je TEX_M Meter
+const TEX_M := 2.0
+const TEX_GAIN := 1.5 # Pixel-Texturen sind im Mittel dunkler als die weiße Fläche -> Kronenfarbe so viel heller
+
+static func _sub(lod: int) -> int:
+	return [1, 1, 0][lod] # Unterteilung der Ballen je LOD-Stufe
+
+## Fichte: gestapelte Kegel-Stufen mit gezacktem, hängendem Saum (geschlossene Flächen, keine Textur)
 static func fir(lod: int, seed_v: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
@@ -97,8 +61,8 @@ static func fir(lod: int, seed_v: int) -> ArrayMesh:
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n: int = [7, 6, 5][lod]
-	var sides: int = [14, 10, 8][lod]
+	var n: int = [6, 5, 4][lod]
+	var sides: int = [8, 6, 6][lod]
 	var cc := Vector3(0, H * 0.45, 0) # Kronenmitte (Normalen leicht kugelig)
 	for i in n:
 		var f := float(i) / (n - 1)
@@ -130,11 +94,21 @@ static func _tier(st: SurfaceTool, yb: float, yt: float, r: float, sides: int, s
 	var col := func(t: float) -> Color:
 		var s := shade * lerpf(0.82, 1.08, t)
 		return Color(s, s, s, 1.0)
+	# UV: u rundum (ganze Wiederholungen), v die Schräge hinab
+	var rep := maxf(1.0, roundf(TAU * r / TEX_M))
+	var sl := sqrt(r * r + th * th) / TEX_M
 	for k in sides:
 		var k2 := (k + 1) % sides
-		_tri(st, apex, mid[k], mid[k2], Vector3.UP, nrm.call(mid[k]), nrm.call(mid[k2]), col.call(0.0), col.call(0.5), col.call(0.5))
-		_tri(st, mid[k], rim[k], mid[k2], nrm.call(mid[k]), nrm.call(rim[k]), nrm.call(mid[k2]), col.call(0.5), col.call(1.0), col.call(0.5))
-		_tri(st, mid[k2], rim[k], rim[k2], nrm.call(mid[k2]), nrm.call(rim[k]), nrm.call(rim[k2]), col.call(0.5), col.call(1.0), col.call(1.0))
+		var u0 := float(k) / sides * rep
+		var u1 := float(k + 1) / sides * rep
+		var ua := Vector2((u0 + u1) * 0.5, 0.0)
+		var m0 := Vector2(u0, sl * 0.5)
+		var m1 := Vector2(u1, sl * 0.5)
+		var r0 := Vector2(u0, sl)
+		var r1 := Vector2(u1, sl)
+		_tri(st, apex, mid[k], mid[k2], Vector3.UP, nrm.call(mid[k]), nrm.call(mid[k2]), col.call(0.0), col.call(0.5), col.call(0.5), ua, m0, m1)
+		_tri(st, mid[k], rim[k], mid[k2], nrm.call(mid[k]), nrm.call(rim[k]), nrm.call(mid[k2]), col.call(0.5), col.call(1.0), col.call(0.5), m0, r0, m1)
+		_tri(st, mid[k2], rim[k], rim[k2], nrm.call(mid[k2]), nrm.call(rim[k]), nrm.call(rim[k2]), col.call(0.5), col.call(1.0), col.call(1.0), m1, r0, r1)
 		# Unterseite (von unten sichtbar): etwas dunkler, Normalen schräg nach außen (bekommt noch Himmels-/Seitenlicht)
 		var dn := Color(shade * 0.7, shade * 0.7, shade * 0.7, 1.0)
 		var dc := Color(shade * 0.5, shade * 0.5, shade * 0.5, 1.0)
@@ -144,13 +118,14 @@ static func _tier(st: SurfaceTool, yb: float, yt: float, r: float, sides: int, s
 		_tri(st, under, rim[k2], rim[k], nu, n2, n1, dc, dn, dn)
 
 ## Dreieck mit Vorderseite in Normalenrichtung (Godot: Uhrzeigersinn)
-static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color,
+		ta := Vector2.ZERO, tb := Vector2.ZERO, tc := Vector2.ZERO) -> void:
 	if (b - a).cross(c - a).dot(na + nb + nc) > 0.0:
-		_v(st, a, na, Vector2.ZERO, ca); _v(st, c, nc, Vector2.ZERO, cc); _v(st, b, nb, Vector2.ZERO, cb)
+		_v(st, a, na, ta, ca); _v(st, c, nc, tc, cc); _v(st, b, nb, tb, cb)
 	else:
-		_v(st, a, na, Vector2.ZERO, ca); _v(st, b, nb, Vector2.ZERO, cb); _v(st, c, nc, Vector2.ZERO, cc)
+		_v(st, a, na, ta, ca); _v(st, b, nb, tb, cb); _v(st, c, nc, tc, cc)
 
-## Kiefer im Comic-Stil: langer kahler Stamm, Schirmkrone aus flachen Ballen auf kurzen Ästen
+## Kiefer: langer kahler Stamm, Schirmkrone aus flachen Ballen auf kurzen Ästen
 static func pine(lod: int, seed_v: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
@@ -173,7 +148,7 @@ static func pine(lod: int, seed_v: int) -> ArrayMesh:
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sub: int = [2, 1, 1][lod]
+	var sub := _sub(lod)
 	var c := Vector3(0, H * 0.82, 0)
 	for i in n:
 		var f := float(i) / (n - 1)
@@ -182,7 +157,7 @@ static func pine(lod: int, seed_v: int) -> ArrayMesh:
 	sb.commit(mesh)
 	return mesh
 
-## Laubbaum im Comic-Stil: kräftiger, leicht krummer Stamm mit Ästen, Krone aus 8 verbeulten Ballen
+## Laubbaum: kräftiger, leicht krummer Stamm mit Ästen, Krone aus 8 verbeulten Ballen
 ## (geschlossene Flächen statt Blattkarten). Normalen zur Kronenkugel hin gemischt -> die Krone schattiert wie
 ## EIN weicher Ballen. Herbst-/Sommerfarbe je Instanz (forest.gd LEAF).
 static func oak(lod: int, seed_v: int) -> ArrayMesh:
@@ -201,7 +176,7 @@ static func oak(lod: int, seed_v: int) -> ArrayMesh:
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sub: int = [2, 1, 1][lod]
+	var sub := _sub(lod)
 	var cr := 5.0 # Kronenradius (für Normalen und Farbverlauf)
 	_blob(sb, c + Vector3(0, 0.6, 0), Vector3(3.6, 3.1, 3.6), sub, c, cr, rng)
 	var a0 := rng.randf() * TAU
@@ -226,7 +201,7 @@ static func birch(lod: int, seed_v: int) -> ArrayMesh:
 	var mesh := st.commit()
 	var sb := SurfaceTool.new()
 	sb.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sub: int = [2, 1, 1][lod]
+	var sub := _sub(lod)
 	var c := Vector3(0, H * 0.72, 0)
 	var cr := 3.6
 	for i in 5:
@@ -267,7 +242,7 @@ static func birch_bark_image() -> Image:
 	img.generate_mipmaps()
 	return img
 
-## Comic-Ballen: verbeulte Ikosaeder-Kugel um p (Halbachsen rad). Normalen zur Kronenkugel (Mitte c) gemischt,
+## Ballen: verbeulte Ikosaeder-Kugel um p (Halbachsen rad). Normalen zur Kronenkugel (Mitte c) gemischt,
 ## Eckfarbe: unten/innen dunkel, oben hell (gemalte Tiefe ohne Textur). UV = 0 (kein Flattern im Laub-Shader).
 static func _blob(st: SurfaceTool, p: Vector3, rad: Vector3, sub: int, c: Vector3, cr: float, rng: RandomNumberGenerator) -> void:
 	var verts: Array[Vector3] = []
@@ -324,8 +299,12 @@ static func _blob(st: SurfaceTool, p: Vector3, rad: Vector3, sub: int, c: Vector
 			var tmp := i1
 			i1 = i2
 			i2 = tmp
+		# UV je Dreieck aus der Hauptachse der Fläche projiziert (keine verschmierte Naht wie bei Kugel-UVs)
+		var fnrm := (nrm[i0] + nrm[i1] + nrm[i2]).abs()
 		for i in [i0, i1, i2]:
-			_v(st, pos[i], nrm[i], Vector2.ZERO, col[i])
+			var q: Vector3 = pos[i] / TEX_M
+			var uv := Vector2(q.x, q.z) if fnrm.y >= maxf(fnrm.x, fnrm.z) else (Vector2(q.z, q.y) if fnrm.x >= fnrm.z else Vector2(q.x, q.y))
+			_v(st, pos[i], nrm[i], uv, col[i])
 
 ## Ast als Röhre von a nach b (Vorderseite außen, wie _trunk)
 static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, sides: int) -> void:
@@ -368,3 +347,55 @@ static func impostor(aspect := 0.5) -> ArrayMesh:
 		_v(st, bl, nl, Vector2(0, 1)); _v(st, tl, nl, Vector2(0, 0)); _v(st, br, nr, Vector2(1, 1))
 		_v(st, br, nr, Vector2(1, 1)); _v(st, tl, nl, Vector2(0, 0)); _v(st, tr, nr, Vector2(1, 0))
 	return st.commit()
+
+## Retro: Nadeltextur 32×32 (Helligkeit, Farbe kommt aus Material/Instanz): hängende Zweig-Striche mit
+## hellen Spitzen, dunkle Lücken; kachelbar, mit Mipmaps
+static func needle_pixel_image() -> Image:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for y in n:
+		for x in n:
+			var v := 0.5 + rng.randf_range(-0.06, 0.06)
+			img.set_pixel(x, y, Color(v, v, v))
+	for i in 46:
+		var x0 := rng.randi_range(0, n - 1)
+		var y0 := rng.randi_range(0, n - 1)
+		var ln := rng.randi_range(3, 6)
+		var sd := 1 if rng.randf() < 0.5 else -1
+		for k in ln:
+			var v := lerpf(0.66, 0.95, float(k) / ln) + rng.randf_range(-0.04, 0.04)
+			img.set_pixel(posmod(x0 + sd * k, n), posmod(y0 + k / 2, n), Color(v, v, v))
+		img.set_pixel(posmod(x0, n), posmod(y0 - 1, n), Color(0.28, 0.28, 0.28))
+	_lift(img)
+	img.generate_mipmaps()
+	return img
+
+## Retro: Laubtextur 32×32: Blätterbüschel aus 2×2-Flecken (oben hell, unten dunkel), dazwischen Schatten
+static func leaf_pixel_image() -> Image:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.42, 0.42, 0.42))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 78
+	for i in 120:
+		var x := rng.randi_range(0, n - 1)
+		var y := rng.randi_range(0, n - 1)
+		var v := rng.randf_range(0.65, 0.92)
+		img.set_pixel(x, y, Color(v, v, v))
+		img.set_pixel(posmod(x + 1, n), y, Color(v * 0.95, v * 0.95, v * 0.95))
+		img.set_pixel(x, posmod(y + 1, n), Color(v * 0.8, v * 0.8, v * 0.8))
+		img.set_pixel(posmod(x + 1, n), posmod(y + 1, n), Color(v * 0.72, v * 0.72, v * 0.72))
+		if rng.randf() < 0.5:
+			img.set_pixel(x, posmod(y - 1, n), Color(1.0, 1.0, 1.0))
+	_lift(img)
+	img.generate_mipmaps()
+	return img
+
+## Helligkeit anheben (sRGB-Textur wird im Shader linear: dunkle Werte würden fast schwarz), Kontrast bleibt lesbar
+static func _lift(img: Image) -> void:
+	for y in img.get_height():
+		for x in img.get_width():
+			var v := 0.45 + 0.55 * img.get_pixel(x, y).r
+			img.set_pixel(x, y, Color(v, v, v))

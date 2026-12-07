@@ -32,7 +32,13 @@ Quelle: [Poly Haven](https://polyhaven.com) – Auflösung jeweils 1k.
 | dry_branches_medium_01 | Totholz (Äste) | https://polyhaven.com/a/dry_branches_medium_01 |
 | dead_tree_trunk | liegende Stämme | https://polyhaven.com/a/dead_tree_trunk |
 
+## Schriften
+
+| Datei | Verwendung | Quelle | Lizenz |
+|---|---|---|---|
+| `fonts/PixelOperator.ttf`, `fonts/PixelOperator-Bold.ttf` | Pixelschrift der Retro-Oberfläche (`ui_style.gd`) | Pixel Operator von Jayvee Enaguas, https://www.dafont.com/pixel-operator.font (Paket `pixel_operator.zip`, Stand 2018) | CC0 1.0 (LICENSE.txt im Paket) |
+
 ## Per Code erzeugt
 
-Bäume (Stämme, Zweigkarten, Nadeltextur), Himmel, Wasser, Kreatur, alle Geräusche.
+Bäume (Stämme, Kronen, Pixel-Texturen der Kronen, Birkenrinde), Himmel, Wasser, Kreatur, alle Geräusche.
 Fernansichten der Bäume in `textures/painted/` (aus den im Code gebauten Baum-Meshes gerendert, `tools/paint.gd`).

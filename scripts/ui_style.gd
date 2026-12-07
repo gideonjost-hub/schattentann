@@ -1,73 +1,91 @@
 extends RefCounted
-## Comic-Oberfläche (HUD + Menüs): dicke Schrift, runde „Bonbon“-Kästen mit dunklem Rand und
-## kräftiger Unterkante (wirkt wie ein gedrückter Knopf), warme Akzentfarben. Nur statische Helfer, per preload.
+## Oberfläche (HUD + Menüs) im Retro-Stil: eckige Kästen mit dünnem Rand, Farben aus der Retro-Palette (look.gd),
+## harter Schlagschatten, Pixelschrift Pixel Operator (CC0) ohne Glättung in Vielfachen von 16 px (fs()).
+## Nur statische Helfer, per preload.
 
-const INK := Color(0.07, 0.07, 0.1) # Ränder, Schatten
-const PAPER := Color(0.98, 0.95, 0.86) # helle Schrift
-const DIM := Color(0.78, 0.76, 0.7)
-const ACCENT := Color(1.0, 0.76, 0.2) # Gelb (Auswahl, Überschriften)
-const ORANGE := Color(1.0, 0.5, 0.18)
-const RED := Color(0.93, 0.25, 0.22)
-const TEAL := Color(0.16, 0.62, 0.66)
-const CARD := Color(0.1, 0.12, 0.16, 0.78) # halbtransparente HUD-Karte
+const PIXEL_FONT := "res://assets/fonts/PixelOperator.ttf"
+const PIXEL_FONT_BOLD := "res://assets/fonts/PixelOperator-Bold.ttf"
+const PIXEL_SIZE := 16 # Pixel Operator ist für 16 px gebaut; andere Größen machen ungleich breite Pixel
+
+const INK := Color(0.02, 0.025, 0.035) # Ränder, Schatten
+const PAPER := Color(0.9, 0.91, 0.88) # helle Schrift
+const DIM := Color(0.55, 0.59, 0.6)
+const ACCENT := Color(0.88, 0.72, 0.3) # Ocker (Auswahl, Überschriften)
+const ORANGE := Color(0.8, 0.42, 0.15)
+const RED := Color(0.6, 0.16, 0.1)
+const TEAL := Color(0.18, 0.46, 0.46)
+const CARD := Color(0.04, 0.05, 0.07, 0.82) # halbtransparente HUD-Karte
 
 static var _fonts := {}
 
-## Standardschrift, kräftig gemacht (gleich auf allen Systemen, keine Zusatzdatei nötig)
+## Schriftgröße auf Vielfache von 16 px gerundet (Pixelschrift bleibt scharf); alle Größen in HUD/Menü hierüber
+static func fs(size: int) -> int:
+	return maxi(PIXEL_SIZE, roundi(size / float(PIXEL_SIZE)) * PIXEL_SIZE)
+
+## Pixelschrift ohne Glättung (normal/fett); fehlt die Datei, die Standardschrift ohne Glättung
+static func _pixel(bold: bool) -> Font:
+	var key := "px_b" if bold else "px"
+	if _fonts.has(key):
+		return _fonts[key]
+	var path := PIXEL_FONT_BOLD if bold else PIXEL_FONT
+	var f: FontFile = null
+	if ResourceLoader.exists(path):
+		f = (load(path) as FontFile).duplicate()
+	elif ThemeDB.fallback_font is FontFile:
+		f = (ThemeDB.fallback_font as FontFile).duplicate()
+	if f == null:
+		return ThemeDB.fallback_font
+	f.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	f.hinting = TextServer.HINTING_NONE
+	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	f.generate_mipmaps = false
+	_fonts[key] = f
+	return f
+
+## Schrift: ab weight 0.7 fett
 static func font(weight := 0.55) -> Font:
-	if _fonts.has(weight):
-		return _fonts[weight]
-	var fv := FontVariation.new()
-	fv.base_font = ThemeDB.fallback_font
-	fv.variation_embolden = weight
-	fv.spacing_glyph = 1 if weight > 0.7 else 0
-	_fonts[weight] = fv
-	return fv
+	return _pixel(weight >= 0.7)
 
-## Schräge Schrift für Gedanken
+## Schrift für Gedanken (gerade: schräg würde die Pixelschrift ausfransen)
 static func font_italic() -> Font:
-	if _fonts.has("italic"):
-		return _fonts["italic"]
-	var fv := FontVariation.new()
-	fv.base_font = ThemeDB.fallback_font
-	fv.variation_embolden = 0.35
-	fv.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.22, 1), Vector2.ZERO)
-	_fonts["italic"] = fv
-	return fv
+	return _pixel(false)
 
-## Runder Kasten; bottom = dickere Unterkante (Knopf-Look)
-static func box(bg: Color, border := INK, radius := 12, bw := 3, bottom := 3, pad := 10.0) -> StyleBoxFlat:
+## Eckiger Kasten mit dünnem Rand; bw/bottom werden auf 2 px begrenzt, der Innenabstand gleicht das aus
+## (Kastengröße bleibt wie bei dickem Rand, damit nichts verrutscht). radius wird ignoriert.
+static func box(bg: Color, border := INK, _radius := 0, bw := 3, bottom := 3, pad := 10.0) -> StyleBoxFlat:
+	pad += (bw - mini(bw, 2)) + (bottom - mini(bottom, 2)) * 0.5
+	bw = mini(bw, 2)
+	bottom = mini(bottom, 2)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(bw)
 	sb.border_width_bottom = bw + bottom
-	sb.set_corner_radius_all(radius)
-	sb.corner_detail = 6
 	sb.content_margin_left = pad + 4.0
 	sb.content_margin_right = pad + 4.0
 	sb.content_margin_top = pad * 0.6
 	sb.content_margin_bottom = pad * 0.6 + bottom
-	sb.anti_aliasing = true
+	sb.anti_aliasing = false
 	return sb
 
+## Schrift mit dünner Kontur und hartem Schlagschatten
 static func label_settings(size: int, col := PAPER, outline := 6, weight := 0.55) -> LabelSettings:
 	var ls := LabelSettings.new()
 	ls.font = font(weight)
-	ls.font_size = size
+	ls.font_size = fs(size)
 	ls.font_color = col
-	ls.outline_size = outline
+	ls.outline_size = mini(outline, 2)
 	ls.outline_color = INK
-	ls.shadow_color = Color(0, 0, 0, 0.45)
-	ls.shadow_offset = Vector2(0, 2)
-	ls.shadow_size = 1
+	ls.shadow_color = INK
+	ls.shadow_offset = Vector2(2, 2)
+	ls.shadow_size = 0
 	return ls
 
-## Thema für Menüs: große Bonbon-Knöpfe, Hover gelb mit dunkler Schrift
+## Thema für Menüs: große Knöpfe, Hover ocker mit dunkler Schrift
 static func menu_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = font(0.55)
-	t.default_font_size = 21
+	t.default_font_size = fs(21)
 	var normal := box(Color(0.15, 0.18, 0.24, 0.95), INK, 16, 3, 5, 12.0)
 	var hover := box(ACCENT, INK, 16, 3, 5, 12.0)
 	var pressed := box(ORANGE, INK, 16, 3, 1, 12.0)
@@ -100,7 +118,7 @@ static func menu_theme() -> Theme:
 	t.set_color("font_color", "Label", PAPER)
 	t.set_color("font_outline_color", "Label", INK)
 	t.set_constant("outline_size", "Label", 5)
-	# Schieberegler: dicke runde Spur, gelber Griffbereich
+	# Schieberegler: Spur, Griffbereich türkis
 	var track := box(Color(0.08, 0.09, 0.12), INK, 8, 2, 0, 0.0)
 	track.content_margin_top = 5
 	track.content_margin_bottom = 5
@@ -110,7 +128,7 @@ static func menu_theme() -> Theme:
 	t.set_stylebox("slider", "HSlider", track)
 	t.set_stylebox("grabber_area", "HSlider", fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
-	# Rollbalken: schmale runde Spur, gelber Griff
+	# Rollbalken: schmale Spur, ockerfarbener Griff
 	var sbt := box(Color(0.05, 0.06, 0.08, 0.8), Color(0, 0, 0, 0), 6, 0, 0, 0.0)
 	sbt.content_margin_left = 5
 	sbt.content_margin_right = 5
@@ -125,5 +143,5 @@ static func menu_theme() -> Theme:
 	t.set_stylebox("hover", "PopupMenu", box(ACCENT, INK, 8, 0, 0, 6.0))
 	t.set_color("font_color", "PopupMenu", PAPER)
 	t.set_color("font_hover_color", "PopupMenu", INK)
-	t.set_font_size("font_size", "PopupMenu", 19)
+	t.set_font_size("font_size", "PopupMenu", fs(19))
 	return t

@@ -42,7 +42,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	body = StaticBody3D.new()
 	body.collision_layer = 3
 	add_child(body)
-	var wall: StandardMaterial3D = camp._planks(Color(0.95, 0.3, 0.2)) # rot gestrichen (Comic-Stil)
+	var wall: StandardMaterial3D = camp._planks(Color(0.95, 0.3, 0.2)) # rot gestrichen
 	var inner: StandardMaterial3D = camp._planks(Color(0.75, 0.62, 0.45))
 	var floor_m: StandardMaterial3D = camp._planks(Color(0.45, 0.34, 0.25))
 	var dark: StandardMaterial3D = camp._mat(Color(0.08, 0.08, 0.08))

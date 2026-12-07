@@ -1,6 +1,7 @@
 // Rinde (Foto, CC0) mit Normal-Map und derselben Entfernungs-Überblendung wie foliage.gdshader
 shader_type spatial;
 
+#include "res://shaders/retro.gdshaderinc"
 global uniform vec3 player_pos;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -27,6 +28,7 @@ void vertex() {
 	vcol = use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0);
 	vtint = use_custom ? INSTANCE_CUSTOM.a : 1.0;
 	UV *= uv_scale;
+	POSITION = retro_snap(VERTEX, MODELVIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE); // Retro: wackelnde Ecken
 }
 
 void fragment() {
@@ -34,22 +36,15 @@ void fragment() {
 	if (inst_fade < 0.999 && mix(dith, 1.0 - dith, fade_in) > inst_fade) {
 		discard;
 	}
-	// Comic-Stil: Rinde weichgezeichnet (gröbere Mipmap), flacheres Relief, Licht in Stufen (light() unten)
-	ALBEDO = texture(albedo_tex, UV, 1.2).rgb * tint * mix(vec3(1.0), vcol, 0.5 * vtint);
-	NORMAL_MAP = texture(normal_tex, UV, 1.2).rgb;
-	NORMAL_MAP_DEPTH = 0.8;
+	// Rinde mit groben Texeln (Retro), matt (light() unten)
+	ALBEDO = retro_tex(albedo_tex, UV, 0.0).rgb * tint * mix(vec3(1.0), vcol, 0.5 * vtint);
+	NORMAL_MAP = retro_tex(normal_tex, UV, 0.0).rgb;
+	NORMAL_MAP_DEPTH = 1.5;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.2;
 }
 
-// wie terrain.gdshader: Sonne in zwei weichen Stufen (runde Stämme bekommen eine klare Licht- und Schattenseite)
+// wie terrain.gdshader: schlichtes Lambert ohne Glanz
 void light() {
-	float ndl = dot(NORMAL, LIGHT);
-	if (LIGHT_IS_DIRECTIONAL) {
-		float b = smoothstep(-0.08, 0.1, ndl) * 0.55 + smoothstep(0.28, 0.46, ndl) * 0.45;
-		vec3 warm = mix(vec3(0.85, 0.92, 1.05), vec3(1.05, 1.0, 0.92), b);
-		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * b * warm / PI;
-	} else {
-		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * max(ndl, 0.0) / PI;
-	}
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * max(dot(NORMAL, LIGHT), 0.0) / PI;
 }

@@ -1,4 +1,5 @@
 extends Node3D
+const Look := preload("res://scripts/look.gd")
 ## Tag/Nacht: Himmel-Shader, Sonne bzw. Mond (ein schattenwerfendes Richtungslicht), Umgebungslicht, Nebel.
 ## Entspricht sky.js. Wetter (weather.gd) verändert fog_k / cloud_k / dark_k.
 
@@ -61,7 +62,7 @@ func _ready() -> void:
 	env.volumetric_fog_detail_spread = 1.5
 	env.volumetric_fog_gi_inject = 0.0
 	env.volumetric_fog_anisotropy = 0.35 # Lichtstrahlen durch die Kronen, zur Sonne hin heller
-	env.fog_aerial_perspective = 0.35 # Ferne nimmt die Himmelsfarbe an (bläulich statt beige)
+	env.fog_aerial_perspective = float(G.look["aerial"]) # Ferne nimmt die Himmelsfarbe an (bläulich statt beige)
 	env.adjustment_enabled = true
 	we = WorldEnvironment.new()
 	we.environment = env
@@ -70,7 +71,7 @@ func _ready() -> void:
 	light.shadow_enabled = true
 	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	light.directional_shadow_max_distance = 90.0
-	light.shadow_blur = 1.5
+	light.shadow_blur = float(G.look["shadow_blur"])
 	light.shadow_bias = 0.04
 	light.shadow_normal_bias = 1.5
 	light.light_volumetric_fog_energy = 1.0
@@ -120,8 +121,8 @@ func _process(dt: float) -> void:
 	var dusk := smoothstep(0.35, 0.0, absf(elev - 0.05)) * (1.0 - nf * 0.6)
 
 	# Himmelsfarben
-	var top := DAY_TOP.lerp(Color(0.32, 0.4, 0.58), dusk * 0.6).lerp(NIGHT_TOP, nf) # Dämmerung: warmes Graublau statt Lila
-	var hor := DAY_HOR.lerp(DUSK_HOR, dusk * 0.65).lerp(NIGHT_HOR, nf)
+	var top := (G.look["day_top"] as Color).lerp(Color(0.32, 0.4, 0.58), dusk * 0.6).lerp(NIGHT_TOP, nf) # Dämmerung: warmes Graublau statt Lila
+	var hor := (G.look["day_hor"] as Color).lerp(DUSK_HOR, dusk * 0.65).lerp(NIGHT_HOR, nf)
 	var grey := Color(0.42, 0.45, 0.49).lerp(Color(0.03, 0.035, 0.045), nf)
 	top = top.lerp(grey * 0.9, cloud_k * 0.85)
 	hor = hor.lerp(grey, cloud_k * 0.8)
@@ -129,7 +130,7 @@ func _process(dt: float) -> void:
 		top = top.lerp(Color(0.6, 0.65, 0.8), flash)
 		hor = hor.lerp(Color(0.7, 0.72, 0.85), flash)
 		flash = maxf(0.0, flash - dt * 3.0)
-	var sun_c := Color(1.0, 0.9, 0.74).lerp(Color(1.0, 0.52, 0.24), dusk) # warm gegen kühlen Himmel (Comic-Kontrast)
+	var sun_c := Color(1.0, 0.9, 0.74).lerp(Color(1.0, 0.52, 0.24), dusk) # warm gegen kühlen Himmel
 	mat.set_shader_parameter("top_col", top)
 	mat.set_shader_parameter("hor_col", hor)
 	mat.set_shader_parameter("ground_col", hor.darkened(0.6))
@@ -151,31 +152,28 @@ func _process(dt: float) -> void:
 	light.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD)
 	if use_moon:
 		light.light_color = Color(0.55, 0.66, 1.0)
-		light.light_energy = 0.2 * smoothstep(0.55, 0.85, nf) * (1.0 - cloud_k * 0.6)
+		light.light_energy = float(G.look["moon"]) * smoothstep(0.55, 0.85, nf) * (1.0 - cloud_k * 0.6)
 	else:
 		light.light_color = sun_c
-		light.light_energy = 2.6 * smoothstep(-0.02, 0.22, elev) * (1.0 - cloud_k * 0.65) * (1.0 - nf)
+		light.light_energy = float(G.look["sun"]) * smoothstep(-0.02, 0.22, elev) * (1.0 - cloud_k * 0.65) * (1.0 - nf)
 	light.shadow_enabled = light.light_energy > 0.02
 	light.light_energy += flash * 2.0
 
 	env.ambient_light_color = Color(0.32, 0.42, 0.66) # Mondlicht-Grundton
 	env.ambient_light_sky_contribution = lerpf(1.0, 0.45, nf)
-	env.ambient_light_energy = lerpf(0.75, 0.55, nf) + flash * 2.0
+	env.ambient_light_energy = Look.dn(G.look["ambient"], nf) + flash * 2.0
 	env.background_energy_multiplier = lerpf(1.0, 0.8, nf)
-	env.tonemap_exposure = lerpf(1.3, 1.9, nf) # Dämmerungssehen
-	env.adjustment_saturation = lerpf(1.14, 0.85, nf) * (1.0 - dusk * 0.12) * (1.0 - cloud_k * 0.15)
-	env.adjustment_contrast = lerpf(1.08, 1.0, nf)
+	env.tonemap_exposure = Look.dn(G.look["exposure"], nf) # Dämmerungssehen
+	env.adjustment_saturation = Look.dn(G.look["sat"], nf) * (1.0 - dusk * 0.12) * (1.0 - cloud_k * 0.15)
+	env.adjustment_contrast = Look.dn(G.look["contrast"], nf)
 	# Nebel: Distanz (Ferne) + volumetrisch (Lichtkegel der Lampe)
-	var hor_l := hor.get_luminance()
-	var hor_c := hor.lerp(Color(hor_l * 0.95, hor_l, hor_l * 1.05), cloud_k * 0.75) # bedeckt: grauer Dunst statt Abendglut
-	hor_c = hor_c.lerp(Color(0.6, 0.72, 0.9), 0.3 * (1.0 - nf) * (1.0 - dusk)) # Tagdunst bläulich wie gemalte Ferne
-	env.fog_light_color = hor_c.lerp(Color(0.03, 0.045, 0.08), nf * 0.6)
-	# tagsüber kaum Distanznebel (der machte den Wald ab ~80 m milchig); die Ferne färbt die Luftperspektive leicht blau
-	env.fog_density = lerpf(0.00025, 0.005, nf) + fog_k * 0.025
+	# feste graugrüne Nebelfarbe, dichter Distanznebel (Retro: die Welt endet nach wenigen hundert Metern im Grau)
+	env.fog_light_color = Look.dn(G.look["fog_col"], nf)
+	env.fog_density = Look.dn(G.look["fog"], nf) + fog_k * 0.025
 	env.fog_height = -10.0
 	env.fog_height_density = 0.0
-	# Lichtstrahlen durch die Kronen; tagsüber dünn (Comic-Stil: klare Ferne statt milchigem Mittelgrund)
-	var haze := lerpf(0.0009, 0.006, dusk) * (1.0 - nf) * (1.0 - cloud_k * 0.6)
+	# Lichtstrahlen durch die Kronen; tagsüber dünn
+	var haze := lerpf(0.0009, 0.006, dusk) * float(G.look["haze"]) * (1.0 - nf) * (1.0 - cloud_k * 0.6)
 	env.volumetric_fog_density = haze + lerpf(0.0, 0.004, nf) + fog_k * 0.012
 	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92).lerp(Color(0.95, 0.88, 0.75), dusk).lerp(Color(0.86, 0.88, 0.9), cloud_k).lerp(Color(0.85, 0.88, 0.92), nf)
 	env.volumetric_fog_emission = Color(0, 0, 0)

@@ -2,6 +2,7 @@
 // lod_near/lod_far: Instanzen außerhalb [lod_near, lod_far] (Abstand zum Spieler) werden gerastert ausgeblendet.
 render_mode cull_disabled;
 
+#include "res://shaders/retro.gdshaderinc"
 global uniform vec3 player_pos;
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
 uniform bool lum_alpha = false; // Alpha aus Helligkeit (Fotos auf schwarzem Grund)
@@ -17,6 +18,7 @@ uniform float roughness = 0.85;
 uniform bool use_custom = true; // Tönung je Instanz (MultiMesh custom data)
 uniform float base_dark = 0.0; // Gras: Halmansatz abdunkeln (Tiefe zwischen den Halmen)
 uniform float light_gain = 0.9; // Stärke des gemalten Sonnenlichts (Gras etwas gedämpfter)
+uniform float flutter = 1.0; // Flattern der Kartenspitzen (geschlossene Kronen: 0, sonst reißen Flächen auf)
 
 varying float inst_fade;
 varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
@@ -37,14 +39,15 @@ void vertex() {
 	vec3 sway = vec3(sin(TIME * 1.1 + ph) + 0.4 * sin(TIME * 2.7 + ph * 2.0), 0.0, cos(TIME * 0.9 + ph) * 0.7);
 	VERTEX += sway * k * wind * 0.25;
 	// Flattern an den Kartenspitzen
-	VERTEX.y += sin(TIME * 3.1 + ph * 5.0 + VERTEX.x * 2.0) * 0.04 * wind * UV.x;
+	VERTEX.y += sin(TIME * 3.1 + ph * 5.0 + VERTEX.x * 2.0) * 0.04 * wind * flutter * UV.x;
 	vcol = COLOR.rgb * (use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0));
 	float hg = clamp(max(VERTEX.y, 0.0) / max(wind_height, 0.01), 0.0, 1.0);
 	shade = vec3(mix(1.0 - base_dark, 1.0, sqrt(hg))) * mix(vec3(1.0), vec3(1.12, 1.08, 0.82), base_dark * hg * hg);
+	POSITION = retro_snap(VERTEX, MODELVIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE); // Retro: wackelnde Ecken
 }
 
 void fragment() {
-	vec4 t = texture(tex, UV);
+	vec4 t = retro_tex(tex, UV, 0.0);
 	float a = lum_alpha ? smoothstep(0.03, 0.10, max(t.r, max(t.g, t.b))) : t.a;
 	// Deckung über Mip-Stufen erhalten (sonst verschwinden dünne Nadeln/Halme in der Ferne)
 	vec2 ts = vec2(textureSize(tex, 0));
@@ -67,7 +70,6 @@ void fragment() {
 	}
 	ROUGHNESS = roughness;
 	SPECULAR = 0.15;
-
 }
 
 // Gemaltes Licht: breite weiche Lichtkante statt physikalischem Abfall, Lichtseite warm, Schattenseite kühl,
@@ -75,10 +77,6 @@ void fragment() {
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float w = smoothstep(-0.45, 0.6, ndl);
-	if (LIGHT_IS_DIRECTIONAL) {
-		// Comic-Stil: Laub in zwei weichen Stufen (Kronen lesen sich als helle und dunkle Ballen)
-		w = mix(w, smoothstep(-0.25, -0.05, ndl) * 0.5 + smoothstep(0.2, 0.4, ndl) * 0.5, 0.7);
-	}
 	vec3 warm = mix(vec3(0.78, 0.88, 1.0), vec3(1.08, 1.0, 0.84), w);
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * w * light_gain * warm / PI;
 	float back = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 3.0) * (1.0 - w * 0.5);
