@@ -269,6 +269,15 @@ func _apply_debug_args() -> void:
 		fk["c"] = fw
 	if args.has("flash"):
 		G.player.flash_on = true
+	if args.has("weather"): # --weather=regen|nebel|gewitter: sofort voll
+		G.weather.set_kind(str(args["weather"]), 99.0)
+		for k in ["fog", "rain", "cloud", "dark"]:
+			G.weather.k[k] = G.weather.KINDS[G.weather.kind][k]
+	if args.has("prints"): # --prints: Spur des Biests quer vor dem Spieler (Fußabdrücke im Gras prüfen)
+		var pl = G.player
+		var f := Vector3(-sin(pl.yaw), 0, -cos(pl.yaw))
+		var s: Vector3 = pl.global_position + f * 3.0 - Vector3(f.z, 0, -f.x) * -4.0
+		G.clues.walk_trail(s.x, s.z, pl.yaw - PI * 0.5, 12, RandomNumberGenerator.new())
 	if args.has("creature"):
 		var d := float(args["creature"])
 		var pl = G.player
@@ -278,6 +287,12 @@ func _apply_debug_args() -> void:
 		G.creature.heading = pl.yaw + PI + deg_to_rad(float(args.get("cyaw", 0.0)))
 		G.creature.set_state("freeze", {"t": 999.0, "next": "leave"})
 		G.creature.cur_speed = 0.0
+	if args.has("camshot"): # --camshot=<pfad.png>: Wildkamera-Bild aus Spielersicht speichern (nach ~30 Bildern)
+		for i in 30:
+			await get_tree().process_frame
+		var o := {"pos": G.player.global_position - Vector3.UP * (G.player.global_position.y - Terrain.height_at(G.player.global_position.x, G.player.global_position.z)), "yaw": G.player.yaw}
+		var tex: ImageTexture = await G.items.render_cam(o)
+		tex.get_image().save_png(str(args["camshot"]))
 
 func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("player_pos", G.player.global_position)

@@ -4,6 +4,7 @@ extends Node3D
 
 const Hands := preload("res://scripts/hands.gd")
 const Fauna := preload("res://scripts/fauna.gd")
+const Look := preload("res://scripts/look.gd")
 const SLOTS := [
 	["rifle", "Gewehr", "Rifle"], ["camera", "Kamera", "Camera"], ["trailcam", "Wildkamera", "Trail camera"],
 	["trap", "Bärenfalle", "Bear trap"], ["bait", "Köder", "Bait"], ["flare", "Leuchtfackel", "Flare"],
@@ -519,7 +520,7 @@ func _close_jaws(o: Dictionary) -> void:
 ## Bild aus Sicht einer Wildkamera (nachts IR = grünlich-grau, mit Infrarot-Strahler)
 func render_cam(o: Dictionary) -> ImageTexture:
 	var vp := SubViewport.new()
-	vp.size = Vector2i(256, 144)
+	vp.size = Vector2i(160, 90) # grob wie das Spielbild (Retro), danach Palette + Raster (Look.retro_image)
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var c := Camera3D.new()
 	c.fov = 62.0
@@ -555,7 +556,7 @@ func render_cam(o: Dictionary) -> ImageTexture:
 				img.set_pixel(x, y, Color(l * 0.85, l, l * 0.82))
 			else:
 				img.set_pixel(x, y, Color(lerpf(l, col.r, 0.7), lerpf(l, col.g, 0.7), lerpf(l, col.b, 0.7)))
-	return ImageTexture.create_from_image(img)
+	return ImageTexture.create_from_image(Look.retro_image(img, night))
 
 func _trail_capture(o: Dictionary, target: Dictionary) -> void:
 	o["cool"] = 18.0

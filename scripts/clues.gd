@@ -10,6 +10,8 @@ var next_track := 1
 var prints: Array = [] # Index = Instanz: {x, y, z, heading, side, track, time} oder null
 var print_head := 0
 var print_mm: MultiMesh
+var gprint_mm: MultiMesh # Abdrücke in der Wiese (plattgedrücktes Gras)
+var grass_prints := {} # Graszelle (Vector2i, grass.gd CELL) -> Array[Vector2]: dort liegt das Gras platt
 var seed_value := 777
 var seed_count := 0
 var lair: Dictionary
@@ -41,6 +43,20 @@ func _ready() -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.custom_aabb = AABB(Vector3(-450, -50, -450), Vector3(900, 300, 900))
 	add_child(mmi)
+	# Abdrücke in der Wiese: niedergedrücktes, helles Gras statt Erde (gleicher Index wie print_mm)
+	gprint_mm = MultiMesh.new()
+	gprint_mm.transform_format = MultiMesh.TRANSFORM_3D
+	gprint_mm.mesh = pm
+	gprint_mm.instance_count = MAX_PRINTS
+	gprint_mm.visible_instance_count = 0
+	var gmi := MultiMeshInstance3D.new()
+	gmi.multimesh = gprint_mm
+	var gm := m.duplicate() as StandardMaterial3D
+	gm.albedo_texture = _grass_print_tex()
+	gmi.material_override = gm
+	gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gmi.custom_aabb = mmi.custom_aabb
+	add_child(gmi)
 	_wood = _m(Color(0.29, 0.23, 0.16))
 	_fur = _m(Color(0.42, 0.29, 0.19))
 	_flesh = _m(Color(0.35, 0.09, 0.07))
@@ -82,6 +98,48 @@ func _footprint_tex() -> ImageTexture:
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
+## Fußabdruck in der Wiese: Umriss aus umgeknickten, strohhellen Halmen (in Laufrichtung gelegt),
+## Ballen und Zehen etwas dunkler (feuchte Erde schimmert durch)
+func _grass_print_tex() -> ImageTexture:
+	var img := Image.create(64, 128, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.62, 0.6, 0.36, 0.0))
+	var shape := Image.create(64, 128, false, Image.FORMAT_RGBA8)
+	shape.fill(Color(0, 0, 0, 0))
+	_blob(shape, 32, 78, 21, 42, 1.0)
+	_blob(shape, 32, 108, 17, 16, 1.0)
+	for t in [[14, 30, 7], [24, 22, 6], [34, 19, 6], [43, 22, 5.5], [51, 30, 5]]:
+		_blob(shape, t[0], t[1], t[2] + 1.0, (t[2] + 1.0) * 1.2, 1.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	# Halme: kurze Striche, grob in Längsrichtung, abwechselnd stroh- und blassgrün
+	for i in 260:
+		var x := rng.randf_range(4, 60)
+		var y := rng.randf_range(4, 124)
+		if shape.get_pixel(int(x), int(y)).a < 0.5:
+			continue
+		var a := rng.randf_range(-0.45, 0.45) + (PI if rng.randf() < 0.2 else 0.0)
+		var l := rng.randf_range(7, 16)
+		var c := Color(0.78, 0.74, 0.46) if rng.randf() < 0.6 else Color(0.55, 0.62, 0.34)
+		c = c * rng.randf_range(0.85, 1.1)
+		for s in int(l):
+			var px := int(x + sin(a) * s)
+			var py := int(y - cos(a) * s)
+			if px < 0 or py < 0 or px >= 64 or py >= 128:
+				break
+			var k := shape.get_pixel(px, py).a
+			if k < 0.2:
+				break
+			img.set_pixel(px, py, Color(c.r, c.g, c.b, 0.95 * k))
+	# Tiefster Druck (Ballen, Zehenspitzen): dunkle Erde dazwischen
+	for t in [[32, 104, 9, 8], [32, 66, 10, 16], [14, 29, 3, 4], [24, 21, 3, 4], [34, 18, 3, 4]]:
+		for y in range(t[1] - t[3], t[1] + t[3]):
+			for x in range(t[0] - t[2], t[0] + t[2]):
+				var d := Vector2(float(x - t[0]) / t[2], float(y - t[1]) / t[3]).length()
+				if d < 1.0 and rng.randf() < 0.55 * (1.0 - d):
+					img.set_pixel(x, y, Color(0.16, 0.12, 0.07, 0.9))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
 func _blood_tex() -> ImageTexture:
 	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.24, 0.02, 0.015, 0.0))
@@ -119,12 +177,48 @@ func add_footprint(x: float, z: float, heading: float, side: float, track := 0) 
 	var q := Quaternion(Vector3.UP, n) * Quaternion(Vector3.UP, heading)
 	var b := Basis(q) * Basis.from_scale(Vector3(side, 1, 1))
 	var i := print_head
-	print_mm.set_instance_transform(i, Transform3D(b, Vector3(x, y, z)))
-	print_mm.visible_instance_count = maxi(print_mm.visible_instance_count, i + 1)
 	while prints.size() <= i:
 		prints.append(null)
-	prints[i] = {"x": x, "y": y, "z": z, "heading": heading, "side": side, "track": track, "time": G.time - (0.0 if G.running else 30.0)}
+	if prints[i] != null and prints[i].get("grassy", false): # Ringpuffer: alter Abdruck fällt weg
+		_grass_index(prints[i], false)
+	var grassy := _is_grassy(x, z)
+	var t := Transform3D(b, Vector3(x, y, z))
+	var none := Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
+	print_mm.set_instance_transform(i, none if grassy else t)
+	gprint_mm.set_instance_transform(i, t if grassy else none)
+	print_mm.visible_instance_count = maxi(print_mm.visible_instance_count, i + 1)
+	gprint_mm.visible_instance_count = print_mm.visible_instance_count
+	prints[i] = {"x": x, "y": y, "z": z, "heading": heading, "side": side, "track": track, "time": G.time - (0.0 if G.running else 30.0), "grassy": grassy}
+	if grassy:
+		_grass_index(prints[i], true)
 	print_head = (i + 1) % MAX_PRINTS
+
+## Steht hier dichtes Gras? (Wiese statt Waldboden/Weg)
+func _is_grassy(x: float, z: float) -> bool:
+	if G.world == null or G.world.grass == null:
+		return false
+	var w: float = G.world.grass.call("_grass_weight", x, z)
+	return w > 0.45
+
+## Abdruck in die Graszellen eintragen bzw. austragen (Gras darum liegt platt, grass.gd)
+func _grass_index(p: Dictionary, add: bool) -> void:
+	var pos := Vector2(p["x"], p["z"])
+	var cell: float = 8.0 # grass.gd CELL
+	var keys := {}
+	for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]: # Wirkradius im Gras: 1 m
+		keys[Vector2i(floori((pos.x + o.x) / cell), floori((pos.y + o.y) / cell))] = true
+	for k in keys:
+		var arr: Array = grass_prints.get(k, [])
+		if add:
+			arr.append(pos)
+		else:
+			arr.erase(pos)
+		if arr.is_empty():
+			grass_prints.erase(k)
+		else:
+			grass_prints[k] = arr
+		if G.world and G.world.grass:
+			G.world.grass.call("trample", k)
 
 ## Regen: Abdrücke älter als max_age Spielstunden verschwinden
 func wash_prints(max_age: float) -> void:
@@ -132,6 +226,9 @@ func wash_prints(max_age: float) -> void:
 		var p = prints[i]
 		if p != null and G.time - p["time"] > max_age:
 			print_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+			gprint_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+			if p.get("grassy", false):
+				_grass_index(p, false)
 			prints[i] = null
 
 ## Neue Welt: alle gesetzten Spuren entfernen und mit neuem Startwert verteilen
@@ -145,6 +242,11 @@ func reset(seed_v: int) -> void:
 	prints = []
 	print_head = 0
 	print_mm.visible_instance_count = 0
+	gprint_mm.visible_instance_count = 0
+	for k in grass_prints.keys():
+		if G.world and G.world.grass:
+			G.world.grass.call("trample", k)
+	grass_prints.clear()
 	seed_value = seed_v
 	_seed(seed_v)
 	seed_count = list.size()

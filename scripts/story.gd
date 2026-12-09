@@ -184,6 +184,7 @@ func _build_hut() -> void:
 	for s in [-1.0, 1.0]:
 		B.add(_bx(Vector3(W + 1.2, 0.14, roof_len)), roofm, _xf(Vector3(0, Hh + rise / 2 + 0.12, s * (D / 4 + 0.35)), Vector3(s * pitch, 0, 0)))
 	B.add(_bx(Vector3(W + 1.3, 0.14, 0.18)), dark, _xf(Vector3(0, Hh + rise + 0.2, 0)))
+	G.rain_shelter(root, Vector3(W + 0.6, Hh + rise + 0.7, D + 0.6), Vector3(0, (Hh + rise + 0.7) * 0.5, 0))
 	B.add(_bx(Vector3(0.7, 2.6, 0.7)), stone, _xf(Vector3(W / 2 - 1.0, Hh + 0.8, -D / 2 + 1.0)))
 	B.add(_bx(Vector3(0.85, 0.12, 0.85)), stone, _xf(Vector3(W / 2 - 1.0, Hh + 2.15, -D / 2 + 1.0)))
 	# Fenster mit Rahmen, Glas und Läden
@@ -369,6 +370,7 @@ func build_lair() -> void:
 		var rs := 15.5 / maxf(aabb.size.x, aabb.size.z)
 		roof.scale = Vector3(rs, 2.2 / maxf(aabb.size.y, 0.1), rs)
 		roof.position = Vector3(lx, y0 + 3.9, lz)
+		G.rain_shelter(lair_root, Vector3(11.0, 5.0, 11.0), Vector3(lx, y0 + 2.3, lz))
 
 # ---------------- Edwins Strecke ----------------
 func _marker(p: Vector3, yaw: float, with_page := true) -> Dictionary:

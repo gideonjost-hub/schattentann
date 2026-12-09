@@ -88,6 +88,7 @@ func _stand_model(root: Node3D) -> void:
 	_box(root, Vector3(PLAT, 0.55, 0.04), Vector3(0, STAND_H + 0.3, -h), dark, Vector3.ZERO, true)
 	# Dach
 	_box(root, Vector3(PLAT + 0.5, 0.06, PLAT + 0.6), Vector3(0, STAND_H + 2.0, 0.05), dark, Vector3(0.18, 0, 0))
+	G.rain_shelter(root, Vector3(PLAT + 0.3, 2.6, PLAT + 0.3), Vector3(0, STAND_H + 1.3, 0))
 	# Leiter
 	var lr := Node3D.new()
 	root.add_child(lr)

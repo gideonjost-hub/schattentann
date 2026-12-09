@@ -76,6 +76,9 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	ceil_c.position = Vector3(0, FY + HGT + 0.05, 0)
 	body.add_child(ceil_c)
 	_roof(camp._mat(Color(0.22, 0.22, 0.23), 0.55), inner)
+	# Regen endet schon über dem Dachfirst (Tropfen sind 0,6 m lange Striche)
+	var rtop := FY + HGT + 0.55 + 0.4
+	G.rain_shelter(self, Vector3(LEN + 0.4, rtop - FY, WID + 0.4), Vector3(0, (rtop + FY) * 0.5, 0))
 	# Fenster (leuchten, wenn Strom da ist)
 	win_mat = StandardMaterial3D.new()
 	win_mat.albedo_color = Color(0.05, 0.06, 0.07)
@@ -378,15 +381,20 @@ func _build_monitors() -> void:
 	sh.code = """
 shader_type spatial;
 render_mode unshaded;
-uniform sampler2D feed : source_color, filter_linear;
+uniform sampler2D feed : source_color, filter_nearest;
 uniform float on = 1.0;
 void fragment() {
-	vec2 uv = UV;
+	// Retro: grobe Bildpunkte (160×120), wenige Grünstufen mit Bayer-Raster
+	vec2 px = floor(UV * vec2(160.0, 120.0));
+	vec2 uv = (px + 0.5) / vec2(160.0, 120.0);
 	vec3 c = texture(feed, uv).rgb;
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
-	float n = fract(sin(dot(uv * 431.0 + TIME, vec2(12.9898, 78.233))) * 43758.5453);
+	float n = fract(sin(dot(px * 0.37 + floor(TIME * 12.0), vec2(12.9898, 78.233))) * 43758.5453);
 	l = l * 1.25 + (n - 0.5) * 0.08;
-	l *= 0.85 + 0.15 * sin(uv.y * 360.0);
+	l *= 0.85 + 0.15 * step(0.5, fract(px.y * 0.5));
+	int bi = int(mod(px.x, 4.0)) + int(mod(px.y, 4.0)) * 4;
+	float bay[16] = float[](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+	l = floor(clamp(l, 0.0, 1.0) * 6.0 + (bay[bi] + 0.5) / 16.0) / 6.0;
 	float vig = smoothstep(0.85, 0.35, length(uv - 0.5));
 	ALBEDO = vec3(l * 0.82, l, l * 0.78) * vig * on;
 }
@@ -516,11 +524,16 @@ func _ui_mat() -> ShaderMaterial:
 	sh.code = """
 shader_type canvas_item;
 void fragment() {
-	vec3 c = texture(TEXTURE, UV).rgb;
+	// Retro: grobe Bildpunkte (160×120), wenige Grünstufen mit Bayer-Raster
+	vec2 px = floor(UV * vec2(160.0, 120.0));
+	vec3 c = texture(TEXTURE, (px + 0.5) / vec2(160.0, 120.0)).rgb;
 	float l = dot(c, vec3(0.3, 0.59, 0.11)) * 1.25;
-	float n = fract(sin(dot(UV * 431.0 + TIME, vec2(12.9898, 78.233))) * 43758.5453);
+	float n = fract(sin(dot(px * 0.37 + floor(TIME * 12.0), vec2(12.9898, 78.233))) * 43758.5453);
 	l += (n - 0.5) * 0.06;
-	l *= 0.9 + 0.1 * sin(UV.y * 500.0);
+	l *= 0.9 + 0.1 * step(0.5, fract(px.y * 0.5));
+	int bi = int(mod(px.x, 4.0)) + int(mod(px.y, 4.0)) * 4;
+	float bay[16] = float[](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+	l = floor(clamp(l, 0.0, 1.0) * 6.0 + (bay[bi] + 0.5) / 16.0) / 6.0;
 	COLOR = vec4(l * 0.82, l, l * 0.78, 1.0);
 }
 """

@@ -24,7 +24,7 @@ const V := {
 	"shadow_blur": 0.5,
 	"day_top": Color(0.28, 0.36, 0.46),
 	"day_hor": Color(0.6, 0.64, 0.62),
-	"fog": [0.016, 0.03], # Distanznebel (forest.set_quality kürzt die Sichtweite danach)
+	"fog": [0.0105, 0.024], # Distanznebel (forest.set_quality kürzt die Sichtweite danach); Tag: halb verschleiert nach ~65 m, fast weg nach ~300 m
 	"fog_col": [Color(0.52, 0.57, 0.55), Color(0.02, 0.025, 0.03)],
 	"aerial": 0.0,
 	"haze": 0.3, # Faktor auf den Lichtstrahlen-Dunst am Tag
@@ -51,6 +51,38 @@ const PALETTE := [
 	# gedämpfter Warmton (Herbstlaub im Nebel)
 	Color(0.69, 0.62, 0.53),
 ]
+
+const BAYER4 := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+
+## Wildkamera-Bild im Retro-Stil (wie der Bildfilter): Tag = nächste Palettenfarbe mit Bayer-Raster,
+## Nacht (ir) = wenige Grünstufen. Danach scale-fach pixelig vergrößert (bleibt grob, egal wie es angezeigt wird).
+static func retro_image(img: Image, ir: bool, scale := 3) -> Image:
+	img.convert(Image.FORMAT_RGB8)
+	var w := img.get_width()
+	var h := img.get_height()
+	const IR_LEVELS := 6.0
+	for y in h:
+		for x in w:
+			var c := img.get_pixel(x, y)
+			var b: float = (float(BAYER4[(y % 4) * 4 + x % 4]) + 0.5) / 16.0 - 0.5
+			if ir:
+				var l := clampf(c.g + b / IR_LEVELS, 0.0, 1.0)
+				l = round(l * IR_LEVELS) / IR_LEVELS
+				img.set_pixel(x, y, Color(l * 0.8, l, l * 0.76))
+			else:
+				var q := Color(c.r + b * 0.14, c.g + b * 0.14, c.b + b * 0.14)
+				var best: Color = PALETTE[0]
+				var bd := 1e9
+				for p in PALETTE:
+					var pc: Color = p
+					var d := (pc.r - q.r) * (pc.r - q.r) * 0.3 + (pc.g - q.g) * (pc.g - q.g) * 0.59 + (pc.b - q.b) * (pc.b - q.b) * 0.11
+					if d < bd:
+						bd = d
+						best = pc
+				img.set_pixel(x, y, best)
+	if scale > 1:
+		img.resize(w * scale, h * scale, Image.INTERPOLATE_NEAREST)
+	return img
 
 ## Wert für Tag/Nacht: Paare [Tag, Nacht] mit nf mischen, Einzelwerte direkt
 static func dn(v, nf: float):

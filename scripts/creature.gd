@@ -628,10 +628,23 @@ func _update_rocks(dt: float) -> void:
 		var n: MeshInstance3D = r["node"]
 		r["vel"].y -= 9.8 * dt
 		r["t"] += dt
+		var old := n.global_position
 		n.global_position += r["vel"] * dt
 		n.rotate_x(dt * 8.0)
 		var pp := G.player.global_position + Vector3.UP * 1.0
-		if n.global_position.distance_to(pp) < BAL["rock_radius"]:
+		# Wände, Stämme, Felsen (Ebene 2) halten den Stein auf – kein Wurf mehr durch den Bauwagen
+		_ray.from = old
+		_ray.to = n.global_position
+		var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
+		if not hit.is_empty() and old.distance_to(hit["position"]) < old.distance_to(pp) - 0.3:
+			var hp: Vector3 = hit["position"]
+			if G.player.in_cabin: # schlägt gegen die Bretterwand
+				Sfx.wood_bang(hp - Vector3.UP)
+			else:
+				Sfx.impact(hp)
+			n.queue_free()
+			rocks.erase(r)
+		elif n.global_position.distance_to(pp) < BAL["rock_radius"]:
 			G.player.damage(BAL["rock_damage"], n.global_position)
 			Sfx.crash(n.global_position)
 			n.queue_free()

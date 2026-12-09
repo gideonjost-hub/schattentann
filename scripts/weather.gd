@@ -37,7 +37,7 @@ func _ready() -> void:
 	pm.initial_velocity_min = 16.0
 	pm.initial_velocity_max = 19.0
 	pm.gravity = Vector3.ZERO
-	pm.collision_mode = ParticleProcessMaterial.COLLISION_DISABLED
+	pm.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT # Dächer: G.rain_shelter
 	rain.process_material = pm
 	var q := QuadMesh.new()
 	q.size = Vector2(0.012, 0.6)

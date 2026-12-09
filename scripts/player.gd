@@ -14,6 +14,7 @@ var yaw := 0.0
 var pitch := 0.0
 var hp := 100.0
 var stamina := 100.0
+var winded := false # leer gerannt, Sprint gesperrt bis 25 %
 var battery := 100.0
 var flash_on := false
 var crouching := false
@@ -122,13 +123,19 @@ func _physics_process(dt: float) -> void:
 		input = Vector2.ZERO
 	crouching = Input.is_action_pressed("crouch")
 	var moving := input.length() > 0.1
-	var sprint := Input.is_action_pressed("sprint") and moving and not crouching and stamina > 1.0 and aim_k < 0.3
+	# Ganz leer gerannt: erst ab 25 % wieder sprinten (sonst stotternder Sprint an der Grenze)
+	if stamina <= 0.5:
+		winded = true
+	elif stamina >= 25.0:
+		winded = false
+	var sprint := Input.is_action_pressed("sprint") and moving and not crouching and not winded and aim_k < 0.3
 	var speed := CROUCH if crouching else (SPRINT if sprint else WALK)
 	if hp < 30.0:
 		speed *= 0.85
 	if Terrain.water_depth(global_position.x, global_position.z) > 0.3:
 		speed *= 0.55
-	stamina = clampf(stamina + (-16.0 if sprint else (10.0 if not moving else 6.0)) * dt, 0.0, 100.0)
+	# Ausdauer: ~10 s Sprint (≈ 64 m), voll in ~8 s im Stehen bzw. ~12 s im Gehen
+	stamina = clampf(stamina + (-10.0 if sprint else (13.0 if not moving else 8.0)) * dt, 0.0, 100.0)
 	var bs := Basis(Vector3.UP, yaw)
 	var wish := bs * Vector3(input.x, 0, input.y)
 	var target := wish * speed

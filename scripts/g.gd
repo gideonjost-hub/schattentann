@@ -195,6 +195,15 @@ static func angle_diff(a: float, b: float) -> float:
 func lair_dir() -> String:
 	return Lp(LAIR_SPOTS[lair["index"]]["dir"])
 
+## Regenschutz: unsichtbarer Kasten, in dem Regentropfen (weather.gd, GPU-Partikel mit Kollision) verschwinden.
+## Unter Dächern einsetzen (Bauwagen, Hütte, Hochsitz, Höhle); pos/size lokal zu parent.
+static func rain_shelter(parent: Node3D, size: Vector3, pos: Vector3, rot := Vector3.ZERO) -> void:
+	var c := GPUParticlesCollisionBox3D.new()
+	c.size = size
+	c.position = pos
+	c.rotation = rot
+	parent.add_child(c)
+
 # ---------- Neues Spiel / Laden ----------
 var pending_load := {} # wird nach dem Neuaufbau der Szene angewendet (save.gd)
 var skip_title := false # nach "Neues Spiel": direkt starten

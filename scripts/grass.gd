@@ -160,6 +160,7 @@ func _cell_data(key: Vector2i) -> Array:
 	for i in clump_meshes.size():
 		out.append(PackedFloat32Array())
 	var n := int(CELL * CELL * per_m2)
+	var steps: Array = G.clues.grass_prints.get(key, []) if G.clues else [] # Fußabdrücke: Gras liegt platt
 	for i in n:
 		var x := (key.x + rng.randf()) * CELL
 		var z := (key.y + rng.randf()) * CELL
@@ -173,6 +174,12 @@ func _cell_data(key: Vector2i) -> Array:
 		var dry := rng.randf_range(0.0, 1.0)
 		dry = dry * dry * 0.55 # meist grün, einzelne goldene Büschel
 		var c := Color(0.92, 1.0, 0.92).lerp(Color(1.2, 1.04, 0.6), dry).lerp(Color(1.1, 1.06, 0.68), pn * 0.55) * rng.randf_range(0.85, 1.1)
+		var flat := 0.0
+		for sp in steps:
+			flat = maxf(flat, 1.0 - smoothstep(0.45, 1.0, (sp as Vector2).distance_to(Vector2(x, z))))
+		if flat > 0.0: # niedergetreten: flach, breit, heller (Büschel reichen ~0,5 m über ihre Mitte hinaus)
+			b = b * Basis.from_scale(Vector3(1.0 + flat * 0.3, 1.0 - flat * 0.88, 1.0 + flat * 0.3))
+			c = c.lerp(Color(1.3, 1.2, 0.72), flat * 0.65)
 		out[rng.randi() % out.size()].append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y, b.x.z, b.y.z, b.z.z, z, c.r, c.g, c.b, 1.0]))
 	cache[key] = out
 	var half: Array = []
@@ -262,6 +269,17 @@ func refresh(pos: Vector3, force := false) -> void:
 	for w in want:
 		_pending.append(w[1])
 
+## Fußabdruck in Zelle key (clues.gd): Zelle neu berechnen, sichtbare Zellen gesammelt neu füllen
+var _trample_dirty := false
+var _trample_t := 0.0
+func trample(key: Vector2i) -> void:
+	if not cache.has(key):
+		return
+	cache.erase(key)
+	hcache.erase(key)
+	if Vector2(key - _cell).length() * CELL <= radius + CELL:
+		_trample_dirty = true
+
 ## Zwischenspeicher verwerfen (z. B. nach neuen Freiflächen) und neu füllen
 func invalidate() -> void:
 	cache.clear()
@@ -279,6 +297,11 @@ func _fill(mm: MultiMesh, buf: PackedFloat32Array) -> void:
 func _process(_dt: float) -> void:
 	if G.player:
 		var t0 := Time.get_ticks_usec()
+		_trample_t -= _dt
+		if _trample_dirty and _trample_t <= 0.0: # höchstens 2× pro Sekunde
+			_trample_dirty = false
+			_trample_t = 0.5
+			refresh(G.player.global_position, true)
 		refresh(G.player.global_position)
 		G.perf_add("gras", Time.get_ticks_usec() - t0)
 		# Vorausberechnung mit Zeitbudget je Bild
