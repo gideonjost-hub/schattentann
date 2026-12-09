@@ -2,7 +2,7 @@ extends Node
 ## Schreckmomente (Port von scares.js): es steht am Rand des Lichtkegels, läuft quer durchs Blickfeld
 ## oder schaut durchs Bauwagenfenster. Wird von creature.gd über den Knoten "Scares" (Geschwister) gestartet.
 
-const COOLDOWN := 420.0
+const COOLDOWN := 300.0
 var last_scare := -1e9
 
 func _ahead(a: float, d: float) -> Vector2:
@@ -92,6 +92,9 @@ func _look_cos(cr) -> float:
 func update_scare(cr, dt: float) -> void:
 	var D: Dictionary = cr.data
 	var kind: String = D["kind"]
+	if kind == "fenster": # bückt sich zum Fenster und legt den Kopf schief
+		cr.hunch = 0.65
+		cr.peer = 1.0
 	match D["step"]:
 		"hush":
 			cr.face_player(dt)
@@ -140,5 +143,6 @@ func update_scare(cr, dt: float) -> void:
 				_end(cr)
 
 func _end(cr) -> void:
+	cr.hunch = 0.1
 	cr.event_timer = randf_range(40, 70)
 	cr.set_state("leave")

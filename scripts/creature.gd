@@ -60,7 +60,9 @@ func set_state(s: String, d := {}) -> void:
 	state = s
 	state_time = 0.0
 	data = d
-	if s in ["roam", "stalk", "leave", "flee", "charge", "investigate"] and G.clues:
+	if s != "watch" and s != "script":
+		peer = 0.0
+	if s in ["roam", "stalk", "leave", "flee", "charge", "investigate", "watch"] and G.clues:
 		track_id = G.clues.new_track()
 	if is_instance_valid(G.runlog):
 		G.runlog.on_state(s, distance_to_player())
@@ -328,7 +330,7 @@ func _process(dt: float) -> void:
 	if alive:
 		think(dt)
 	rotation.y = heading
-	look_target = G.player.eye_pos() if state in ["stalk", "freeze", "charge", "throw", "scare"] or (state == "script" and data.get("tense", false)) else Vector3.INF
+	look_target = G.player.eye_pos() if state in ["stalk", "freeze", "charge", "throw", "scare", "watch"] or (state == "script" and data.get("tense", false)) else Vector3.INF
 	animate(dt, alive)
 	_update_rocks(dt)
 	_ambience(dt)
@@ -355,6 +357,10 @@ func think(dt: float) -> void:
 		seen_check = 0.2
 		if pd < 90.0 and G.clock - last_seen > 6.0 and player_sees():
 			on_seen()
+			return
+	if night <= 0.4 and state in ["rest", "roam"]:
+		_day_watch(dt, pd)
+		if state == "watch":
 			return
 	match state:
 		"rest": _s_rest(dt, pd, night)
@@ -402,6 +408,7 @@ func think(dt: float) -> void:
 				if state_time > 8.0 or d >= 3.0:
 					set_state("roam")
 		"bait": _s_bait(dt)
+		"watch": _s_watch(dt, pd)
 		"trapped": _s_trapped(dt)
 		"scare":
 			if get_parent().has_node("Scares"):
@@ -464,14 +471,17 @@ func _s_roam(dt: float, pd: float, night: float) -> void:
 		if pd < 200.0 and randf() < 0.35 and get_parent().has_node("Scares") and get_parent().get_node("Scares").start(self):
 			return
 		var r := randf()
-		if r < 0.22:
+		if r < 0.16:
 			Sfx.howl(global_position, randf_range(0.85, 1.1))
-		elif r < 0.36:
+		elif r < 0.27:
 			Sfx.knock(global_position + Vector3.UP * 2.0, 2 + randi() % 3)
-		elif phase >= 2 and r < 0.62:
+		elif phase >= 2 and r < 0.47:
 			mimic(pd)
+		elif r < 0.75 and pd < 220.0 and not G.player.in_cabin and _start_watch(false):
+			return
 		else:
-			set_state("stalk", {"timer": randf_range(25, 50), "offset": randf_range(-0.9, 0.9), "dist": 45.0})
+			# meist hinter dem Spieler, manchmal seitlich am Rand des Blickfelds
+			set_state("stalk", {"timer": randf_range(25, 50), "offset": randf_range(-0.9, 0.9) if randf() < 0.6 else randf_range(1.2, 1.6) * (1.0 if randf() < 0.5 else -1.0), "dist": 45.0})
 
 func _s_stalk(dt: float, pd: float) -> void:
 	var p = G.player
@@ -704,7 +714,7 @@ func trapped(trap: Dictionary) -> void:
 
 func _ambience(dt: float) -> void:
 	var pd := distance_to_player()
-	var tense: bool = alive and (state in ["stalk", "freeze", "charge", "throw"] or (state == "script" and data.get("tense", false))) and pd < 40.0
+	var tense: bool = alive and (state in ["stalk", "freeze", "charge", "throw", "watch"] or (state == "script" and data.get("tense", false))) and pd < 40.0
 	Sfx.heart = clampf(1.0 - pd / 40.0, 0.2, 1.0) if tense else 0.0
 	_ghost_radio(dt)
 
@@ -810,3 +820,109 @@ func _answer_knock(dt: float) -> void:
 	var hint := G.L(" Wo sich die Linien kreuzen, ist es.", " Where the lines cross, that's where it is.") if G.bearings.size() >= 2 else G.L(" Klopf an einem zweiten Ort – wo sich die Linien kreuzen, ist es.", " Knock at a second spot – where the lines cross, that's where it is.")
 	G.note(G.L("Antwort aus %s. Peilung auf der Karte [M] eingetragen.%s" % [dirs_de[k], hint], "Answer from %s. Bearing marked on the map [M].%s" % [dirs_en[k], hint]), 8)
 	pending_knock = {}
+
+# ---------------- Beobachten: es steht plötzlich da, wo man gerade nicht hingesehen hat ----------------
+var day_watch_t := 240.0
+var _watch_noted := false
+
+## Platz neben/hinter dem Blick (unbemerkt), halb verdeckt an einem Stamm, mit freier Sicht zum Spieler
+func _watch_spot(day: bool, k := 1.0) -> Vector3:
+	var pl = G.player
+	var e: Vector3 = pl.eye_pos()
+	var look: Vector3 = pl.look_dir()
+	var lyaw := atan2(-look.x, -look.z)
+	for i in 30:
+		var ang := lyaw + (1.0 if randf() < 0.5 else -1.0) * randf_range(1.35, 2.7)
+		var d := (randf_range(22.0, 38.0) if day else randf_range(16.0, 28.0)) * k
+		var q := Vector2(e.x - sin(ang) * d, e.z - cos(ang) * d)
+		if absf(q.x) > G.HALF - 25.0 or absf(q.y) > G.HALF - 25.0 or Terrain.water_depth(q.x, q.y) > 0.1:
+			continue
+		if camp_safe() and Vector2(q.x - G.CAMP.x, q.y - G.CAMP.y).length() < G.CAMP_SAFE_R + 8.0:
+			continue
+		var trees: Array = G.world.forest.query(q.x, q.y, 5.0) if G.world and G.world.forest else []
+		if Terrain.forest_density(q.x, q.y) > 0.6:
+			continue # tief im Wald verdecken die Kronen es
+		if day and trees.is_empty():
+			continue # tagsüber nur am Waldrand
+		if not trees.is_empty():
+			var t: Vector3 = trees[randi() % trees.size()]
+			var to_e := Vector2(e.x - t.x, e.z - t.y).normalized()
+			var perp := Vector2(-to_e.y, to_e.x) * (1.0 if randf() < 0.5 else -1.0)
+			q = Vector2(t.x, t.y) + perp * (t.z + 0.6) + to_e * 0.3
+		var h := Terrain.height_at(q.x, q.y)
+		if Terrain.water_depth(q.x, q.y) > 0.1 or line_blocked(e, Vector3(q.x, h + 2.9, q.y)):
+			continue
+		return Vector3(q.x, h, q.y)
+	return Vector3.INF
+
+func _place_watch(p: Vector3) -> void:
+	global_position = p
+	var pp := G.player.global_position
+	heading = atan2(-(pp.x - p.x), -(pp.z - p.z))
+	cur_speed = 0.0
+	if G.clues and G.clues.has_method("add_footprint"): # es hat dort gestanden: zwei Abdrücke
+		for s in [-1, 1]:
+			G.clues.add_footprint(p.x - cos(heading) * 0.16 * s, p.z + sin(heading) * 0.16 * s, heading, s, track_id)
+
+func _start_watch(day: bool) -> bool:
+	if player_sees():
+		return false
+	var p := _watch_spot(day)
+	if p == Vector3.INF:
+		return false
+	set_state("watch", {"day": day, "step": "wait", "until": randf_range(18.0, 30.0), "moves": 0})
+	_place_watch(p)
+	return true
+
+## tagsüber ab und zu (nicht während der Story-Regie)
+func _day_watch(dt: float, pd: float) -> void:
+	day_watch_t -= dt
+	if day_watch_t > 0.0:
+		return
+	day_watch_t = randf_range(240.0, 420.0) / (1.0 + phase * 0.35)
+	if pd < 400.0 and not G.player.in_cabin and not (G.flow and G.flow.scripted()):
+		_start_watch(true)
+
+func _s_watch(dt: float, pd: float) -> void:
+	var day: bool = data["day"]
+	hunch = 0.15
+	face_player(dt)
+	if data["step"] == "wait":
+		peer = move_toward(peer, 0.5, dt * 0.2)
+		seen_check -= dt
+		if seen_check <= 0.0:
+			seen_check = 0.15
+			if player_sees():
+				data["step"] = "seen"
+				data["t0"] = state_time
+				data["hold"] = randf_range(1.2, 2.4) if not day else randf_range(2.0, 3.5)
+				last_seen = G.clock
+				G.stats["sightings"] += 1
+				Sfx.sting()
+				if is_instance_valid(G.runlog):
+					G.runlog.add("scare", G.L("Es stand zwischen den Bäumen und sah dich an", "It stood between the trees, watching you"))
+				if not _watch_noted:
+					_watch_noted = true
+					get_tree().create_timer(1.0).timeout.connect(func(): G.note(G.L("Da steht etwas zwischen den Bäumen. Groß. Dürr. Es sieht mich an.", "Something is standing between the trees. Tall. Gaunt. It's looking at me."), 7, true))
+				return
+		if pd > (170.0 if day else 80.0) or (not day and G.night_factor() < 0.3):
+			set_state("roam")
+			return
+		if state_time > data["until"]:
+			# nicht bemerkt: rückt näher, an eine neue Stelle außerhalb des Blicks
+			var p := _watch_spot(day, 0.7) if data["moves"] < 2 and not player_sees() else Vector3.INF
+			if p == Vector3.INF:
+				set_state("leave")
+				return
+			data["moves"] += 1
+			data["until"] = state_time + randf_range(15.0, 25.0)
+			_place_watch(p)
+		return
+	# gesehen: starrt zurück, legt den Kopf schief, dann weg (oder ab Phase 2 nachts: Angriff/Wurf)
+	peer = move_toward(peer, 1.0, dt * 1.5)
+	if state_time - data["t0"] > data["hold"]:
+		if not day and phase >= 2 and pd < 45.0:
+			on_seen()
+		else:
+			Sfx.snap(global_position, 1.0)
+			set_state("leave")

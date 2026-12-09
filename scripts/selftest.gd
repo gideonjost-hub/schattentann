@@ -286,6 +286,17 @@ func run() -> void:
 	cr.phase = 2
 	var ok: bool = get_parent().get_node("Scares").start(cr, "rand") or get_parent().get_node("Scares").start(cr, "quer")
 	check("Schreckmoment startet", ok and cr.state == "scare")
+	# Beobachten: steht außerhalb des Blicks, wird beim Hinsehen bemerkt und verschwindet
+	cr.set_state("roam")
+	cr.global_position = pl.global_position + Vector3(0, 0, 200) # vom letzten Schreckmoment weg, außer Sicht
+	var wok: bool = cr._start_watch(false)
+	var wd: float = cr.distance_to_player()
+	var hidden_first: bool = not cr.player_sees()
+	look_at_point(cr.head_marker.global_position)
+	await frames(20)
+	var noticed: bool = cr.state == "watch" and cr.data.get("step", "") == "seen"
+	await get_tree().create_timer(3.0).timeout
+	check("Biest beobachtet", wok and hidden_first and noticed and cr.state != "watch", "%.0f m, verdeckt %s, bemerkt %s, danach %s" % [wd, hidden_first, noticed, cr.state])
 	# ---------- M4: Speichern ----------
 	var SG = load("res://scripts/save.gd")
 	var ev_s: int = G.evidence

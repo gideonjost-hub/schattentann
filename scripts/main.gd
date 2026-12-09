@@ -300,6 +300,36 @@ func _apply_debug_args() -> void:
 		G.creature.heading = pl.yaw + PI + deg_to_rad(float(args.get("cyaw", 0.0)))
 		G.creature.set_state("freeze", {"t": 999.0, "next": "leave"})
 		G.creature.cur_speed = 0.0
+	if args.has("cpose"): # --cpose=walk|stalk|run|roar|throw|peer|dead (mit --creature): Haltung des Biests prüfen
+		var cr = G.creature
+		var ps := str(args["cpose"])
+		cr.set_state("script", {"tense": ps in ["peer", "watch"]})
+		match ps:
+			"walk": cr.hunch = 0.1
+			"stalk": cr.hunch = 0.5
+			"run": cr.hunch = 0.55
+			"peer": cr.peer = 1.0
+			"dead":
+				cr.alive = false
+				cr.death_t = 4.5
+		var spd: float = {"walk": 2.2, "stalk": 1.4, "run": 9.0}.get(ps, 0.0)
+		get_tree().process_frame.connect(func():
+			cr.cur_speed = spd
+			if ps == "roar":
+				cr.roar_t = 0.7
+			elif ps == "throw":
+				cr.arm_raise = 1.0)
+	if args.has("watch"): # --watch: Biest stellt sich zum Beobachten hin, der Spieler dreht sich danach zu ihm um
+		for i in 10:
+			await get_tree().process_frame
+		var cr = G.creature
+		cr.set_state("roam")
+		print("watch: ", cr._start_watch(G.night_factor() < 0.4), " ", cr.global_position, " d=", cr.distance_to_player())
+		var to: Vector3 = cr.global_position - G.player.global_position
+		G.player.yaw = atan2(-to.x, -to.z)
+		for i in 20:
+			await get_tree().process_frame
+		print("watch danach: ", cr.state, " ", cr.data.get("step", ""), " ", cr.global_position, " yaw=", G.player.yaw, " sieht=", cr.player_sees(), " vis=", cr.visible)
 	if args.has("camshot"): # --camshot=<pfad.png>: Wildkamera-Bild aus Spielersicht speichern (nach ~30 Bildern)
 		for i in 30:
 			await get_tree().process_frame

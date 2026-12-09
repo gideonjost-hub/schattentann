@@ -13,9 +13,11 @@ Stand: 9.12.2026. **Umgesetzt** ist alles außer den unten als offen markierten 
   - Sterben (einknicken, umkippen, Beine zucken nach)
   - Wolf sitzt beim Heulen
 
-## 2. Das Biest (bisher „der Hohle“, später)
+## 2. Das Biest (bisher „der Hohle“)
 
-- **Offen:** grafisch und von der KI her überarbeiten – erst, wenn das Grundgerüst des Spiels steht.
+- **Umgesetzt (9.12.2026):** neues Aussehen, noch dürrer und unheimlicher: überlang (~3,3 m), Wespentaille, Rippen und Wirbel, Arme mit Doppel-Ellbogen bis zum Boden, Beine mit Sprunggelenk wie beim Hirsch, Hirschschädel mit schiefem, halb abgebrochenem Geweih, aschgraue Haut, glühende Augenpunkte. Bewegt sich ruckartig: Stop-Motion im Stehen, Zucken, legt beim Beobachten den Kopf schief; rennt fast waagerecht.
+- **Umgesetzt:** öfter zu sehen. Neues Verhalten „Beobachten“: Es stellt sich unbemerkt neben oder hinter dich an den Waldrand. Drehst du dich um, steht es da, starrt zurück und verschwindet; bemerkst du es nicht, rückt es näher. Nachts bei Ereignissen, tagsüber ab und zu (erst nach der Story-Regie). Schreckmomente häufiger (alle 5 statt 7 min), beim Anschleichen manchmal seitlich am Rand des Blickfelds.
+- **Offen:** Töne des Biests (siehe Punkt 4); im Spiel anspielen, ob es jetzt oft genug (und nicht zu oft) zu sehen ist.
 - **Umgesetzt:** neuer Name überall im Spiel, in Erfolgen und Store-Texten.
 - Heißt künftig **„das Biest“**. Den Namen gibt ihm Edwin in seinem Tagebuch; der Spieler übernimmt ihn von dort.
 
@@ -106,4 +108,4 @@ Aus einem Frage-Antwort-Gespräch mit 20 Fragen (5.12.2026).
 
 - Grafikstufe „niedrig“ mit dem Retro-Stil prüfen (Leistung auf schwächerer Hardware), siehe `steam/CHECKLISTE.md`.
 - Vor dem Release (siehe `steam/CHECKLISTE.md`): App-Icon und Startbild, Spieltest über mehrere Nächte, Godot-Exportvorlagen und GodotSteam herunterladen (nur nach Rückfrage).
-- Vorschlag für die Reihenfolge: das Biest (Grafik, KI, Töne) → Rehmodelle → Durchspielen und Feinjustieren → Release-Vorbereitung.
+- Vorschlag für die Reihenfolge: Biest anspielen → Rehmodelle → Töne des Biests → Durchspielen und Feinjustieren → Release-Vorbereitung.
