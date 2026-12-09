@@ -16,6 +16,9 @@ var flames: GPUParticles3D
 var sparks: GPUParticles3D
 var smoke: GPUParticles3D
 var fire_snd: AudioStreamPlayer3D
+var gen_snd: AudioStreamPlayer3D # Laufgeräusch (nur mit Aufnahme)
+var _gen_k := 0.0
+var _gen_pw := -1 # Stromzustand im letzten Bild (-1 = noch keiner)
 var fire_pos: Vector3
 var cabin # cabin.gd
 var cabin_door := Vector3.ZERO # vor der Tür (für die KI)
@@ -45,6 +48,9 @@ func _ready() -> void:
 	_build_pile(pile_pos)
 	gen_pos = c + Vector3(13.0, 0, -1.0)
 	_box(gen_pos + Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 0.6), _mat(Color(0.98, 0.74, 0.1), 0.5), 0.0, true)
+	if Sfx.rec.has("generator"):
+		gen_snd = Sfx.loop3d("generator", self, -60.0, 3.0, 50.0)
+		gen_snd.position = to_local(gen_pos + Vector3(0, 0.4, 0))
 	G.camp = self
 	call_deferred("_register")
 
@@ -581,6 +587,7 @@ func _process(dt: float) -> void:
 				G.note(G.L("Der Generator stottert und geht aus. Kein Benzin.", "The generator sputters and dies. No fuel."), 6)
 		var wm: StandardMaterial3D = cabin.get_meta("win_mat")
 		wm.emission_energy_multiplier = 1.6 if has_power() else 0.0
+		_gen_sound(dt)
 	_fire_visual(dt)
 
 func has_power() -> bool:
@@ -596,7 +603,7 @@ func _fire_visual(dt: float) -> void:
 	flames.amount_ratio = clampf(0.25 + k, 0.0, 1.0)
 	sparks.emitting = k > 0.2
 	smoke.emitting = fuel > 0.0
-	fire_snd.volume_db = linear_to_db(maxf(0.001, k)) - 6.0
+	fire_snd.volume_db = linear_to_db(maxf(0.001, k)) - 6.0 + Sfx.trim("fire")
 	# Schatten des Feuers nur in der Nähe (kostet 6 Durchgänge)
 	if G.player:
 		fire_light.shadow_enabled = G.player.global_position.distance_to(fire_pos) < 45.0
@@ -754,3 +761,13 @@ func _take_can() -> void:
 	Sfx.place_snd()
 	if G.flow:
 		G.flow.on_event("can")
+
+## Generator: Anwerfen/Ausgehen bei jedem Wechsel (Schalter, Benzin, Kabel), Laufgeräusch blendet ein und aus
+func _gen_sound(dt: float) -> void:
+	var pw := has_power()
+	if _gen_pw >= 0 and int(pw) != _gen_pw and Sfx.rec.has("gen_start"):
+		Sfx.play3d("gen_start" if pw else "gen_stop", gen_pos + Vector3(0, 0.4, 0), -4.0, 1.0, 50.0, 3.0)
+	_gen_pw = int(pw)
+	if gen_snd:
+		_gen_k = move_toward(_gen_k, 1.0 if pw else 0.0, dt * (0.6 if pw else 1.2))
+		gen_snd.volume_db = linear_to_db(maxf(0.001, _gen_k)) - 8.0 + Sfx.trim("generator")

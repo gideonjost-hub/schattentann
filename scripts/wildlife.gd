@@ -77,10 +77,19 @@ func _sounds() -> void:
 			var v := sin(ph * TAU) + (fmod(ph, 1.0) - 0.5) * rough + randf_range(-rough, rough) * 0.3
 			a[i] = v * vol * smoothstep(0.0, 0.02, tt) * (1.0 - smoothstep(sec * 0.6, sec, tt))
 		return a
-	Sfx.streams["deer_bark"] = Sfx._wav(mk.call(0.35, 520.0, 300.0, 1.2, 0.5))
-	Sfx.streams["grunt"] = Sfx._wav(mk.call(0.3, 110.0, 80.0, 1.6, 0.45))
-	Sfx.streams["squeal"] = Sfx._wav(mk.call(0.6, 1300.0, 900.0, 0.8, 0.35))
-	Sfx.streams["whine"] = Sfx._wav(mk.call(0.8, 900.0, 600.0, 0.15, 0.3))
+	if not Sfx.rec.has("deer_bark"):
+		Sfx.streams["deer_bark"] = Sfx._wav(mk.call(0.35, 520.0, 300.0, 1.2, 0.5))
+	if not Sfx.rec.has("grunt"):
+		Sfx.streams["grunt"] = Sfx._wav(mk.call(0.3, 110.0, 80.0, 1.6, 0.45))
+	if not Sfx.rec.has("squeal"):
+		Sfx.streams["squeal"] = Sfx._wav(mk.call(0.6, 1300.0, 900.0, 0.8, 0.35))
+	if not Sfx.rec.has("whine"):
+		Sfx.streams["whine"] = Sfx._wav(mk.call(0.8, 900.0, 600.0, 0.15, 0.3))
+
+## Hufgetrappel beim Losrennen (Aufnahme eines Pferds, höher und leiser = Reh)
+func _hooves(a: Animal) -> void:
+	if Sfx.rec.has("hooves"):
+		Sfx.play3d("hooves", a.position, -8.0 if a.young else -5.0, randf_range(1.2, 1.35) * (1.15 if a.young else 1.0), 90.0, 6.0)
 
 func _snd(n: String, pos: Vector3, db := -4.0, max_d := 150.0) -> void:
 	Sfx.play3d(n, pos + Vector3.UP, db, randf_range(0.9, 1.1), max_d, 8.0)
@@ -285,8 +294,7 @@ func spawn_pack() -> void:
 		w.orbit = randf() * TAU
 		w.dir = 1.0 if randf() < 0.5 else -1.0
 	var hp := Vector3(s.x, Terrain.height_at(s.x, s.y) + 1.0, s.y)
-	Sfx.howl(hp, 1.5)
-	get_tree().create_timer(0.7).timeout.connect(func(): Sfx.howl(hp + Vector3(5, 0, 3), 1.65))
+	Sfx.wolf_howl(hp)
 	G.note(G.L("Wolfsgeheul. Ganz in der Nähe.", "Wolves howling. Very close."), 4)
 
 # ---------------- Bewegung ----------------
@@ -530,8 +538,10 @@ func _deer(a: Animal, dt: float, pd: float) -> void:
 		a.from = p.global_position
 		if not a.young:
 			_snd("deer_bark", a.position)
+		_hooves(a)
 	if cd < 35.0 and a.state != "flee":
 		a.state = "flee"
+		_hooves(a)
 		a.t = randf_range(5, 8)
 		a.from = cr.global_position
 	var hour := fmod(G.time, 24.0)
@@ -790,6 +800,7 @@ func hurt(a: Animal, dmg: float) -> void:
 	if not a.alive:
 		return
 	a.hp -= dmg
+	Sfx.play3d("bullet_hit", a.position + Vector3.UP * 0.8 * a.scl, 0.0, randf_range(0.9, 1.1), 80.0, 5.0)
 	if a.kind == "wolf":
 		_snd("whine", a.position)
 	if a.kind == "boar":
@@ -800,6 +811,9 @@ func hurt(a: Animal, dmg: float) -> void:
 		a.lie = false
 		a.death_t = 0.0 # Sterbeanimation: einknicken, umfallen, zucken (_death_anim)
 		a.dead_side = 1.0 if randf() < 0.5 else -1.0
+		var fall_at: Vector3 = a.position
+		var fall_db := -2.0 if a.kind == "deer" else -4.0
+		get_tree().create_timer(0.85).timeout.connect(func(): Sfx.play3d("bodyfall", fall_at, fall_db, randf_range(0.85, 1.0), 60.0, 5.0))
 		if G.hunt and G.hunt.has_method("add_blood"):
 			G.hunt.add_blood(a.position.x, a.position.z, -1, 1.5)
 		if G.flow:
@@ -815,6 +829,8 @@ func hurt(a: Animal, dmg: float) -> void:
 		a.state = "flee"
 		a.t = 8.0
 		a.from = G.player.global_position
+		if a.kind == "deer":
+			_hooves(a)
 		if G.hunt and G.hunt.has_method("add_blood"):
 			G.hunt.add_blood(a.position.x, a.position.z, -1, 1.0)
 

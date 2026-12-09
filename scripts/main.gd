@@ -112,6 +112,7 @@ func _ready() -> void:
 			match str(args["menu"]):
 				"pause": G.menu.show_pause()
 				"settings": G.menu.show_settings("title")
+				"mixer": G.menu.show_mixer("pause")
 				"end":
 					for i in 40:
 						G.time += 0.5
@@ -130,6 +131,9 @@ func _ready() -> void:
 	elif G.skip_title:
 		G.skip_title = false
 		start_game(true)
+	elif args.has("mixer"): # Ton-Mischpult direkt (mit --nostory ohne Story-Regie)
+		start_game(false)
+		G.menu.show_mixer("pause")
 	else:
 		# Titelbild: Abenddämmerung am Lagerfeuer, Spiel steht still
 		G.time = 19.6

@@ -330,10 +330,19 @@ func toggle_door(open := not door_open, snd := true) -> void:
 	tw.tween_property(door_hinge, "rotation:y", DOOR_OPEN_ROT if open else 0.0, 0.5 if snd else 0.01).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT if open else Tween.EASE_IN)
 	if not snd:
 		return
-	if not open:
-		tw.tween_callback(func(): Sfx.play3d("thump", door_pos(), -2.0, 1.4, 40.0, 4.0))
-	else:
-		Sfx.play2d("click", -6.0, 0.7)
+	if not Sfx.rec.has("door_close"): # synthetisch wie früher
+		if not open:
+			tw.tween_callback(func(): Sfx.play3d("thump", door_pos(), -2.0, 1.4, 40.0, 4.0))
+		else:
+			Sfx.play2d("click", -6.0, 0.7)
+		return
+	if open:
+		Sfx.play3d("door_open", door_pos(), -4.0, randf_range(0.95, 1.05), 40.0, 4.0)
+		return
+	tw.tween_callback(func(): Sfx.play3d("door_close", door_pos(), -2.0, randf_range(0.95, 1.05), 40.0, 4.0))
+	if G.player and in_cabin(G.player.global_position): # von innen: Riegel vor
+		tw.tween_interval(0.45)
+		tw.tween_callback(func(): Sfx.play3d("door_bolt", door_pos(), -4.0, 1.0, 30.0, 3.0))
 
 func door_pos() -> Vector3:
 	return to_global(Vector3(DOOR_X, FY + 1.0, WID * 0.5))

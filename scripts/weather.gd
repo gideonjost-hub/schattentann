@@ -18,6 +18,8 @@ var wash_t := 0.0
 var rain: GPUParticles3D
 var rain_mat: StandardMaterial3D
 var rain_snd: AudioStreamPlayer
+var roof_snd: AudioStreamPlayer # Regen aufs Bauwagendach (nur mit Aufnahme)
+var _in_k := 0.0 # 0 draußen … 1 im Bauwagen (weich)
 
 func _ready() -> void:
 	G.weather = self
@@ -53,13 +55,21 @@ func _ready() -> void:
 	rain.emitting = false
 	add_child(rain)
 	# Ton: Regen-Rauschen (Schleife) + Donner
-	Sfx.streams["rain"] = Sfx._wav(Sfx._seam(Sfx._noise(3.0, 0.55, 0.35), 0.4), true)
-	Sfx.streams["thunder"] = Sfx._wav(_thunder())
+	if not Sfx.rec.has("rain"): # sonst Aufnahme (audio.gd)
+		Sfx.streams["rain"] = Sfx._wav(Sfx._seam(Sfx._noise(3.0, 0.55, 0.35), 0.4), true)
+	if not Sfx.rec.has("thunder"):
+		Sfx.streams["thunder"] = Sfx._wav(_thunder())
 	rain_snd = AudioStreamPlayer.new()
 	rain_snd.stream = Sfx.streams["rain"]
 	rain_snd.bus = "Amb"
 	rain_snd.volume_db = -60.0
 	add_child(rain_snd)
+	if Sfx.rec.has("rain_roof"):
+		roof_snd = AudioStreamPlayer.new()
+		roof_snd.stream = Sfx.streams["rain_roof"]
+		roof_snd.bus = "Amb"
+		roof_snd.volume_db = -60.0
+		add_child(roof_snd)
 
 func _thunder() -> PackedFloat32Array:
 	var a := Sfx._buf(5.0)
@@ -149,7 +159,13 @@ func _process(dt: float) -> void:
 	if G.player:
 		rain.global_position = G.player.global_position + Vector3(0, 14, 0)
 	var inside: bool = G.player != null and G.player.in_cabin
-	var vol := rk * (0.35 if inside else 1.0)
+	_in_k = move_toward(_in_k, 1.0 if inside else 0.0, dt * 2.5)
+	var vol := rk * lerpf(1.0, 0.25 if roof_snd else 0.35, _in_k)
 	if vol > 0.02 and not rain_snd.playing:
 		rain_snd.play()
-	rain_snd.volume_db = linear_to_db(maxf(0.0005, vol * 0.5))
+	rain_snd.volume_db = linear_to_db(maxf(0.0005, vol * 0.5)) + Sfx.trim("rain")
+	if roof_snd: # drinnen trommelt der Regen aufs Dach
+		var rv := rk * _in_k
+		if rv > 0.02 and not roof_snd.playing:
+			roof_snd.play()
+		roof_snd.volume_db = linear_to_db(maxf(0.0005, rv * 0.5)) - 2.0 + Sfx.trim("rain_roof")

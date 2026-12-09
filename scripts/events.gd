@@ -9,7 +9,8 @@ var night_at := -99.0 # -99 = noch nicht gewürfelt, -1 = diese Nacht nichts
 
 func _ready() -> void:
 	G.events = self
-	Sfx.streams["scream"] = Sfx._wav(_scream())
+	if not Sfx.rec.has("scream"):
+		Sfx.streams["scream"] = Sfx._wav(_scream())
 
 func _scream() -> PackedFloat32Array:
 	var a := Sfx._buf(1.4)

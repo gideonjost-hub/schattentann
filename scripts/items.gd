@@ -272,7 +272,7 @@ func fire() -> void:
 	muzzle_light.light_energy = 8.0
 	var cam: Camera3D = G.player.cam
 	Sfx.gunshot(cam.global_position)
-	get_tree().create_timer(0.5).timeout.connect(Sfx.clack)
+	get_tree().create_timer(0.5).timeout.connect(Sfx.bolt)
 	G.creature.hear_noise(G.player.global_position, 500.0, "shot")
 	var bn := G.world.get_node_or_null("Birds")
 	if bn:

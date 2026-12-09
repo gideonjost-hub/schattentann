@@ -45,6 +45,8 @@ var scroll: ScrollContainer
 var card: PanelContainer
 var card_sb: StyleBoxFlat
 const UI := preload("res://scripts/ui_style.gd")
+const Mixer := preload("res://scripts/mixer.gd")
+var _mixer: Mixer
 
 func _make_theme() -> Theme:
 	return UI.menu_theme()
@@ -100,6 +102,10 @@ func _open(sname: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	G.paused = G.running
 	_clear()
+	box.custom_minimum_size.x = 520
+	if sname != "mixer":
+		_mixer = null
+		Sfx.stop_preview()
 	card_sb.bg_color.a = 0.9
 
 func close() -> void:
@@ -293,6 +299,17 @@ func show_pause() -> void:
 		_gap()
 		_text(G.L("Entwickler-Werkzeuge (F9)", "Developer tools (F9)"), 14, Color(1.0, 0.45, 0.4))
 		G.dev.add_buttons(box)
+		_btn("Ton-Mischpult", func(): show_mixer("pause"))
+
+# ---------------- Ton-Mischpult (Entwickler) ----------------
+func show_mixer(back: String) -> void:
+	_open("mixer")
+	_back = back
+	box.custom_minimum_size.x = 860
+	_mixer = Mixer.new()
+	_mixer.build(box)
+	_gap()
+	_btn(G.L("Zurück", "Back"), _go_back)
 
 # ---------------- Ende ----------------
 func show_end(win: bool, kind: String) -> void:
@@ -333,7 +350,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		match screen:
 			"pause": close()
-			"settings", "save", "load":
+			"settings", "save", "load", "mixer":
 				G.save_settings()
 				_go_back()
 			"diff": show_title()

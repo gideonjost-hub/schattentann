@@ -379,7 +379,9 @@ func _start_intro() -> void:
 	add_child(_cam)
 	_cam.make_current()
 	_engine = AudioStreamPlayer.new()
-	_engine.stream = _engine_stream()
+	if not Sfx.streams.has("engine"): # im Ton-Mischpult sichtbar
+		Sfx.streams["engine"] = _engine_stream()
+	_engine.stream = Sfx.streams["engine"]
 	_engine.bus = "Sfx"
 	_engine.volume_db = -40.0
 	add_child(_engine)
@@ -413,7 +415,7 @@ func _intro(dt: float) -> void:
 	if _engine:
 		var near := smoothstep(0.5, 7.5, _cine_t)
 		var off := smoothstep(8.4, 9.6, _cine_t)
-		_engine.volume_db = lerpf(-34.0, -13.0, near) - 40.0 * off
+		_engine.volume_db = lerpf(-34.0, -13.0, near) - 40.0 * off + Sfx.trim("engine")
 		_engine.pitch_scale = lerpf(1.0, 1.12, near) - 0.25 * off
 	if _cine_t >= 9.2 and not flags.has("intro_fade"):
 		flags["intro_fade"] = true
@@ -827,6 +829,8 @@ func _night_sequence() -> void:
 		Sfx.play3d("thump", pk + Vector3.UP, 0.0, 0.7, 30.0, 4.0)
 		G.player.shake = 1.2)
 	at.call(19.0, func(): think(G.L("Der Wagen wackelt!", "The trailer is rocking!"), 2.5))
+	at.call(20.6, func(): _slash_tire(0.0)) # die Reifen (morgens entdeckt)
+	at.call(21.5, func(): _slash_tire(1.0))
 	at.call(22.5, func():
 		_put_creature(Vector2(pk.x - 25.0, pk.z - 20.0))
 		Sfx.snap(cr.global_position, 1.0)
@@ -834,6 +838,14 @@ func _night_sequence() -> void:
 	at.call(24.0, func(): think(G.L("… Es entfernt sich.", "… It's moving away."), 2.5))
 	at.call(27.0, func(): think(G.L("Ganz ruhig. Nur ein Tier. Schlaf weiter.", "Easy. Just an animal. Go back to sleep."), 3.5))
 	at.call(31.5, func(): _morning(true))
+
+## Zischen am Pickup in der ersten Nacht (Aufnahme; ohne sie still wie bisher)
+func _slash_tire(side: float) -> void:
+	if not Sfx.rec.has("tire"):
+		return
+	var pp: Vector3 = G.camp.pickup_home.origin + Vector3(0, 0.4, 0) + G.camp.pickup_home.basis.x * lerpf(-1.0, 1.0, side)
+	Sfx.play3d("tire", pp, -2.0, randf_range(0.9, 1.05), 60.0, 6.0)
+	G.hud.caption("tire", pp)
 
 func _morning(slept: bool) -> void:
 	_park_creature()

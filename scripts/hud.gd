@@ -198,7 +198,7 @@ func hurt(dmg: float, _from: Vector3) -> void:
 	hurt_a = minf(1.0, hurt_a + dmg / 30.0)
 
 ## Untertitel für Geräusche: „[Klopfen · vorne links · fern]“
-const CAP := {"growl": ["Knurren", "Growling"], "howl": ["Heulen", "Howling"], "knock": ["Klopfen", "Knocking"], "snap": ["Äste knacken", "Branches snapping"],
+const CAP := {"growl": ["Knurren", "Growling"], "howl": ["Heulen", "Howling"], "wolves": ["Wolfsgeheul", "Wolves howling"], "wolf_howl": ["Wolfsgeheul", "Wolf howling"], "wolf_growl": ["Knurren", "Growling"], "hooves": ["Hufgetrappel", "Hooves"], "tire": ["Zischen am Pickup", "Hissing by the pickup"], "knock": ["Klopfen", "Knocking"], "snap": ["Äste knacken", "Branches snapping"],
 	"breath": ["Schweres Atmen", "Heavy breathing"], "thump": ["Schwere Schritte", "Heavy footsteps"], "roar": ["Brüllen", "Roaring"], "crash": ["Krachen", "Crashing"], "swipe": ["Etwas fliegt auf dich zu!", "Something is flying at you!"]}
 func caption(sname: String, pos: Vector3) -> void:
 	if not CAP.has(sname) or not G.player:

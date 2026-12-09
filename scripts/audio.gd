@@ -1,9 +1,85 @@
 extends Node
-## Ton (Autoload "Sfx"): alles synthetisch beim Start erzeugt (wie audio.js), abgespielt über Godot-Audio.
-## Busse: Master / Amb (Wind, Grillen, Feuer) / Sfx (Welt + eigene Geräusche, mit Hall).
+## Ton (Autoload "Sfx"): Aufnahmen (siehe unten) oder synthetisch beim Start erzeugt (wie audio.js), abgespielt über Godot-Audio.
+## Busse: Master / Amb (Wind, Grillen, Feuer) / Sfx (Welt + eigene Geräusche, mit Hall) / Steps (eigene Schritte, fast trocken;
+## Lautstärke wie Sfx).
 
 const RATE := 22050
+## Aufnahmen (CC0, Quellen in assets/QUELLEN.md) ersetzen die synthetischen Töne gleichen Namens:
+## assets/sounds/<name>.wav (Schleifen) bzw. <name>_<n>.wav (Varianten), Schritte in assets/sounds/steps/.
+## Fehlt eine Datei, bleibt der synthetische Ton.
+const SND := "res://assets/sounds/"
+const REC_LOOPS := ["wind", "wind_storm", "rain", "crickets", "birds_amb", "fire", "lake", "engine", "generator", "rain_roof"]
+const REC_SHOTS := ["caw", "snap", "knock", "gunshot", "owl", "wings", "thunder", "wolf_howl", "wolves", "crash", "bolt", "squelch",
+	"scream", "deer_bark", "grunt", "squeal", "wood_bang", "whoosh", "impact", "reload", "clack", "dry", "shutter", "flare", "trap",
+	"place", "heart", "hurt", "click", "gen_start", "gen_stop", "door_open", "door_close", "door_bolt", "tire", "hooves",
+	"bullet_hit", "bodyfall", "whine", "bite", "wolf_growl"]
 var streams := {} # Name -> AudioStreamWAV (oder Array für Varianten)
+var rec := {} # Name -> true, wenn eine Aufnahme den Ton liefert
+## Pegel je Ton in dB (Ton-Mischpult, scripts/mixer.gd): wirkt zusätzlich zu den Lautstärken im Code auf jedes Abspielen.
+## Gespeichert in LEVELS_FILE (Abschnitt "pegel", Name = dB); fehlende Namen = 0 dB.
+const LEVELS_FILE := "res://assets/sounds/pegel.cfg"
+var levels := {}
+var _loops3d := {} # Name -> [[AudioStreamPlayer3D, Grund-dB], ...] (damit Regler sofort wirken)
+var _preview: AudioStreamPlayer
+
+func trim(sname: String) -> float:
+	return float(levels.get(sname, 0.0))
+
+func load_levels() -> void:
+	levels.clear()
+	var cf := ConfigFile.new()
+	if cf.load(LEVELS_FILE) == OK and cf.has_section("pegel"):
+		for k in cf.get_section_keys("pegel"):
+			levels[k] = float(cf.get_value("pegel", k, 0.0))
+
+## Pegel ändern (wirkt sofort; Schleifen der Umgebung setzt update_ambience jedes Bild neu)
+func set_level(sname: String, db: float) -> void:
+	var old := trim(sname)
+	if absf(db) < 0.01:
+		levels.erase(sname)
+	else:
+		levels[sname] = db
+	for e in _loops3d.get(sname, []):
+		if is_instance_valid(e[0]):
+			e[0].volume_db = float(e[1]) + db
+	if loops.has(sname) and is_instance_valid(loops[sname]):
+		loops[sname].volume_db += db - old
+	if is_instance_valid(_preview) and _preview.has_meta("sname") and _preview.get_meta("sname") == sname:
+		_preview.volume_db = float(_preview.get_meta("base")) + db
+
+## Pegel in die Projektdatei schreiben (nur beim Spielen aus dem Projekt, nicht im exportierten Spiel)
+func save_levels() -> Error:
+	var cf := ConfigFile.new()
+	var keys := levels.keys()
+	keys.sort()
+	for k in keys:
+		cf.set_value("pegel", k, snappedf(float(levels[k]), 0.5))
+	return cf.save(LEVELS_FILE)
+
+## Probehören im Mischpult: ungefähr mit der Lautstärke aus dem Spiel (aus der Nähe), Schleifen höchstens 8 s
+func preview(sname: String, base_db: float) -> void:
+	stop_preview()
+	var s := _stream(sname)
+	if s == null:
+		return
+	_preview = AudioStreamPlayer.new()
+	_preview.stream = s
+	_preview.set_meta("sname", sname)
+	_preview.set_meta("base", base_db)
+	_preview.volume_db = base_db + trim(sname)
+	_preview.bus = "Steps" if sname.begins_with("step_") else ("Amb" if sname in REC_LOOPS else "Sfx")
+	add_child(_preview)
+	_preview.play()
+	var p := _preview
+	p.finished.connect(p.queue_free)
+	get_tree().create_timer(8.0).timeout.connect(func():
+		if is_instance_valid(p):
+			p.queue_free())
+
+func stop_preview() -> void:
+	if is_instance_valid(_preview):
+		_preview.queue_free()
+	_preview = null
 var loops := {} # Name -> AudioStreamPlayer
 var rng := RandomNumberGenerator.new()
 var _seed := 1
@@ -11,13 +87,14 @@ var _seed := 1
 func _ready() -> void:
 	rng.seed = 99
 	_setup_buses()
+	load_levels()
 	var t0 := Time.get_ticks_msec()
 	_make_all()
 	print("Ton erzeugt: %d ms" % (Time.get_ticks_msec() - t0))
 	set_volumes()
 
 func _setup_buses() -> void:
-	for bn in ["Amb", "Sfx"]:
+	for bn in ["Amb", "Sfx", "Steps"]:
 		if AudioServer.get_bus_index(bn) == -1:
 			AudioServer.add_bus()
 			var i := AudioServer.bus_count - 1
@@ -31,6 +108,14 @@ func _setup_buses() -> void:
 	rv.dry = 1.0
 	rv.spread = 0.8
 	AudioServer.add_bus_effect(sfx, rv)
+	# eigene Schritte: fast trocken (im Freien hallt nichts; der große Hall oben ist für ferne Geräusche)
+	var st := AudioEffectReverb.new()
+	st.room_size = 0.2
+	st.damping = 0.85
+	st.wet = 0.04
+	st.dry = 1.0
+	st.spread = 0.5
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("Steps"), st)
 	var lim := AudioEffectHardLimiter.new()
 	AudioServer.add_bus_effect(0, lim)
 
@@ -38,6 +123,7 @@ func set_volumes() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, G.settings["vol_master"])))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Amb"), linear_to_db(maxf(0.0001, G.settings["vol_amb"])))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Sfx"), linear_to_db(maxf(0.0001, G.settings["vol_sfx"])))
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Steps"), linear_to_db(maxf(0.0001, G.settings["vol_sfx"])))
 
 # ---------------- Synthese-Bausteine ----------------
 func _wav(data: PackedFloat32Array, loop := false) -> AudioStreamWAV:
@@ -125,11 +211,18 @@ func _make_all() -> void:
 				crick[idx] += sin(t * f * TAU) * sin(t / 0.045 * PI) * (0.5 + 0.5 * sin(t * 200.0 * TAU))
 		c += rng.randf_range(0.08, 0.35) if rng.randf() < 0.7 else rng.randf_range(0.5, 0.9)
 	streams["crickets"] = _wav(crick, true)
-	# --- Schritte (je 4 Varianten) ---
+	# --- Schritte: Aufnahmen (CC0, assets/sounds/steps/<boden>_<n>.wav, siehe QUELLEN.md), sonst 4 synthetische Varianten ---
 	for surf in ["grass", "leaves", "gravel", "wood", "water"]:
 		var vs := []
-		for v in 4:
-			vs.append(_wav(_step(surf)))
+		for n in range(1, 13):
+			var path := "res://assets/sounds/steps/%s_%d.wav" % [surf, n]
+			if ResourceLoader.exists(path):
+				vs.append(load(path))
+		if vs.is_empty():
+			for v in 4:
+				vs.append(_wav(_step(surf)))
+		else:
+			rec["step_" + surf] = true
 		streams["step_" + surf] = vs
 	# --- Einzelgeräusche ---
 	streams["click"] = _wav(_env(_noise(0.04, 0.9), 0.001, 0.008))
@@ -163,6 +256,30 @@ func _make_all() -> void:
 	streams["place"] = _wav(_thud(0.25, 90.0, 0.06))
 	streams["flare"] = _wav(_env(_noise(1.2, 0.8, 0.5), 0.02, 0.6))
 	_make_more()
+	_load_recordings()
+
+func _load_recordings() -> void:
+	for n in REC_LOOPS:
+		var path: String = SND + n + ".wav"
+		if ResourceLoader.exists(path):
+			var s: AudioStreamWAV = load(path)
+			if s.loop_mode == AudioStreamWAV.LOOP_DISABLED: # Import setzt die Schleife (edit/loop_mode), sonst hier
+				s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				s.loop_begin = 0
+				s.loop_end = int(round(s.get_length() * s.mix_rate))
+			streams[n] = s
+			rec[n] = true
+	for n in REC_SHOTS:
+		var vs := []
+		var paths: Array[String] = [SND + n + ".wav"]
+		for i in range(1, 13):
+			paths.append(SND + "%s_%d.wav" % [n, i])
+		for path in paths:
+			if ResourceLoader.exists(path):
+				vs.append(load(path))
+		if not vs.is_empty():
+			streams[n] = vs[0] if vs.size() == 1 else vs
+			rec[n] = true
 
 func _step(surf: String) -> PackedFloat32Array:
 	match surf:
@@ -291,7 +408,7 @@ func play2d(name: String, db := 0.0, pitch := 1.0, bus := "Sfx") -> void:
 		return
 	var p := AudioStreamPlayer.new()
 	p.stream = s
-	p.volume_db = db
+	p.volume_db = db + trim(name)
 	p.pitch_scale = pitch
 	p.bus = bus
 	add_child(p)
@@ -304,7 +421,7 @@ func play3d(name: String, pos: Vector3, db := 0.0, pitch := 1.0, max_d := 300.0,
 		return
 	var p := AudioStreamPlayer3D.new()
 	p.stream = s
-	p.volume_db = db
+	p.volume_db = db + trim(name)
 	p.pitch_scale = pitch
 	p.bus = "Sfx"
 	p.max_distance = max_d
@@ -323,7 +440,7 @@ func loop(name: String, db: float, bus := "Amb") -> AudioStreamPlayer:
 		return loops[name]
 	var p := AudioStreamPlayer.new()
 	p.stream = streams[name]
-	p.volume_db = db
+	p.volume_db = db + trim(name)
 	p.bus = bus
 	add_child(p)
 	p.play()
@@ -333,17 +450,20 @@ func loop(name: String, db: float, bus := "Amb") -> AudioStreamPlayer:
 func loop3d(name: String, parent: Node3D, db: float, unit := 4.0, max_d := 60.0) -> AudioStreamPlayer3D:
 	var p := AudioStreamPlayer3D.new()
 	p.stream = streams[name]
-	p.volume_db = db
+	p.volume_db = db + trim(name)
 	p.bus = "Amb"
 	p.unit_size = unit
 	p.max_distance = max_d
 	parent.add_child(p)
 	p.play()
+	if not _loops3d.has(name):
+		_loops3d[name] = []
+	_loops3d[name].append([p, db])
 	return p
 
 func footstep(surf: String, pos: Vector3, crouch: bool, sprint: bool) -> void:
 	var db := -14.0 + (-6.0 if crouch else 0.0) + (3.0 if sprint else 0.0)
-	play2d("step_" + surf, db, rng.randf_range(0.9, 1.1))
+	play2d("step_" + surf, db, rng.randf_range(0.9, 1.1), "Steps")
 
 # --- Kreatur / Welt (Namen wie in audio.js) ---
 func growl(pos: Vector3) -> void: play3d("growl", pos + Vector3.UP * 2.0, 0.0, rng.randf_range(0.85, 1.05), 160.0, 8.0)
@@ -361,12 +481,32 @@ func knock(pos: Vector3, n := 3, vol := 1.0) -> void:
 	for i in n:
 		get_tree().create_timer(i * rng.randf_range(0.45, 0.7)).timeout.connect(func(): play3d("knock", pos, linear_to_db(vol), rng.randf_range(0.95, 1.05), 700.0, 30.0))
 
-## Umgebung je Tageszeit: Wind immer, Grillen nachts
+## Umgebung je Tageszeit und Wetter: Wind immer, Sturm bei Regen/Gewitter, Vögel am Tag, Grillen nachts, See in Ufernähe
+## (die letzten drei und der Sturm nur mit Aufnahmen; synthetisch gibt es einzelne Vogelrufe in _process)
 func update_ambience(night: float, in_cabin: bool) -> void:
+	var inside := -8.0 if in_cabin else 0.0
+	var hush := -30.0 if _hush_t > 0.0 else 0.0
+	var storm := 0.0
+	var wet := 0.0
+	if G.weather:
+		storm = clampf((float(G.weather.k["dark"]) - 0.2) / 0.3, 0.0, 1.0) # Regen ~0.5, Gewitter 1
+		wet = float(G.weather.k["rain"])
 	var w := loop("wind", -14.0)
-	w.volume_db = lerpf(-12.0, -16.0, night) + (-8.0 if in_cabin else 0.0)
+	w.volume_db = lerpf(-12.0, -16.0, night) + inside + trim("wind")
+	if rec.has("wind_storm"):
+		_fade("wind_storm", storm, -8.0 + inside)
+	if rec.has("birds_amb"):
+		_fade("birds_amb", (1.0 - smoothstep(0.2, 0.6, night)) * (1.0 - 0.8 * wet), -10.0 + inside + hush)
+	if rec.has("lake") and G.player:
+		var p: Vector3 = G.player.global_position
+		var d := Vector2(p.x - G.LAKE.x, p.z - G.LAKE.y).length()
+		_fade("lake", smoothstep(G.LAKE.z * 2.2, G.LAKE.z * 1.1, d), -8.0 + inside)
 	var c := loop("crickets", -60.0)
-	c.volume_db = lerpf(-60.0, -24.0, smoothstep(0.3, 0.8, night)) - (30.0 if _hush_t > 0.0 else 0.0)
+	var cdb := -18.0 if rec.has("crickets") else -24.0
+	c.volume_db = lerpf(-60.0, cdb, smoothstep(0.3, 0.8, night) * (1.0 - 0.6 * wet)) + hush + inside * 0.5 + trim("crickets")
+
+func _fade(sname: String, k: float, db: float) -> void:
+	loop(sname, -60.0).volume_db = db + linear_to_db(maxf(k, 0.001)) + trim(sname)
 
 # ---------------- Ausrüstung (M2) ----------------
 func _gunshot() -> PackedFloat32Array:
@@ -433,6 +573,12 @@ func _trap() -> PackedFloat32Array:
 
 func gunshot(pos: Vector3) -> void: play3d("gunshot", pos, 2.0, rng.randf_range(0.95, 1.05), 1200.0, 40.0)
 func clack() -> void: play2d("clack", -6.0, rng.randf_range(0.9, 1.1))
+## Kammerverschluss nach dem Schuss (Aufnahme, sonst ein Klacken)
+func bolt() -> void:
+	if rec.has("bolt"):
+		play2d("bolt", -6.0, rng.randf_range(0.97, 1.03))
+	else:
+		clack()
 func shutter() -> void: play2d("shutter", -6.0)
 func beep() -> void: play2d("beep", -14.0)
 func squelch() -> void: play2d("squelch", -12.0)
@@ -550,11 +696,21 @@ func eat_snd(pos: Vector3) -> void: play3d("eat", pos + Vector3.UP, -2.0, rng.ra
 func wood_bang(pos: Vector3) -> void: play3d("wood_bang", pos + Vector3.UP, 4.0, rng.randf_range(0.85, 1.05), 300.0, 15.0)
 func whoosh(pos: Vector3) -> void: play3d("whoosh", pos, 0.0, 1.0, 60.0, 5.0)
 func impact(pos: Vector3) -> void: play3d("impact", pos, 0.0, rng.randf_range(0.9, 1.1), 200.0, 10.0)
+## Wolfsrudel heult: Aufnahme (Rudel + eine einzelne Stimme daneben), sonst die synthetische Heul-Stimme höher
 func wolf_howl(pos: Vector3) -> void:
-	for i in 3: # Rudel: mehrere Stimmen versetzt
-		get_tree().create_timer(i * rng.randf_range(0.6, 1.4)).timeout.connect(func(): play3d("howl", pos + Vector3(rng.randf_range(-15, 15), 2, rng.randf_range(-15, 15)), 0.0, rng.randf_range(1.45, 1.75), 900.0, 35.0))
-func wolf_growl(pos: Vector3) -> void: play3d("growl", pos + Vector3.UP, -2.0, rng.randf_range(1.7, 2.0), 80.0, 6.0)
-func bite(pos: Vector3) -> void: play3d("bite", pos + Vector3.UP, 0.0, rng.randf_range(1.2, 1.5), 40.0, 4.0)
+	if rec.has("wolves"):
+		play3d("wolves", pos + Vector3.UP * 2.0, -2.0, rng.randf_range(0.95, 1.05), 900.0, 35.0)
+		if rec.has("wolf_howl"):
+			get_tree().create_timer(rng.randf_range(0.5, 2.0)).timeout.connect(func(): play3d("wolf_howl", pos + Vector3(rng.randf_range(-15, 15), 2, rng.randf_range(-15, 15)), 0.0, rng.randf_range(0.95, 1.05), 900.0, 35.0))
+		return
+	howl(pos, 1.5)
+	get_tree().create_timer(0.7).timeout.connect(func(): howl(pos + Vector3(5, 0, 3), 1.65))
+func wolf_growl(pos: Vector3) -> void:
+	if rec.has("wolf_growl"):
+		play3d("wolf_growl", pos + Vector3.UP, -2.0, rng.randf_range(0.85, 1.0), 80.0, 6.0)
+	else:
+		play3d("growl", pos + Vector3.UP, -2.0, rng.randf_range(1.7, 2.0), 80.0, 6.0)
+func bite(pos: Vector3) -> void: play3d("bite", pos + Vector3.UP, 0.0, rng.randf_range(0.9, 1.05) if rec.has("bite") else rng.randf_range(1.2, 1.5), 40.0, 4.0)
 func caw(pos: Vector3) -> void: play3d("caw", pos, -2.0, rng.randf_range(0.9, 1.1), 300.0, 15.0)
 func wings(pos: Vector3) -> void: play3d("wings", pos, -4.0, rng.randf_range(0.9, 1.1), 60.0, 5.0)
 func mimic(pos: Vector3, kind: String) -> void: play3d("mimic_" + kind, pos, 0.0, rng.randf_range(0.92, 1.0), 400.0, 20.0)
@@ -583,7 +739,7 @@ func _process(dt: float) -> void:
 		var a := rng.randf() * TAU
 		var d := rng.randf_range(r0, r1)
 		return pp + Vector3(sin(a) * d, rng.randf_range(4, 12), cos(a) * d)
-	if rng.randf() < dt * 0.3 * (1.0 - night):
+	if not rec.has("birds_amb") and rng.randf() < dt * 0.3 * (1.0 - night):
 		play3d("bird", rp.call(15.0, 50.0), -10.0, rng.randf_range(0.9, 1.15), 80.0, 6.0)
 	if rng.randf() < dt * 0.02 * night:
 		play3d("owl", rp.call(40.0, 90.0), -6.0, rng.randf_range(0.95, 1.05), 200.0, 15.0)

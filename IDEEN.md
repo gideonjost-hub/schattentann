@@ -1,6 +1,6 @@
 # Ideen und offene Punkte
 
-Stand: 5.12.2026. **Umgesetzt** ist alles außer den unten als offen markierten Punkten (Regie: `scripts/story_flow.gd`, Tiere: `scripts/wildlife.gd`).
+Stand: 9.12.2026. **Umgesetzt** ist alles außer den unten als offen markierten Punkten (Regie: `scripts/story_flow.gd`, Tiere: `scripts/wildlife.gd`).
 
 ## 1. Tiere überarbeiten (Reh, Wildschwein, Wolf)
 
@@ -96,6 +96,14 @@ Aus einem Frage-Antwort-Gespräch mit 20 Fragen (5.12.2026).
 
 - Im Spiel durchspielen und Texte, Zeiten und Abstände feinjustieren (z. B. Verfolger-Abstand 32 m, Bremse ab 22 m außerhalb der Route).
 
+## 4. Ton (erledigt, 9.12.2026)
+
+- Fast alle Geräusche sind CC0-Aufnahmen (`assets/sounds/`, Quellen in `assets/QUELLEN.md`), Pegel je Ton im Ton-Mischpult (Entwicklermodus → Pausemenü). Vom Entwickler angehört und für gut befunden.
+- Noch synthetisch: das Biest (Knurren, Heulen, Brüllen, Atmen, Schritte, Schmerz, Fressen, Wurf, Nachahmungen, Geisterfunk), Funkstimme, Piepen, Schreck-Akzent. Die Töne des Biests am besten zusammen mit seiner Überarbeitung (Punkt 2) angehen.
+- Keine Musik – die macht der Entwickler selbst.
+
 ## Außerdem offen
 
-- Grafikstufe „niedrig“ mit dem neuen Comic-Stil prüfen (Leistung auf schwächerer Hardware), siehe `steam/CHECKLISTE.md`.
+- Grafikstufe „niedrig“ mit dem Retro-Stil prüfen (Leistung auf schwächerer Hardware), siehe `steam/CHECKLISTE.md`.
+- Vor dem Release (siehe `steam/CHECKLISTE.md`): App-Icon und Startbild, Spieltest über mehrere Nächte, Godot-Exportvorlagen und GodotSteam herunterladen (nur nach Rückfrage).
+- Vorschlag für die Reihenfolge: das Biest (Grafik, KI, Töne) → Rehmodelle → Durchspielen und Feinjustieren → Release-Vorbereitung.
