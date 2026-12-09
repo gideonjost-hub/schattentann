@@ -273,6 +273,19 @@ func _apply_debug_args() -> void:
 		G.weather.set_kind(str(args["weather"]), 99.0)
 		for k in ["fog", "rain", "cloud", "dark"]:
 			G.weather.k[k] = G.weather.KINDS[G.weather.kind][k]
+	if args.has("rainvis"): # Regentropfen knallrot und dick (Test)
+		G.weather.rain_mat.albedo_color = Color(3, 0, 0, 1)
+		(G.weather.rain.draw_pass_1 as QuadMesh).size = Vector2(0.06, 0.6)
+		(G.weather.rain.process_material as ParticleProcessMaterial).emission_box_extents = Vector3(2.5, 1, 2.5) # alle Tropfen direkt über dem Spieler
+	if args.has("noshelter"): # Vergleich: alle Regenschutz-Kästen entfernen
+		for c in find_children("*", "GPUParticlesCollisionBox3D", true, false):
+			c.queue_free()
+	if args.has("shelter"): # --shelter: Regenschutz-Kasten 20×6×20 m, 12 m vor dem Spieler (Regen-Kollision prüfen)
+		var f2 := Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw))
+		var sp: Vector3 = G.player.global_position + f2 * 12.0
+		var holder := Node3D.new()
+		world.add_child(holder)
+		G.rain_shelter(holder, Vector3(20, 6, 20), sp + Vector3.UP * 3.0)
 	if args.has("prints"): # --prints: Spur des Biests quer vor dem Spieler (Fußabdrücke im Gras prüfen)
 		var pl = G.player
 		var f := Vector3(-sin(pl.yaw), 0, -cos(pl.yaw))

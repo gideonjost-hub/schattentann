@@ -29,6 +29,10 @@ func _ready() -> void:
 	rain.preprocess = 1.6
 	rain.visibility_aabb = AABB(Vector3(-30, -30, -30), Vector3(60, 60, 60))
 	rain.local_coords = false
+	# Dächer (G.rain_shelter): Tropfen fallen ~18 m/s – mit den üblichen 30 Schritten/s rutschten sie ~1 m
+	# durchs Dach, bevor die Kollision griff. 120 Schritte/s + Kollisionsradius = halbe Strichlänge.
+	rain.fixed_fps = 120
+	rain.collision_base_size = 0.35
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(22, 1, 22)

@@ -20,8 +20,8 @@ Godot: `D:\Schatten\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_cons
 - Bild: `Godot --path . -- --shot=<pfad.png> --time=14 --pos=x,z,yawGrad,pitchGrad --frames=130 [--flash] [--creature=25] [--q=mittel] [--menu=title|pause|settings|end] [--demo] [--loadslot=n]`
 - Fernansichten der Bäume neu rendern (nach Änderungen in `tree_gen.gd`): `Godot --path . --script res://tools/paint.gd`, danach `--headless --import`
 - `--nohud` blendet bei `--shot` HUD und Infokasten aus.
-- Weitere `--shot`-Optionen: `--weather=regen|nebel|gewitter` (sofort voll), `--prints` (Spur des Biests quer vor dem Spieler), `--camshot=<pfad.png>` (Wildkamera-Bild aus Spielersicht).
-- Regen (GPU-Partikel mit Kollision) endet unter Dächern nur, wo ein `G.rain_shelter(parent, size, pos)` steht (Bauwagen, Hütte, Hochsitze, Höhle) – neue Unterstände ebenso.
+- Weitere `--shot`-Optionen: `--weather=regen|nebel|gewitter` (sofort voll), `--prints` (Spur des Biests quer vor dem Spieler), `--camshot=<pfad.png>` (Wildkamera-Bild aus Spielersicht), Regen prüfen: `--rainvis` (Tropfen rot, dick, alle direkt über dem Spieler), `--noshelter` (alle Regenschutz-Kästen weg), `--shelter` (Test-Kasten 12 m voraus).
+- Regen (GPU-Partikel mit Kollision) endet unter Dächern nur, wo ein `G.rain_shelter(parent, size, pos)` steht (Bauwagen, Hütte, Hochsitze, Höhle) – neue Unterstände ebenso. Regen läuft mit `fixed_fps = 120` und `collision_base_size = 0.35`; mit den üblichen 30 Schritten/s rutschten die schnellen Tropfen ~1 m durchs Dach.
 - Fußabdrücke in der Wiese (`clues._is_grassy`): eigene Textur (helles, umgeknicktes Gras), Gras im Umkreis von 1 m liegt platt (`clues.grass_prints` → `grass.trample()` rechnet die Zelle neu).
 - Steine des Biests prallen an Wänden/Stämmen/Felsen ab (Strahl auf Ebene 2 je Bild).
 - Wildkamera-Bilder (`Look.retro_image`) und Monitore im Bauwagen sind grob gepixelt mit Palette bzw. Grünstufen und Bayer-Raster.
