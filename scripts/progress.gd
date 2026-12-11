@@ -51,8 +51,8 @@ void fragment() {
 ## Stufen nach GEMELDETEN Punkten
 func tiers() -> Array:
 	return [
-		{"at": 5, "name": G.L("Wildkamera-Paket", "Trail camera kit"), "desc": G.L("2 zusätzliche Wildkameras, 15 Patronen", "2 extra trail cameras, 15 rounds")},
-		{"at": 12, "name": G.L("Nachtsicht & Lockruf", "Night vision & lure call"), "desc": G.L("Nachtsichtgerät [N] und 2 Lockruf-Lautsprecher [9]", "Night vision goggles [N] and 2 lure-call speakers [9]")},
+		{"at": 5, "name": G.L("Wildkamera-Paket", "Trail camera kit"), "desc": G.L("2 zusätzliche Wildkameras, 15 Patronen, 2 Leuchtfackeln", "2 extra trail cameras, 15 rounds, 2 flares")},
+		{"at": 12, "name": G.L("Nachtsicht & Lockruf", "Night vision & lure call"), "desc": G.L("Nachtsichtgerät [N], 2 Lockruf-Lautsprecher [9], 2 Leuchtfackeln", "Night vision goggles [N], 2 lure-call speakers [9], 2 flares")},
 		{"at": 20, "name": G.L("Großkaliber & Fangeisen", "Big calibre & leg-hold traps"), "desc": G.L("Großkaliber-Munition (+70 % Schaden), schwere Fangeisen (halten 2,5× länger), +1 Falle", "Big-calibre ammo (+70 % damage), heavy leg-hold traps (hold 2.5× longer), +1 trap")},
 		{"at": 35, "name": G.L("Abholung", "Extraction"), "desc": G.L("Hubschrauber fliegt dich bei Morgengrauen mit allen Beweisen aus – im Funkgerät [H] anfordern", "A helicopter flies you out at dawn with all the evidence – request it on the radio [H]"), "instant": true},
 	]
@@ -65,9 +65,11 @@ func _give(g: Dictionary) -> void:
 		5:
 			G.items.counts["trailcam"] += 2
 			G.items.reserve += 15
+			G.items.counts["flare"] += 2
 		12:
 			night_vision = true
 			G.items.counts["lure"] += 2
+			G.items.counts["flare"] += 2
 		20:
 			big_caliber = true
 			heavy_trap = true
@@ -78,10 +80,10 @@ func _give(g: Dictionary) -> void:
 func pelt_goods(n: int) -> Dictionary:
 	return {"pelts": n, "name": G.L("%d Wolfsfell(e)" % n, "%d wolf pelt(s)" % n), "desc": G.L("%d Patronen" % (n * 6), "%d rounds" % (n * 6))}
 
-## Abholung: nächstes Morgengrauen (5:30), mindestens 2 Spielstunden ab jetzt
+## Abholung: nächstes Morgengrauen (5:30), mindestens 5 Spielstunden ab jetzt (sonst ruft man kurz vor Tagesanbruch und wartet nur Sekunden)
 func extraction_time() -> float:
 	var at := floorf(G.time / 24.0) * 24.0 + 5.5
-	while at < G.time + 2.0:
+	while at < G.time + 5.0:
 		at += 24.0
 	return at
 
@@ -134,9 +136,9 @@ func render_radio() -> void:
 		t += "[color=%s][b]%d[/b]  %s – %s[/color]\n      [color=#999]%s[/color]\n" % [col, tr["at"], tr["name"], st, tr["desc"]]
 	t += "\n[color=#999]%s[/color]\n" % G.L("Felle: je 6 Patronen. Gemeldete Beweise bleiben dir – du verlierst nichts.", "Pelts: 6 rounds each. Reported evidence stays yours – you lose nothing.")
 	if not pending.is_empty():
-		t += "[color=#e8c870]%s[/color]\n" % G.L("Lieferung unterwegs – an der Kiste gegen %s." % G.fmt_time(pending["at"]), "Delivery on the way – at the crate around %s." % G.fmt_time(pending["at"]))
+		t += "[color=#e8c870]%s[/color]\n" % G.L("Lieferung unterwegs – %s gegen %s." % [drop_at(), G.fmt_time(pending["at"])], "Delivery on the way – %s around %s." % [drop_at(), G.fmt_time(pending["at"])])
 	if crate.size() > 0:
-		t += "[color=#e8c870]%s[/color]\n" % G.L("Eine Lieferung steht an der Ausrüstungskiste bereit!", "A delivery is waiting at the supply crate!")
+		t += "[color=#e8c870]%s[/color]\n" % G.L("Eine Lieferung liegt %s bereit!" % drop_at(), "A delivery is waiting %s!" % drop_at())
 	if extract_ready and heli.is_empty():
 		t += "[color=#e8c870][b]%s[/b][/color]\n" % G.L("[H] Abholung anfordern – der Hubschrauber fliegt erst bei Morgengrauen (5:30). Bis dahin musst du durchhalten – und es wird wissen, dass du fliehen willst.", "[H] Request extraction – the helicopter only flies at dawn (5:30). Until then you have to hold out – and it will know that you want to flee.")
 	if not heli.is_empty():
@@ -186,6 +188,13 @@ func report() -> void:
 	Sfx.squelch()
 	Sfx.radio_voice(minf(4.0, 1.2 + radio_msg.length() / 45.0))
 	render_radio()
+
+## Lieferungen: ab Tag 2 der Story sperren Stämme die Straße – der Fahrer legt alles hinter der Sperre ab
+func _blocked() -> bool:
+	return G.flow != null and G.flow.roadblock_on()
+
+func drop_at() -> String:
+	return G.L("an der Straßensperre", "at the roadblock") if _blocked() else G.L("an der Kiste", "at the crate")
 
 func crate_label() -> String:
 	return G.L("Lieferung von George abholen!", "Collect George's delivery!") if crate.size() > 0 else ""
@@ -380,7 +389,7 @@ func objective_text() -> String:
 	if not heli.is_empty() and heli["state"] == "waiting":
 		t += "\n" + G.L("Hubschrauber gegen ", "Helicopter around ") + G.fmt_time(heli["at"])
 	if crate.size() > 0:
-		t += "\n" + G.L("Lieferung an der Kiste!", "Delivery at the crate!")
+		t += "\n" + G.L("Lieferung %s!" % drop_at(), "Delivery %s!" % drop_at())
 	if unreported() >= 3:
 		t += "\n" + G.L("%d Beweispunkte noch nicht gemeldet" % unreported(), "%d evidence points not reported yet" % unreported())
 	if G.camp and G.camp.has_method("hud_alerts"):
@@ -401,7 +410,7 @@ func _process(dt: float) -> void:
 	if not pending.is_empty() and G.time >= pending["at"]:
 		crate.append_array(pending["goods"])
 		pending = {}
-		G.note(G.L("Motorengeräusch auf der Straße... George hat eine Lieferung an die Ausrüstungskiste gebracht.", "Engine noise on the road... George has brought a delivery to the supply crate."), 8, true)
+		G.note(G.L("Motorengeräusch unten am Weg … Der Fahrer hat Georges Lieferung hinter der Straßensperre abgelegt und ist gleich wieder umgedreht.", "Engine noise down the road … The driver left George's delivery behind the roadblock and turned straight back.") if _blocked() else G.L("Motorengeräusch auf der Straße... George hat eine Lieferung an die Ausrüstungskiste gebracht.", "Engine noise on the road... George has brought a delivery to the supply crate."), 8, true)
 		Sfx.beep()
 	if G.overlay == "radio":
 		if Input.is_action_just_pressed("reload"):

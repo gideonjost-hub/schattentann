@@ -398,7 +398,7 @@ func _process(dt: float) -> void:
 ## Körpermaße für die Animation: Schrittlänge, Absenken beim Liegen, Kopfneigung beim Fressen/Trinken,
 ## Kopf-Verschiebung (Hals streckt sich nach unten), ab welcher Geschwindigkeit getrabt bzw. galoppiert wird
 const RIG := {
-	"deer": {"stride": 0.62, "drop": 0.6, "sit": 0.0, "graze": -1.45, "drink": -1.6, "hdy": -0.22, "hdz": -0.1, "trot": 2.0, "gallop": 5.5, "lie_y": 0.2},
+	"deer": {"stride": 0.55, "drop": 0.56, "sit": 0.0, "graze": -1.7, "drink": -1.85, "hdy": -0.28, "hdz": -0.12, "trot": 2.0, "gallop": 5.5, "lie_y": 0.18},
 	"boar": {"stride": 0.48, "drop": 0.24, "sit": 0.0, "graze": -0.6, "drink": -0.75, "hdy": -0.08, "hdz": -0.04, "trot": 1.5, "gallop": 5.0, "lie_y": 0.25},
 	"wolf": {"stride": 0.6, "drop": 0.36, "sit": 0.18, "graze": -0.95, "drink": -1.1, "hdy": -0.12, "hdz": -0.06, "trot": 2.2, "gallop": 6.0, "lie_y": 0.15},
 }
@@ -792,8 +792,8 @@ func hit_spheres() -> Array:
 	for a in animals:
 		if not a.alive:
 			continue
-		var h: float = {"deer": 0.95, "boar": 0.6, "wolf": 0.7}[a.kind] * a.scl
-		out.append({"center": a.position + Vector3.UP * h, "r": (0.5 if a.kind == "deer" else 0.45) * a.scl, "part": "body", "dmg": 30.0, "who": a})
+		var h: float = {"deer": 0.8, "boar": 0.6, "wolf": 0.7}[a.kind] * a.scl
+		out.append({"center": a.position + Vector3.UP * h, "r": (0.45 if a.kind == "deer" else 0.45) * a.scl, "part": "body", "dmg": 30.0, "who": a})
 	return out
 
 func hurt(a: Animal, dmg: float) -> void:

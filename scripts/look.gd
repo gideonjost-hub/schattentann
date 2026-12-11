@@ -8,7 +8,7 @@ const V := {
 	"pixel": 4.0, # 3D in 1/pixel Auflösung, scharf hochskaliert
 	"palette": 0.12, # Stärke der Rasterpunkte zwischen den Palettenfarben (PALETTE)
 	"shadow_tint": Color(0.9, 1.0, 0.98), # dunkle Töne leicht kühl
-	"light_tint": Color(1.04, 1.0, 0.92), # helle Töne leicht warm
+	"light_tint": Color(1.02, 1.0, 0.97), # helle Töne kaum warm (stärker zog Nebel und Himmel ins Beige)
 	"vignette": [0.5, 0.7],
 	"grain": [0.035, 0.06],
 	# Shader (globale Parameter): Eckpunkte rasten auf ein Raster von snap Bildpunkten ein; Texturen ohne Glättung
@@ -32,7 +32,7 @@ const V := {
 	"lamp_edge": 0.15,
 }
 
-## Feste Farbpalette (sRGB, 42 Farben, höchstens 48 = Größe im Shader): jedes Bild-Pixel nimmt die nächste Farbe,
+## Feste Farbpalette (sRGB, 45 Farben, höchstens 48 = Größe im Shader): jedes Bild-Pixel nimmt die nächste Farbe,
 ## Übergänge entstehen nur durch Rasterpunkte. Reihen: Blaugrau (Nebel, Himmel, Nacht), Grün (Gras, Laub), kühles
 ## Grün (Nadeln), Braun (Boden, Rinde, Haut), Warm (Bauwagen, Zelt, Generator, Lampenlicht), Blau (Himmel, Nacht).
 const PALETTE := [
@@ -48,29 +48,29 @@ const PALETTE := [
 	# Graugrün (Nebel, Ferne), Haut, Türkis (Pickup), Himmelsgrau
 	Color(0.1, 0.13, 0.11), Color(0.3, 0.36, 0.31), Color(0.47, 0.52, 0.49), Color(0.63, 0.67, 0.64),
 	Color(0.62, 0.43, 0.33), Color(0.86, 0.66, 0.53), Color(0.18, 0.46, 0.46), Color(0.36, 0.44, 0.53),
-	# gedämpfter Warmton (Herbstlaub im Nebel)
-	Color(0.69, 0.62, 0.53),
+	# Herbstlaub im Nebel: Olivgrau, Ocker, Rostbraun (sonst landen orange Kronen im Dunst auf dem Hautton)
+	Color(0.64, 0.64, 0.56), Color(0.55, 0.52, 0.38), Color(0.6, 0.48, 0.26), Color(0.46, 0.3, 0.16),
 ]
 
 const BAYER4 := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
 ## Wildkamera-Bild im Retro-Stil (wie der Bildfilter): Tag = nächste Palettenfarbe mit Bayer-Raster,
 ## Nacht (ir) = wenige Grünstufen. Danach scale-fach pixelig vergrößert (bleibt grob, egal wie es angezeigt wird).
-static func retro_image(img: Image, ir: bool, scale := 3) -> Image:
+static func retro_image(img: Image, ir: bool, scale := 2) -> Image:
 	img.convert(Image.FORMAT_RGB8)
 	var w := img.get_width()
 	var h := img.get_height()
-	const IR_LEVELS := 6.0
+	const IR_LEVELS := 10.0
 	for y in h:
 		for x in w:
 			var c := img.get_pixel(x, y)
 			var b: float = (float(BAYER4[(y % 4) * 4 + x % 4]) + 0.5) / 16.0 - 0.5
 			if ir:
-				var l := clampf(c.g + b / IR_LEVELS, 0.0, 1.0)
+				var l := clampf(c.g + b * 0.45 / IR_LEVELS, 0.0, 1.0)
 				l = round(l * IR_LEVELS) / IR_LEVELS
 				img.set_pixel(x, y, Color(l * 0.8, l, l * 0.76))
 			else:
-				var q := Color(c.r + b * 0.14, c.g + b * 0.14, c.b + b * 0.14)
+				var q := Color(c.r + b * 0.06, c.g + b * 0.06, c.b + b * 0.06) # schwaches Raster (0,14 war zu krisselig)
 				var best: Color = PALETTE[0]
 				var bd := 1e9
 				for p in PALETTE:

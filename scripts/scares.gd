@@ -21,11 +21,24 @@ func _visible(q: Vector2, h := 1.6) -> bool:
 func _put(cr, q: Vector2) -> void:
 	cr.global_position = Vector3(q.x, Terrain.height_at(q.x, q.y), q.y)
 
+## Auftritt: es war schon in der Nähe (start verlangt < 110 m) – die letzten Meter Spur führen von dort zum Auftrittsort
+func _arrive(cr, q: Vector2) -> void:
+	var from := Vector2(cr.global_position.x, cr.global_position.z)
+	var dir := (q - from).normalized() if from.distance_to(q) > 0.5 else Vector2(0, 1)
+	var hd := atan2(-dir.x, -dir.y)
+	if G.clues and G.clues.has_method("add_footprint"):
+		for k in 6:
+			var s := q - dir * (k * 1.1 + 0.6)
+			G.clues.add_footprint(s.x, s.y, hd, 1.0 if k % 2 == 0 else -1.0, cr.track_id)
+	_put(cr, q)
+
 func start(cr, force := "") -> bool:
 	if force == "" and (cr.phase < 1 or G.night_factor() < 0.6 or G.clock - last_scare < COOLDOWN):
 		return false
 	var p = G.player
 	if p.hp <= 0.0 or G.overlay != "":
+		return false
+	if force == "" and cr.distance_to_player() > 110.0: # kein Sprung aus der Ferne: es muss schon nah sein
 		return false
 	var kinds := ["fenster"] if p.in_cabin else (["quer", "rand", "rand"] if p.flash_on else ["quer", "rand"])
 	var kind: String = force if force != "" else kinds.pick_random()
@@ -59,7 +72,7 @@ func _stage_window(cr) -> Dictionary:
 	if cand.is_empty():
 		return {}
 	var w: Vector3 = cand.pick_random()
-	_put(cr, Vector2(w.x, w.z))
+	_arrive(cr, Vector2(w.x, w.z))
 	return {"hold": randf_range(1.2, 1.8), "wait": 14.0}
 
 func _stage_cross(cr) -> Dictionary:
@@ -72,7 +85,7 @@ func _stage_cross(cr) -> Dictionary:
 	var b := mid + r * 26.0 * side
 	if not (_dry(a) and _dry(mid) and _dry(b)) or not _visible(mid):
 		return {}
-	_put(cr, a)
+	_arrive(cr, a)
 	return {"to": b, "hold": 0.0, "wait": 7.0}
 
 func _stage_edge(cr) -> Dictionary:
@@ -80,7 +93,7 @@ func _stage_edge(cr) -> Dictionary:
 		var q := _ahead(randf_range(0.3, 0.42) * (1.0 if randf() < 0.5 else -1.0), randf_range(15, 24))
 		if not _dry(q) or not _visible(q):
 			continue
-		_put(cr, q)
+		_arrive(cr, q)
 		return {"hold": randf_range(0.5, 0.9), "wait": 12.0}
 	return {}
 

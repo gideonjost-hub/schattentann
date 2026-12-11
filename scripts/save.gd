@@ -38,12 +38,13 @@ static func collect() -> Dictionary:
 	return {
 		"v": VERSION, "saved": Time.get_datetime_string_from_system(false, true), "g": g,
 		"player": {"pos": _v3(pl.global_position), "yaw": pl.yaw, "hp": pl.hp, "battery": pl.battery},
-		"camp": {"fuel": cp.fuel, "wood": cp.wood, "pile": cp.pile, "gas": cp.gas, "gen_on": cp.gen_on, "cans": cp.cans, "cable_cut": cp.cable_cut},
+		"camp": {"fuel": cp.fuel, "wood": cp.wood, "pile": cp.pile, "gas": cp.gas, "gen_on": cp.gen_on, "cans": cp.cans, "cable_cut": cp.cable_cut, "medkits": cp.medkits},
 		"items": {"counts": it.counts, "pelts": it.pelts, "mag": it.mag, "reserve": it.reserve, "cam_num": it.cam_num, "creature_photos": it.creature_photos, "placed": placed},
 		"creature": {"hp": cr.hp, "alive": cr.alive, "anger": cr.anger, "wound": cr.wound, "pos": _v3(cr.global_position)},
 		"progress": {"reported": pr.reported, "claimed": pr.claimed, "delivered": pr.delivered, "crate": pr.crate, "night_vision": pr.night_vision,
 			"big_caliber": pr.big_caliber, "heavy_trap": pr.heavy_trap, "extract_ready": pr.extract_ready, "cams_placed": pr.cams_placed,
-			"meat_placed": pr.meat_placed, "cam_creature": pr.cam_creature},
+			"meat_placed": pr.meat_placed, "cam_creature": pr.cam_creature, "pending": pr.pending,
+			"heli_at": -1.0 if pr.heli.is_empty() else (float(pr.heli["at"]) if pr.heli.get("state", "") == "waiting" else G.time)},
 		"clues": docs,
 		"story": G.story.to_save(), "events": G.events.to_save(), "hunt": G.hunt.to_save(),
 		"flow": G.flow.to_save() if G.flow else {},
@@ -51,64 +52,127 @@ static func collect() -> Dictionary:
 		"runlog": G.runlog.to_save() if is_instance_valid(G.runlog) else {},
 	}
 
+## Schreiben: erst in <datei>.tmp, dann den alten Stand als .bak behalten und umbenennen – ein Absturz beim
+## Speichern zerstört so nie den letzten guten Stand.
 static func write(slot: int) -> bool:
-	var f := FileAccess.open(path(slot), FileAccess.WRITE)
+	var p := path(slot)
+	var tmp := p + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(JSON.stringify(collect()))
-	return true
+	var ok := f.get_error() == OK
+	f.close()
+	if not ok:
+		return false
+	var abs_p := ProjectSettings.globalize_path(p)
+	if FileAccess.file_exists(p):
+		var bak := abs_p + ".bak"
+		if FileAccess.file_exists(p + ".bak"):
+			DirAccess.remove_absolute(bak)
+		DirAccess.rename_absolute(abs_p, bak)
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), abs_p) == OK
 
-static func read(slot: int) -> Dictionary:
-	if not FileAccess.file_exists(path(slot)):
+static func _parse(p: String) -> Dictionary:
+	if not FileAccess.file_exists(p):
 		return {}
-	var d = JSON.parse_string(FileAccess.get_file_as_string(path(slot)))
-	return d if d is Dictionary and int(d.get("v", 0)) == VERSION else {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string(p))
+	if not (d is Dictionary) or not (d.get("g") is Dictionary):
+		return {}
+	var v := int(d.get("v", 0))
+	if v < 1 or v > VERSION: # aus einer neueren Spielversion: nicht anfassen
+		return {}
+	return migrate(d)
+
+## Lesen: kaputte Datei → Sicherung (.bak) versuchen
+static func read(slot: int) -> Dictionary:
+	var d := _parse(path(slot))
+	if d.is_empty():
+		d = _parse(path(slot) + ".bak")
+	return d
+
+## Ältere Spielstände auf den aktuellen Aufbau bringen (bei jeder Erhöhung von VERSION hier einen Schritt ergänzen)
+static func migrate(d: Dictionary) -> Dictionary:
+	# v1 → v2 usw.: if int(d["v"]) < 2: ... ; d["v"] = 2
+	d["v"] = VERSION
+	return d
 
 static func info(slot: int) -> String:
 	var d := read(slot)
 	if d.is_empty():
 		return G.L("– leer –", "– empty –")
 	var g: Dictionary = d["g"]
-	var dn: Array = G.DIFFS.get(g["diff"], G.DIFFS["jaeger"])["name"]
-	return G.L("Tag %d, %s · %d Beweise · %s", "Day %d, %s · %d evidence · %s") % [int(g["day"]), G.fmt_time(g["time"]), int(g["evidence"]), G.Lp(dn)]
+	var dn: Array = G.DIFFS.get(str(g.get("diff", "jaeger")), G.DIFFS["jaeger"])["name"]
+	return G.L("Tag %d, %s · %d Beweise · %s", "Day %d, %s · %d evidence · %s") % [int(g.get("day", 1)), G.fmt_time(float(g.get("time", 8.0))), int(g.get("evidence", 0)), G.Lp(dn)]
 
 static func remove(slot: int) -> void:
-	if FileAccess.file_exists(path(slot)):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path(slot)))
+	for p in [path(slot), path(slot) + ".bak"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
-## nach dem Neuaufbau der Szene anwenden
+## Speichern gesperrt (Grund) – mitten in einem Angriff oder einer geskripteten Szene würde der Stand
+## das Biest auf "Ruhe" zurücksetzen
+static func blocked() -> String:
+	var cr = G.creature
+	if cr and cr.alive and cr.state == "script": # Regie bewegt das Biest gerade (Verfolger, Hinterhalt)
+		return G.L("Jetzt nicht – gerade passiert etwas.", "Not now – something is happening.")
+	if cr and cr.alive and (cr.frenzy_on or (cr.state in ["charge", "stalk", "freeze", "throw", "scare", "trapped"] and cr.distance_to_player() < 90.0)):
+		return G.L("Nicht speichern, solange das Biest in der Nähe ist.", "Can't save while the beast is close.")
+	return ""
+
+## Schlüssel aus JSON zurück in Zahlen (JSON kennt nur Text-Schlüssel und Kommazahlen)
+static func _int_keys(v) -> Dictionary:
+	var out := {}
+	if v is Dictionary:
+		for k in v:
+			out[int(k)] = true
+	return out
+
+static func _goods(a) -> Array:
+	var out: Array = []
+	if a is Array:
+		for g in a:
+			if g is Dictionary:
+				var e: Dictionary = g.duplicate()
+				for k in ["at", "pelts"]:
+					if e.has(k):
+						e[k] = int(e[k])
+				out.append(e)
+	return out
+
+## nach dem Neuaufbau der Szene anwenden (fehlende Felder behalten den Startwert)
 static func apply(d: Dictionary) -> void:
-	var g: Dictionary = d["g"]
-	G.time = g["time"]
-	G.day = int(g["day"])
-	G.nights = int(g["nights"])
-	G.clock = g["clock"]
-	G.evidence = int(g["evidence"])
-	G.evidence_log = g["evidence_log"]
-	G.crate_ready_day = int(g["crate_ready_day"])
-	G.read_hut = g["read_hut"]
-	G.stats = g["stats"]
-	G.bearings = g["bearings"]
-	G.hut_ammo_taken = g["hut_ammo"]
+	var g: Dictionary = d.get("g", {})
+	G.time = float(g.get("time", G.time))
+	G.day = int(g.get("day", G.day))
+	G.nights = int(g.get("nights", G.nights))
+	G.clock = float(g.get("clock", G.clock))
+	G.evidence = int(g.get("evidence", G.evidence))
+	G.evidence_log = g.get("evidence_log", G.evidence_log)
+	G.crate_ready_day = int(g.get("crate_ready_day", G.crate_ready_day))
+	G.read_hut = g.get("read_hut", G.read_hut)
+	G.stats = g.get("stats", G.stats)
+	G.bearings = g.get("bearings", G.bearings)
+	G.hut_ammo_taken = g.get("hut_ammo", G.hut_ammo_taken)
 	G.marks = g.get("marks", [])
-	var p: Dictionary = d["player"]
-	var pp := _to_v3(p["pos"])
-	G.player.spawn(pp, rad_to_deg(p["yaw"]))
-	G.player.global_position = pp + Vector3.UP * 0.1
-	G.player.hp = p["hp"]
-	G.player.battery = p["battery"]
-	var c: Dictionary = d["camp"]
+	var p: Dictionary = d.get("player", {})
+	if p.has("pos"):
+		var pp := _to_v3(p["pos"])
+		G.player.spawn(pp, rad_to_deg(float(p.get("yaw", 0.0))))
+		G.player.global_position = pp + Vector3.UP * 0.1
+	G.player.hp = float(p.get("hp", G.player.hp))
+	G.player.battery = float(p.get("battery", G.player.battery))
+	var c: Dictionary = d.get("camp", {})
 	for k in c:
-		G.camp.set(k, int(c[k]) if k in ["wood", "pile", "cans"] else c[k])
-	var it: Dictionary = d["items"]
-	for k in it["counts"]:
-		G.items.counts[k] = int(it["counts"][k])
-	G.items.pelts = int(it["pelts"])
-	G.items.mag = int(it["mag"])
-	G.items.reserve = int(it["reserve"])
-	G.items.cam_num = int(it["cam_num"])
-	G.items.creature_photos = int(it["creature_photos"])
-	for o in it["placed"]:
+		G.camp.set(k, int(c[k]) if k in ["wood", "pile", "cans", "medkits"] else c[k])
+	var it: Dictionary = d.get("items", {})
+	var counts: Dictionary = it.get("counts", {})
+	for k in counts:
+		G.items.counts[k] = int(counts[k])
+	for k in ["pelts", "mag", "reserve", "cam_num", "creature_photos"]:
+		if it.has(k):
+			G.items.set(k, int(it[k]))
+	for o in it.get("placed", []):
 		var extra: Dictionary = o.duplicate()
 		if extra.has("num"):
 			extra["num"] = int(extra["num"])
@@ -119,30 +183,52 @@ static func apply(d: Dictionary) -> void:
 		if o.has("eaten"):
 			obj["eaten"] = o["eaten"]
 	var cr = G.creature
-	var cd: Dictionary = d["creature"]
-	cr.hp = cd["hp"]
-	cr.anger = int(cd["anger"])
-	cr.wound = int(cd["wound"])
-	var cpos := _to_v3(cd["pos"])
-	cr.global_position = Vector3(cpos.x, Terrain.height_at(cpos.x, cpos.z), cpos.z)
-	if not cd["alive"]:
+	var cd: Dictionary = d.get("creature", {})
+	cr.hp = float(cd.get("hp", cr.hp))
+	cr.anger = int(cd.get("anger", cr.anger))
+	cr.wound = int(cd.get("wound", cr.wound))
+	if cd.has("pos"):
+		var cpos := _to_v3(cd["pos"])
+		cr.global_position = Vector3(cpos.x, Terrain.height_at(cpos.x, cpos.z), cpos.z)
+	if not cd.get("alive", true):
 		cr.alive = false
 		cr.visible = false
 	var pr = G.progress
-	for k in d["progress"]:
-		var v = d["progress"][k]
-		pr.set(k, int(v) if k in ["reported", "cams_placed"] else v)
-	for e in d["clues"]:
+	var pd: Dictionary = d.get("progress", {})
+	for k in pd:
+		var v = pd[k]
+		match k:
+			"reported", "cams_placed":
+				v = int(v)
+			"claimed", "delivered":
+				v = _int_keys(v)
+			"crate":
+				v = _goods(v)
+			"pending":
+				if v is Dictionary and v.has("at"):
+					v = {"at": float(v["at"]), "goods": _goods(v.get("goods", []))}
+				else:
+					v = {}
+			"heli_at":
+				continue
+		pr.set(k, v)
+	if float(pd.get("heli_at", -1.0)) >= 0.0:
+		pr.request_extraction(float(pd["heli_at"]))
+	for e in d.get("clues", []):
 		var i := int(e[0])
 		if i < G.clues.list.size():
 			G.clues.list[i]["documented"] = e[1]
 			G.clues.list[i]["discovered"] = e[2]
-	G.story.from_save(d["story"])
-	G.events.from_save(d["events"])
-	G.hunt.from_save(d["hunt"])
+	if d.has("story"):
+		G.story.from_save(d["story"])
+	if d.has("events"):
+		G.events.from_save(d["events"])
+	if d.has("hunt"):
+		G.hunt.from_save(d["hunt"])
 	if G.flow and d.has("flow"):
 		G.flow.from_save(d["flow"])
-	G.weather.kind = d["weather"]["kind"]
-	G.weather.next = d["weather"]["next"]
+	var w: Dictionary = d.get("weather", {})
+	G.weather.kind = w.get("kind", G.weather.kind)
+	G.weather.next = w.get("next", G.weather.next)
 	if is_instance_valid(G.runlog):
 		G.runlog.from_save(d.get("runlog", {}))

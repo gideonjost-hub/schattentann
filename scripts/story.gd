@@ -4,13 +4,13 @@ extends Node3D
 ## Hütte → Höhle, Edwins verlassenes Lager (Seite 4) und seine Überreste im Unterschlupf (Seite 7).
 
 const PAGES := [
-	["17. Okt.", "Oct 17.", "Ich bin den Abdrücken vom Seeufer gefolgt. Heute Nacht hat jemand um Hilfe gerufen, draußen im Wald, eine Frauenstimme. Ich bin mit der Lampe hin. Da war niemand – nur Abdrücke, größer als meine. Kein Bär. Kein Mensch. Ich nenne es das Biest, mir fällt kein anderes Wort ein.\n\nIch reiße die Seiten aus und lasse sie an meiner Strecke, falls mich jemand sucht. Die Stellen markiere ich mit Absperrband.", "I followed the prints from the lake shore. Tonight someone called for help, out in the forest, a woman's voice. I went over with the lamp. There was no one – only footprints, bigger than mine. Not a bear. Not a person. I call it the Beast, I can't think of another word.\n\nI'm tearing out the pages and leaving them along my route, in case someone comes looking for me. I'm marking the spots with barrier tape."],
-	["18. Okt.", "Oct 18.", "Die Rufe kommen jede Nacht, immer aus einer anderen Richtung. Einmal klang es wie mein Klopfen am Stamm – aber falsch. Zu schnell. Wie ein Kind, das etwas nachmacht, das es nicht versteht.\n\nDas Biest meidet Feuer und grelles Licht. Eine rote Fackel hält es eine Weile auf Abstand. An mein Lagerfeuer wagt es sich nicht heran. Noch nicht.", "The calls come every night, always from a different direction. Once it sounded like my knocking on a trunk – but wrong. Too fast. Like a child copying something it doesn't understand.\n\nThe Beast avoids fire and bright light. A red flare keeps it at a distance for a while. It doesn't dare come near my campfire. Not yet."],
-	["19. Okt.", "Oct 19.", "Es hat meine Schritte nachgemacht. Ich bleibe stehen – es bleibt stehen. Ich gehe weiter – es geht weiter. Vierzig Meter hinter mir, im Dunkeln. Ich habe mich nicht umgedreht. Ich weiß nicht, ob das richtig war.\n\nEs wirft Steine. Und es versteht, was ein Gewehr ist.", "It copied my footsteps. I stop – it stops. I walk on – it walks on. Forty metres behind me, in the dark. I didn't turn around. I don't know if that was right.\n\nIt throws stones. And it understands what a rifle is."],
-	["20. Okt.", "Oct 20.", "Lager am Hang. Das Funkgerät rauscht nachts, obwohl ich es ausgeschaltet habe. Eine Stimme sagt „Hier George“. Aber George meldet sich nie nach zehn Uhr – um zehn schläft er. Ich habe nicht geantwortet.", "Camp on the slope. The radio hisses at night, even though I switched it off. A voice says 'George here'. But George never calls after ten – at ten he's asleep. I didn't answer."],
-	["21. Okt.", "Oct 21.", "Das Biest war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch.\n\nFleisch lockt es an. Hätte ich eine Falle daneben gestellt, hätte ich es vielleicht halten können.", "The Beast was in the camp while I slept. The fire stamped out, the backpack torn open, the lantern broken. All it took was the meat.\n\nMeat draws it in. If I had set a trap next to it, I might have been able to hold it."],
-	["22. Okt.", "Oct 22.", "Ich habe das Nest gesehen. Unter den Felsen am Fuß der Berge. Dort schläft es, dort heilen seine Wunden. Wer das Nest anzündet, nimmt ihm den einzigen Ort, an dem es sicher ist. Ich habe noch zwei Fackeln.", "I have seen the nest. Under the rocks at the foot of the mountains. That's where it sleeps, where its wounds heal. Whoever sets the nest on fire takes away the only place where it is safe. I have two flares left."],
-	["23. Okt.", "Oct 23.", "Es hat meinen Namen gerufen. Mit meiner Stimme. Ich stand am Eingang und habe mich selbst aus der Dunkelheit rufen hören.\n\nWenn du das liest: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.\n\n– E. K.", "It called my name. With my voice. I stood at the entrance and heard myself calling from the darkness.\n\nIf you are reading this: don't answer if someone calls you. And don't turn around if someone is walking behind you.\n\n– E. K."],
+	["17. Okt.", "Oct 17", "Ich bin den Abdrücken vom Seeufer gefolgt. Heute Nacht hat jemand um Hilfe gerufen, draußen im Wald, eine Frauenstimme. Ich bin mit der Lampe hin. Da war niemand – nur Abdrücke, größer als meine. Kein Bär. Kein Mensch. Ich nenne es das Biest, mir fällt kein anderes Wort ein.\n\nIch reiße die Seiten aus und lasse sie an meiner Strecke, falls mich jemand sucht. Die Stellen markiere ich mit Absperrband.", "I followed the prints from the lake shore. Tonight someone called for help, out in the forest, a woman's voice. I went over with the lamp. There was no one – only footprints, bigger than mine. Not a bear. Not a person. I call it the Beast, I can't think of another word.\n\nI'm tearing out the pages and leaving them along my route, in case someone comes looking for me. I'm marking the spots with barrier tape."],
+	["18. Okt.", "Oct 18", "Die Rufe kommen jede Nacht, immer aus einer anderen Richtung. Einmal klang es wie mein Klopfen am Stamm – aber falsch. Zu schnell. Wie ein Kind, das etwas nachmacht, das es nicht versteht.\n\nDas Biest meidet Feuer und grelles Licht. Eine rote Fackel hält es eine Weile auf Abstand. An mein Lagerfeuer wagt es sich nicht heran. Noch nicht.", "The calls come every night, always from a different direction. Once it sounded like my knocking on a trunk – but wrong. Too fast. Like a child copying something it doesn't understand.\n\nThe Beast avoids fire and bright light. A red flare keeps it at a distance for a while. It doesn't dare come near my campfire. Not yet."],
+	["19. Okt.", "Oct 19", "Es hat meine Schritte nachgemacht. Ich bleibe stehen – es bleibt stehen. Ich gehe weiter – es geht weiter. Vierzig Meter hinter mir, im Dunkeln. Ich habe mich nicht umgedreht. Ich weiß nicht, ob das richtig war.\n\nEs wirft Steine. Und es versteht, was ein Gewehr ist.", "It copied my footsteps. I stop – it stops. I walk on – it walks on. Forty metres behind me, in the dark. I didn't turn around. I don't know if that was right.\n\nIt throws stones. And it understands what a rifle is."],
+	["20. Okt.", "Oct 20", "Lager am Hang. Das Funkgerät rauscht nachts, obwohl ich es ausgeschaltet habe. Unter dem Rauschen eine Stimme, zu leise für Worte. Ich habe die Batterie herausgenommen. Es rauscht weiter.", "Camp on the slope. The radio hisses at night, even though I switched it off. Under the hiss a voice, too quiet for words. I took the battery out. It keeps hissing."],
+	["21. Okt.", "Oct 21", "Das Biest war im Lager, während ich geschlafen habe. Das Feuer ausgetreten, der Rucksack aufgerissen, die Laterne zerbrochen. Genommen hat es nur das Fleisch.\n\nFleisch lockt es an. Hätte ich eine Falle daneben gestellt, hätte ich es vielleicht halten können.", "The Beast was in the camp while I slept. The fire stamped out, the backpack torn open, the lantern broken. All it took was the meat.\n\nMeat draws it in. If I had set a trap next to it, I might have been able to hold it."],
+	["22. Okt.", "Oct 22", "Ich habe das Nest gesehen. Unter den Felsen am Fuß der Berge. Dort schläft es, dort heilen seine Wunden. Wer das Nest anzündet, nimmt ihm den einzigen Ort, an dem es sicher ist. Ich habe noch zwei Fackeln.", "I have seen the nest. Under the rocks at the foot of the mountains. That's where it sleeps, where its wounds heal. Whoever sets the nest on fire takes away the only place where it is safe. I have two flares left."],
+	["23. Okt.", "Oct 23", "Es hat meinen Namen gerufen. Mit meiner Stimme. Ich stand am Eingang und habe mich selbst aus der Dunkelheit rufen hören.\n\nWenn du das liest: Antworte nicht, wenn dich jemand ruft. Und dreh dich nicht um, wenn hinter dir jemand geht.\n\n– E. K.", "It called my name. With my voice. I stood at the entrance and heard myself calling from the darkness.\n\nIf you are reading this: don't answer if someone calls you. And don't turn around if someone is walking behind you.\n\n– E. K."],
 ]
 
 var found := {} # Seitenindex -> true
@@ -281,13 +281,13 @@ func notebook_text() -> String:
 		["13. Okt.", "Nachts Klopfen im Wald. Dreimal, dann Stille. Ein Specht? Nachts?"],
 		["15. Okt.", "Am Seeufer Abdrücke im Schlamm. Fünf Zehen, so lang wie mein Unterarm. Ein Bär? Hier gibt es keine Bären."],
 		["16. Okt.", "Morgen früh gehe ich raus und sehe mir das an. Gewehr geölt, Rucksack gepackt."]]
-	var en := [["Oct 3.", "Sat in the blind by the moor. Two does, one fawn. Still no sign of the buck from the stream."],
-		["Oct 6.", "Chopped wood, patched the stovepipe. George radioed: rain from Thursday."],
-		["Oct 9.", "A torn deer on the slope. Wolves, probably. Odd, though, that hardly anything was eaten."],
-		["Oct 11.", "No more game at the stream. For days now. It's never been this quiet here."],
-		["Oct 13.", "Knocking in the forest at night. Three times, then silence. A woodpecker? At night?"],
-		["Oct 15.", "Prints in the mud on the lake shore. Five toes, as long as my forearm. A bear? There are no bears here."],
-		["Oct 16.", "Tomorrow morning I'll go out and take a look. Rifle oiled, backpack packed."]]
+	var en := [["Oct 3", "Sat in the blind by the moor. Two does, one fawn. Still no sign of the buck from the stream."],
+		["Oct 6", "Chopped wood, patched the stovepipe. George radioed: rain from Thursday."],
+		["Oct 9", "A torn deer on the slope. Wolves, probably. Odd, though, that hardly anything was eaten."],
+		["Oct 11", "No more game at the stream. For days now. It's never been this quiet here."],
+		["Oct 13", "Knocking in the forest at night. Three times, then silence. A woodpecker? At night?"],
+		["Oct 15", "Prints in the mud on the lake shore. Five toes, as long as my forearm. A bear? There are no bears here."],
+		["Oct 16", "Tomorrow morning I'll go out and take a look. Rifle oiled, backpack packed."]]
 	for e in (en if G.lang == "en" else de):
 		t += "[b]%s[/b] %s\n\n" % [e[0], e[1]]
 	t += "[color=#999][i]%s[/i][/color]\n\n" % G.L("Danach fehlen ein paar Seiten – sauber herausgerissen.", "After that, a few pages are missing – neatly torn out.")
@@ -567,7 +567,7 @@ func journal_text() -> String:
 		return ""
 	var t := "[b]%s – %d/7 %s[/b]\n" % [G.L("Edwins Tagebuch", "Edwin's diary"), found.size(), G.L("Seiten", "pages")]
 	if G.read_hut:
-		t += "[i]%s[/i]\n" % G.L("Das Notizbuch aus der Hütte endet am 16. Okt. mitten im Satz. Die letzten Seiten fehlen – herausgerissen.", "The notebook from the hut ends on Oct 16 in the middle of a sentence. The last pages are missing – torn out.")
+		t += "[i]%s[/i]\n" % G.L("Das Notizbuch aus der Hütte endet am 16. Okt. Die letzten Seiten fehlen – herausgerissen.", "The notebook from the hut ends on Oct 16. The last pages are missing – torn out.")
 	var ks := found.keys()
 	ks.sort()
 	for i in ks:
@@ -583,7 +583,7 @@ func interactables() -> Array:
 		var pos := page_pos(i)
 		if absf(pos.x - pp.x) > 4.0 or absf(pos.z - pp.z) > 4.0:
 			continue
-		var lbl := G.L("Edwins Seite %d nochmal lesen" % (i + 1), "Read Edwin's page %d again" % (i + 1)) if found.has(i) else G.L("Eine Tagebuchseite – lesen", "A diary page – read")
+		var lbl := G.L("Edwins Seite %d nochmal lesen" % (i + 1), "Read Edwin's page %d again" % (i + 1)) if found.has(i) else G.L("Eine Tagebuchseite – lesen", "Read the diary page")
 		out.append({"pos": pos, "label": lbl, "use": take_page.bind(i)})
 	if not camp_found and camp_pos.distance_to(pp) < 5.0:
 		out.append({"pos": camp_pos, "label": G.L("Verlassenes Lager untersuchen", "Examine abandoned camp"), "r": 3.5, "use": func():

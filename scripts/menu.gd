@@ -290,7 +290,10 @@ func show_pause() -> void:
 	_text(G.L("Tag %d, %s · %d Beweise", "Day %d, %s · %d evidence") % [G.day, G.fmt_time(fmod(G.time, 24.0)), G.evidence], 17)
 	_gap()
 	_btn(G.L("Weiter", "Resume"), close)
-	_btn(G.L("Spiel speichern", "Save game"), func(): show_slots(true, "pause"))
+	var why: String = SaveGame.blocked()
+	_btn(G.L("Spiel speichern", "Save game"), func(): show_slots(true, "pause"), why == "")
+	if why != "":
+		_text(why, 14)
 	_btn(G.L("Spiel laden", "Load game"), func(): show_slots(false, "pause"))
 	_btn(G.L("Einstellungen", "Settings"), func(): show_settings("pause"))
 	_btn(G.L("Hauptmenü", "Main menu"), func(): G.main.to_title())
@@ -318,16 +321,25 @@ func show_end(win: bool, kind: String) -> void:
 	var tw := create_tween()
 	tw.tween_property(bg, "color", Color(0.01, 0.01, 0.01, 0.9), 3.0)
 	var T := {
-		"kill": [G.L("Das Biest ist tot.", "The Beast is dead."), G.L("Im Morgengrauen liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise.", "At dawn it lies between the firs, bigger than any animal you have ever seen. No one in the valley will believe you. But you have the evidence.")],
+		"kill": [G.L("Das Biest ist tot.", "The Beast is dead."), G.L("%s liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise.", "%s it lies between the firs, bigger than any animal you have ever seen. No one in the valley will believe you. But you have the evidence.")],
 		"escape": [G.L("Entkommen – mit den Beweisen.", "Escaped – with the evidence."), G.L("Der Hubschrauber hebt ab. Unter dir versinkt der Schattentann im Nebel, und für einen Moment glaubst du, zwischen den Stämmen zwei helle Augen zu sehen. In deinem Rucksack: %d Beweispunkte, Fotos, Abdrücke, Haare. Es lebt noch. Aber jetzt weiß die Welt davon." % G.evidence, "The helicopter lifts off. Below you the Schattentann sinks into the fog, and for a moment you think you see two pale eyes between the trunks. In your backpack: %d evidence points, photos, casts, hair. It is still alive. But now the world knows." % G.evidence)],
-		"demo": [G.L("Ende der Demo", "End of the demo"), G.L("Du hast zwei Nächte im Schattentann überlebt. Im Vollspiel geht es weiter: Edwins ganze Geschichte, die Höhle, das Nest, die Abholung – oder die Jagd bis zum Ende. Wenn dir die Demo gefallen hat, setz Schattentann auf deine Steam-Wunschliste.", "You survived two nights in the Schattentann. The full game goes on: Edwin's whole story, the cave, the nest, the extraction – or the hunt to the very end. If you enjoyed the demo, add Schattentann to your Steam wishlist.")],
+		"demo": [G.L("Ende der Demo", "End of the demo"), G.L("Du hast drei Nächte im Schattentann überlebt. Im Vollspiel geht es weiter: Edwins ganze Geschichte, die Höhle, das Nest, die Abholung – oder die Jagd bis zum Ende. Wenn dir die Demo gefallen hat, setz Schattentann auf deine Steam-Wunschliste.", "You survived three nights in the Schattentann. The full game goes on: Edwin's whole story, the cave, the nest, the extraction – or the hunt to the very end. If you enjoyed the demo, add Schattentann to your Steam wishlist.")],
 		"death": [G.L("Der Wald hat dich geholt.", "The forest took you."), G.L("Man findet später nur dein Camp. Das Feuer ist aus, die Wildkameras zerschlagen. Im Schlamm daneben: Abdrücke, fast fünfzig Zentimeter lang.", "Later they only find your camp. The fire is out, the trail cameras smashed. In the mud next to it: footprints, almost fifty centimetres long.")],
 	}
 	var t: Array = T.get(kind, T["death"])
 	var body: String = t[1]
+	if kind == "kill":
+		var h := fmod(G.time, 24.0)
+		var when: String = G.L("Im Schein der Taschenlampe", "In the beam of your flashlight")
+		if h >= 5.0 and h < 8.0: when = G.L("Im Morgengrauen", "At dawn")
+		elif h >= 8.0 and h < 18.0: when = G.L("Im fahlen Tageslicht", "In the pale daylight")
+		elif h >= 18.0 and h < 21.0: when = G.L("In der Dämmerung", "At dusk")
+		body = body % when
 	var pages: int = G.story.found.size() if G.story else 0
-	if G.story and G.story.remains_found:
+	if G.story and G.story.remains_found and win:
 		body += G.L(" Edwins Hut hast du mitgenommen. Seine Familie wird endlich wissen, was geschah.", " You took Edwin's hat with you. His family will finally know what happened.")
+	elif G.story and G.story.remains_found:
+		body += G.L(" Edwins Hut steckt in deinem Rucksack. Jetzt bringt ihn niemand mehr nach Hause.", " Edwin's hat is in your backpack. Now no one will bring it home.")
 	elif pages >= 4:
 		body += G.L(" Was mit Edwin geschehen ist, ahnst du aus seinen Seiten. Gefunden hast du ihn nicht.", " From his pages you can guess what happened to Edwin. You never found him.")
 	_gap(40)

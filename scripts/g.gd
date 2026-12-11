@@ -23,11 +23,12 @@ var LAIR_SPOTS := [
 ]
 var lair := {"x": 238.0, "z": -238.0, "index": 0}
 
-## Schwierigkeitsgrade: Schaden an dir, Leben der Kreatur, Feuerverbrauch, Versatz der Beweis-Schwellen, Angriffspause
+## Schwierigkeitsgrade: Schaden an dir, Leben der Kreatur, Feuerverbrauch, Versatz der Beweis-Schwellen, Angriffspause,
+## night_lag: Mindestphase = Nächte − night_lag (Wanderer erreicht Phase 3 erst nach 5 Nächten, Albtraum nach 3)
 var DIFFS := {
-	"wanderer": {"name": ["Wanderer", "Hiker"], "desc": ["Mehr Luft zum Erkunden: weniger Schaden, Feuer hält länger, es wird später aggressiv.", "More room to explore: less damage, the fire lasts longer, it gets aggressive later."], "dmg": 0.65, "hp": 0.8, "fire": 0.8, "phase": 5, "cool": 1.3},
-	"jaeger": {"name": ["Jäger", "Hunter"], "desc": ["So ist es gedacht.", "The way it is meant to be played."], "dmg": 1.0, "hp": 1.0, "fire": 1.0, "phase": 0, "cool": 1.0},
-	"albtraum": {"name": ["Albtraum", "Nightmare"], "desc": ["Es trifft härter, hält mehr aus und wird früher wütend. Das Feuer frisst Holz.", "It hits harder, takes more punishment and gets angry sooner. The fire eats wood."], "dmg": 1.35, "hp": 1.25, "fire": 1.2, "phase": -3, "cool": 0.75},
+	"wanderer": {"name": ["Wanderer", "Hiker"], "desc": ["Mehr Luft zum Erkunden: weniger Schaden, Feuer hält länger, es wird später aggressiv.", "More room to explore: less damage, the fire lasts longer, it gets aggressive later."], "dmg": 0.65, "hp": 0.8, "fire": 0.8, "phase": 5, "cool": 1.3, "night_lag": 2},
+	"jaeger": {"name": ["Jäger", "Hunter"], "desc": ["So ist es gedacht.", "The way it is meant to be played."], "dmg": 1.0, "hp": 1.0, "fire": 1.0, "phase": 0, "cool": 1.0, "night_lag": 1},
+	"albtraum": {"name": ["Albtraum", "Nightmare"], "desc": ["Es trifft härter, hält mehr aus und wird früher wütend. Das Feuer frisst Holz.", "It hits harder, takes more punishment and gets angry sooner. The fire eats wood."], "dmg": 1.35, "hp": 1.25, "fire": 1.2, "phase": -3, "cool": 0.75, "night_lag": 0},
 }
 
 # ---------- Sprache ----------
@@ -149,6 +150,12 @@ func night_factor() -> float:
 	if t >= 12.0:
 		return smoothstep(19.0, 22.0, t)
 	return 1.0 - smoothstep(4.5, 6.5, t)
+
+## Tag 1 der Story läuft langsamer (64 statt 40 s je Spielstunde bis 18 Uhr) – sonst blieb für Camp, Jagd und Hütte kaum Zeit
+func clock_rate() -> float:
+	if flow != null and flow.scripted() and day <= 1 and fmod(time, 24.0) < 18.0:
+		return 1.0 / 1.6
+	return 1.0
 
 func advance_time(dt: float) -> void:
 	var prev := time

@@ -115,6 +115,7 @@ func run() -> void:
 	check("Lieferung ausgepackt (+2 Wildkameras)", G.items.counts["trailcam"] == cams + 2)
 	# 5) Schuss trifft die Kreatur
 	cr.global_position = Vector3(-20, Terrain.height_at(-20, 95), 95)
+	cr.set_state("freeze", {"t": 999.0, "next": "leave"}) # steht still – sonst lief es zwischen Zielen und Schuss weg
 	pl.spawn(Vector3(-20, 0, 110), 0.0)
 	await frames(3)
 	look_at_point(cr.chest_marker.global_position)
@@ -137,6 +138,12 @@ func run() -> void:
 	var trap: Dictionary = G.items.spawn_placed("trap", cr.global_position + Vector3(0.3, 0, 0), 0.0)
 	await frames(3)
 	check("Falle hält die Kreatur", cr.state == "trapped" and not trap["armed"], cr.state)
+	var hp_t: float = cr.hp
+	cr.encounter_dmg = cr.max_hp # wäre sonst sofort Flucht
+	cr.take_damage(20.0, "chest")
+	check("Gefangen: Treffer ohne Ausbruch", cr.state == "trapped", cr.state)
+	cr.hp = hp_t
+	cr.encounter_dmg = 0.0
 	# 8) Fackel, Köder, Karte, Tagebuch
 	G.items.select(5)
 	var fl: int = G.items.counts["flare"]
@@ -250,6 +257,17 @@ func run() -> void:
 	await frames(10)
 	check("Auf dem Hochsitz", pl.elevated, "y %.1f / %.1f" % [pl.global_position.y, hu.stands[0]["y0"]])
 	await shot("m3_stand")
+	# Biest rüttelt am Hochsitz
+	var sft: Vector3 = hu.stands[0]["foot"]
+	cr.global_position = Vector3(sft.x + 7.0, Terrain.height_at(sft.x + 7.0, sft.z), sft.z)
+	cr.set_state("charge")
+	var sw := 0
+	while int(hu.stands[0]["shakes"]) < 1 and sw < 360 and pl.elevated:
+		await frames(1)
+		sw += 1
+	check("Biest rüttelt am Hochsitz", int(hu.stands[0]["shakes"]) >= 1, "%d Bilder, Zustand %s" % [sw, cr.state])
+	cr.set_state("roam")
+	pl.hp = 100.0
 	hu.climb(hu.stands[0], false)
 	await frames(3)
 	# Blut + Nest
@@ -290,6 +308,13 @@ func run() -> void:
 	cr.set_state("roam")
 	cr.global_position = pl.global_position + Vector3(0, 0, 200) # vom letzten Schreckmoment weg, außer Sicht
 	var wok: bool = cr._start_watch(false)
+	var on_foot: bool = cr.data.get("step", "") == "go" # von weit weg: läuft hin statt zu springen
+	var far: float = cr.global_position.distance_to(cr.data.get("spot", cr.global_position))
+	check("Biest läuft zum Beobachten (kein Sprung)", wok and on_foot and far > 50.0, "%.0f m bis zum Platz" % far)
+	if on_foot: # für den Rest der Prüfung gleich dort hinstellen
+		cr._place_watch(cr.data["spot"])
+		cr.data["step"] = "wait"
+		cr.data["until"] = cr.state_time + 20.0
 	var wd: float = cr.distance_to_player()
 	var hidden_first: bool = not cr.player_sees()
 	look_at_point(cr.head_marker.global_position)
@@ -297,11 +322,161 @@ func run() -> void:
 	var noticed: bool = cr.state == "watch" and cr.data.get("step", "") == "seen"
 	await get_tree().create_timer(3.0).timeout
 	check("Biest beobachtet", wok and hidden_first and noticed and cr.state != "watch", "%.0f m, verdeckt %s, bemerkt %s, danach %s" % [wd, hidden_first, noticed, cr.state])
+	# Hinterhalt beim falschen Treffen: mehrere Angriffe hintereinander (Spieler bleibt stehen)
+	if G.flow:
+		var hp_a: float = 1000.0
+		pl.hp = hp_a
+		var fpos: Vector3 = pl.global_position + Vector3(0, 0, -15)
+		G.flow.fake = {"state": "called", "x": fpos.x, "z": fpos.z, "night": G.nights}
+		G.flow._ambush()
+		var raging := false
+		var hits := 0
+		var last_hp: float = pl.hp
+		for i in 400:
+			await get_tree().create_timer(0.1).timeout
+			raging = raging or cr.frenzy_on
+			if pl.hp < last_hp - 0.5:
+				hits += 1
+			last_hp = pl.hp
+			if cr.state == "leave":
+				break
+		check("Hinterhalt mit Raserei", raging and hits >= 2, # einer der Angriffe kann ein Steinwurf sein, der danebengeht
+			 "%d Treffer, %.0f Schaden, danach %s" % [hits, hp_a - pl.hp, cr.state])
+		check("Fund an der Fichte (Edwins Funkgerät)", is_instance_valid(G.flow._fake_find))
+		pl.hp = 100.0
+	# Heilung: Verbandskasten im Bauwagen, Erholung am Feuer bis 60
+	G.camp.medkits = 1
+	pl.hp = 40.0
+	G.camp._use_medkit()
+	check("Verbandskasten +35", absf(pl.hp - 75.0) < 0.5 and G.camp.medkits == 0, "%.0f, noch %d" % [pl.hp, G.camp.medkits])
+	pl.global_position = Vector3(G.CAMP.x + 3.0, Terrain.height_at(G.CAMP.x + 3.0, G.CAMP.y + 3.0) + 0.1, G.CAMP.y + 3.0)
+	pl.hp = 30.0
+	pl.last_hurt = -99.0
+	cr.global_position = Vector3(G.CAMP.x + 250.0, 0, G.CAMP.y)
+	cr.set_state("rest")
+	await get_tree().create_timer(3.0).timeout
+	check("Erholung am Feuer", pl.hp > 30.5 and pl.hp <= 60.0, "%.1f · running %s paused %s over %s overlay %s treepause %s camp %s frozen %s" % [pl.hp, G.running, G.paused, G.over, G.overlay, get_tree().paused, pl.in_camp, pl.frozen])
+	# ab Phase 3 bricht die Bauwagentür beim dritten Ansturm auf
+	var ang0: int = cr.anger
+	cr.anger = 3
+	cr.compute_phase()
+	pl.global_position = G.camp.cabin.to_global(Vector3(0.0, G.camp.cabin.FY + 0.05, 0.0))
+	G.camp.toggle_door(false, false)
+	await frames(3)
+	var dout: Vector3 = G.camp.cabin.door_outside
+	cr.global_position = Vector3(dout.x + 6.0, Terrain.height_at(dout.x + 6.0, dout.z), dout.z)
+	cr.door_bangs = 2
+	cr.set_state("charge")
+	var dw := 0
+	while not G.camp.cabin.door_open and dw < 400:
+		await frames(1)
+		dw += 1
+	check("Phase 3: Tür bricht auf", G.camp.cabin.door_open and pl.in_cabin, "%d Bilder, Phase %d, im Wagen %s" % [dw, cr.phase, pl.in_cabin])
+	cr.anger = ang0
+	cr.set_state("roam")
+	pl.hp = 100.0
+	G.camp.toggle_door(false, false)
+	await frames(3)
+	# Sabotage: ohne Feuer reißt es das Generatorkabel heraus
+	var fuel0: float = G.camp.fuel
+	var gen0: bool = G.camp.gen_on
+	G.camp.fuel = 0.0
+	G.camp.gen_on = true
+	var gpos: Vector3 = G.camp.gen_pos
+	cr.global_position = Vector3(gpos.x + 9.0, Terrain.height_at(gpos.x + 9.0, gpos.z), gpos.z)
+	cr.set_state("sabotage")
+	var sbw := 0
+	while not G.camp.cable_cut and sbw < 600:
+		await frames(1)
+		sbw += 1
+	check("Biest reißt Generatorkabel heraus", G.camp.cable_cut and not G.camp.has_power(), "%d Bilder, %s, %.1f m vom Generator" % [sbw, cr.state, Vector2(cr.global_position.x - gpos.x, cr.global_position.z - gpos.z).length()])
+	G.camp._use_gen()
+	check("Kabel flicken", not G.camp.cable_cut)
+	G.camp.fuel = fuel0
+	G.camp.gen_on = gen0
+	cr.set_state("roam")
+	# ---------- Story-Mittelteil ----------
+	if G.flow:
+		var sf = G.flow
+		var step0: String = sf.step
+		sf.step = "free"
+		# George reagiert per Funk auf einen Fund, die Zeilen landen im Tagebuch
+		G.time = floorf(G.time / 24.0) * 24.0 + 10.0
+		G.story.camp_found = true
+		sf.flags.erase("n_camp")
+		sf._news_tick(1.1)
+		var waiting: bool = "camp" in sf.pending_news()
+		G.hud.say_clear()
+		var took: bool = sf.on_radio()
+		var logged := false
+		for s in G.hud.say_log.slice(0, 6):
+			if str(s["text"]).contains(G.L("Lager", "camp")):
+				logged = true
+		check("George reagiert auf Edwins Lager (Funk + Tagebuch)", waiting and took and str(sf.flags.get("n_camp", "")) == "done" and logged)
+		G.hud.say_clear()
+		sf._then = Callable()
+		# Straßensperre: Lieferung liegt dort, nicht an der Kiste im Camp
+		sf.build_roadblock()
+		G.progress.crate.append({"name": "Test", "desc": "", "pelts": 0})
+		var at_block := false
+		for c in sf.interactables():
+			if (c["pos"] as Vector3).distance_to(sf.drop_pos) < 1.5:
+				at_block = true
+		var camp_lbl: String = G.camp._crate_label()
+		check("Straßensperre: Lieferung an der Sperre", sf.roadblock_on() and at_block and camp_lbl != G.progress.crate_label())
+		G.progress.crate.clear()
+		sf._block.queue_free()
+		sf._block = null
+		# nachts schlafen: Tür zu, im Wagen, Biest weit weg → 6:30 am nächsten Morgen
+		cr.global_position = Vector3(G.CAMP.x + 300.0, 0, G.CAMP.y)
+		cr.set_state("rest")
+		pl.global_position = G.camp.cabin.to_global(Vector3(0.0, G.camp.cabin.FY + 0.05, 0.0))
+		G.camp.toggle_door(false, false)
+		G.time = floorf(G.time / 24.0) * 24.0 + 23.0
+		var day0: int = G.day
+		await frames(3)
+		var why: String = sf.sleep_block()
+		sf.sleep_free(false)
+		await get_tree().create_timer(2.0).timeout
+		check("Nachts schlafen bis zum Morgen", why == "" and G.day == day0 + 1 and absf(fmod(G.time, 24.0) - 6.5) < 0.05 and not pl.frozen, "%s · Tag %d → %d, %s" % [why, day0, G.day, G.fmt_time(G.time)])
+		G.hud.say_clear()
+		# Nachtereignis „licht“: Lampe blinkt SOS, aus der Nähe nur Abdrücke
+		G.time = floorf(G.time / 24.0) * 24.0 + 23.0
+		pl.spawn(Vector3(-20, 0, 60), 0.0)
+		await frames(3)
+		G.events.night_event("licht")
+		var sos_on: bool = is_instance_valid(G.events._sos)
+		if sos_on:
+			var sp: Vector3 = G.events._sos.global_position
+			pl.spawn(sp + Vector3(8, 0, 0), 0.0)
+			await frames(4)
+		check("Nachtereignis SOS-Lampe", sos_on and not is_instance_valid(G.events._sos))
+		G.hud.say_clear()
+		sf.step = step0
 	# ---------- M4: Speichern ----------
 	var SG = load("res://scripts/save.gd")
 	var ev_s: int = G.evidence
 	check("Speichern", SG.write(9))
 	var sd: Dictionary = SG.read(9)
 	check("Spielstand lesbar", not sd.is_empty() and int(sd["g"]["evidence"]) == ev_s and sd["items"]["placed"].size() == G.placed.size() and sd["story"]["found"].size() == 1, SG.info(9))
+	# Laden: Zahlen-Schlüssel, Lieferung unterwegs und Hubschrauber überstehen JSON
+	var prg = G.progress
+	var keep := [prg.claimed.duplicate(), prg.delivered.duplicate(), prg.pending.duplicate(true)]
+	prg.claimed = {5: true}
+	prg.delivered = {5: true}
+	prg.pending = {"at": G.time + 1.0, "goods": [{"at": 12, "name": "x", "desc": "y"}]}
+	SG.write(9)
+	var ld: Dictionary = SG.read(9)
+	prg.claimed = {}
+	prg.delivered = {}
+	prg.pending = {}
+	SG.apply({"v": 1, "g": {}, "progress": ld["progress"]})
+	check("Laden: Lieferstufen und Lieferung", prg.claimed.has(5) and prg.delivered.has(5) and not prg.pending.is_empty() and prg.pending["goods"][0]["at"] is int, "%s / %s" % [prg.claimed, prg.pending])
+	SG.write(9) # zweiter Stand: der erste wird zur Sicherung
+	check("Sicherung (.bak)", FileAccess.file_exists(SG.path(9) + ".bak"))
+	prg.claimed = keep[0]
+	prg.delivered = keep[1]
+	prg.pending = keep[2]
+	SG.remove(9)
 	print("Selbsttest fertig: %d Fehler" % fails)
 	get_tree().quit()

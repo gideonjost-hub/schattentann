@@ -10,7 +10,7 @@
 
 **DE**
 
-George schickt dich in den Schattentann. Revierförster Edwin ist seit Wochen verschwunden, Jäger finden zerrissene Rehe, Wanderer erzählen von einer großen, aufrechten Gestalt zwischen den Stämmen.
+Ein paar Tage Jagd im Schattentann, nur du, dein Camp und George am Funk. Doch der Jäger Edwin meldet sich seit Tagen nicht mehr, im Wald liegen zerrissene Rehe, Wanderer erzählen von einer großen, aufrechten Gestalt zwischen den Stämmen.
 
 Tagsüber erkundest du den Wald: Du folgst Spuren, fotografierst Risse und Abdrücke, stellst Wildkameras an Wildwechseln auf und meldest deine Funde per Funk. Jeder Beweis bringt dir bessere Ausrüstung – Nachtsicht, schwereres Kaliber, stärkere Fallen.
 
@@ -21,13 +21,13 @@ Nachts wird es still. Das Feuer im Camp hält es auf Abstand, solange du Holz na
 - Beweise sammeln: Fotos, Wildkameras, Haarproben, Gipsabdrücke, Blutproben
 - Edwins Geschichte: sein Notizbuch, sieben herausgerissene Seiten, sein letztes Lager
 - Rehe, Wildschweine und Wolfsrudel – Fleisch ist der beste Köder
-- Hochsitze, Bärenfallen, Leuchtfackeln, Lockrufe, Klopfholz
+- Hochsitze, Fangeisen, Leuchtfackeln, Lockrufe, Klopfholz
 - Zwei Wege zum Ende: genug Beweise für die Abholung – oder die Jagd
 - Drei Schwierigkeitsgrade, Deutsch und Englisch
 
 **EN**
 
-George sends you into the Schattentann. Hunter Edwin has not called in for days, hunters find deer torn apart, hikers talk about a large, upright figure between the trunks.
+A few days of hunting in the Schattentann – just you, your camp and George on the radio. But Edwin, a hunter up north, has not called in for days, deer lie torn apart in the woods, hikers talk about a large, upright figure between the trunks.
 
 By day you explore the forest: follow tracks, photograph kills and footprints, set up trail cameras at game trails and report your findings by radio. Every piece of evidence earns you better gear – night vision, a heavier calibre, stronger traps.
 
@@ -38,7 +38,7 @@ At night the forest goes quiet. The campfire keeps it at a distance as long as y
 - Gather evidence: photos, trail cameras, hair samples, plaster casts, blood samples
 - Edwin's story: his notebook, seven torn-out pages, his last camp
 - Deer, wild boar and wolf packs – meat is the best bait
-- Hunting stands, bear traps, flares, lure calls, knocking stick
+- Hunting stands, leg-hold traps, flares, lure calls, knocking stick
 - Two ways to the end: enough evidence for extraction – or the hunt
 - Three difficulty levels, German and English
 
@@ -59,7 +59,7 @@ Horror · Survival Horror · Hunting · Exploration · Open World · First-Perso
 ## Preis
 
 4,99 € / 4,99 $ (Steam-Preisvorschlag für andere Regionen übernehmen).
-Demo: separates Demo-App auf Steam (Export-Vorlage „Windows Demo“), endet am Morgen von Tag 3.
+Demo: separates Demo-App auf Steam (Export-Vorlage „Windows Demo“), endet am Morgen von Tag 4, nach der dritten Nacht.
 
 ## Bilder, die Steam verlangt
 

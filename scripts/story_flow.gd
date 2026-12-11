@@ -63,7 +63,10 @@ func objective() -> String:
 			return t
 		"wait": return G.L("Zurück ins Camp, bevor es dunkel wird\n– im Bauwagen ausruhen, bis George sich meldet", "Back to camp before it gets dark\n– rest in the trailer until George calls")
 		"call18": return G.L("Zurück ins Camp, bevor es dunkel wird", "Back to camp before it gets dark")
-		"hut": return G.L("Schau bei Edwins Hütte vorbei – der Straße nach Norden folgen", "Check on Edwin's hut – follow the road north")
+		"hut":
+			if flags.has("hut_in"):
+				return G.L("Sieh dich in Edwins Hütte um – auf dem Tisch liegt sein Notizbuch [E]", "Look around Edwin's hut – his notebook is on the table [E]")
+			return G.L("Schau bei Edwins Hütte vorbei – der Straße nach Norden folgen", "Check on Edwin's hut – follow the road north")
 		"return": return G.L("Zurück ins Camp", "Back to camp")
 		"report1": return G.L("Melde George, dass Edwin nicht da ist (Funkgerät)", "Tell George that Edwin isn't there (radio)")
 		"sleep": return G.L("Schlaf im Bauwagen – Tür zu, dann auf die Pritsche [E]", "Sleep in the trailer – shut the door, then the cot [E]")
@@ -78,6 +81,8 @@ func _tick(done: bool) -> String:
 func radio_label() -> String:
 	if step in ["call1", "report1", "call_d2", "report_d2"] or fake.get("state", "") == "debrief":
 		return G.L("Funkgerät: George rufen", "Radio: call George")
+	if step == "free" and _george_awake() and not pending_news().is_empty():
+		return G.L("Funkgerät: George erzählen, was los ist", "Radio: tell George what happened") if (pending_news()[0] not in NEWS_GEORGE) else G.L("Funkgerät: George will dich sprechen", "Radio: George wants to talk to you")
 	return ""
 
 func map_marks() -> Array:
@@ -90,10 +95,14 @@ func map_marks() -> Array:
 		out.append({"x": hunt_spot.x, "z": hunt_spot.y, "text": G.L("Rehe", "Deer")})
 	if fake.get("state", "") == "called":
 		out.append({"x": float(fake["x"]), "z": float(fake["z"]), "text": "?"})
+	if roadblock_on() and G.progress.crate.size() > 0:
+		out.append({"x": drop_pos.x, "z": drop_pos.z, "text": G.L("Lieferung", "Delivery")})
 	return out
 
 func interactables() -> Array:
 	var out := []
+	if roadblock_on() and G.progress.crate.size() > 0:
+		out.append({"pos": drop_pos + Vector3.UP * 0.6, "label": G.progress.crate_label(), "use": func(): G.progress.collect_delivery(), "r": 3.0})
 	if step in ["", "wood", "fire", "gen", "crate", "call1"] or _sticks_taken() < sticks.size():
 		for s in sticks:
 			if not s["taken"]:
@@ -151,7 +160,7 @@ func go(s: String) -> void:
 			if ns != null:
 				var sp: Vector3 = ns["pos"]
 				var sv := Vector2(sp.x, sp.z)
-				think(G.L("Da drüben am Waldrand im %s steht Reisig zum Trocknen. Das nehme ich." % _dir_word(sv), "Over there at the forest edge to the %s there is brushwood stacked to dry. I will take that." % _dir_word(sv, true)))
+				think(G.L("Da drüben am Waldrand im %s steht Reisig zum Trocknen. Das nehme ich." % _dir_word(sv), "Over there at the forest edge to the %s there is brushwood stacked to dry. I'll take some of that." % _dir_word(sv, true)))
 			else:
 				think(G.L("Am Waldrand liegen bestimmt ein paar trockene Äste.", "There must be some dry branches at the edge of the forest."))
 		"fire":
@@ -239,6 +248,9 @@ func _process(dt: float) -> void:
 				think(G.L("Das ist Edwins Handschrift. Er schreibt von … „dem Biest“?", "That's Edwin's handwriting. He writes about … 'the Beast'?"))
 				think(G.L("Das muss George erfahren.", "George needs to hear about this."))
 				step = "report_d2"
+	_roadblock_tick(p2)
+	if step == "free":
+		_news_tick(dt)
 	if step in ["", "free"] or step == "trail" or step == "report_d2":
 		_fake_george(h, p2)
 
@@ -252,6 +264,10 @@ func on_radio() -> bool:
 		if fake.get("state", "") == "debrief":
 			_debrief()
 			return true
+		if step == "free" and _george_awake() and (not pending_news().is_empty() or _hurt_due()):
+			if not G.hud.say_busy():
+				_tell_news()
+			return true
 		return false
 	if G.hud.say_busy():
 		return true
@@ -262,7 +278,7 @@ func on_radio() -> bool:
 			_call1()
 		"hunt", "wait":
 			if flags.has("deer"):
-				george(G.L("Ein Reh! Waidmannsheil, Glückwunsch! Hängen Sie es ruhig über Nacht am Camp auf. Ende.", "A deer! Congratulations, good hunting! Hang it up at camp overnight. Over."))
+				george(G.L("Ein Reh! Waidmannsheil, Glückwunsch! Hängen Sie es ruhig über Nacht am Camp auf. Ende.", "A deer! Congratulations, nice shot! Hang it up at camp overnight. Over."))
 			else:
 				george(G.L("Noch nichts? Die Lichtung im %s, nicht vergessen. Geduld, die kommen. Ende." % _dir_word(hunt_spot), "Nothing yet? The clearing to the %s, don't forget. Patience, they'll come. Over." % _dir_word(hunt_spot)))
 		"call18":
@@ -286,7 +302,7 @@ func _call1() -> void:
 	var m := int(round(G.CAMP.distance_to(hunt_spot) / 10.0)) * 10
 	george(G.L("Hier George. Na, gut angekommen? Schön, dass Sie da sind!", "George here. Made it all right? Good to have you here!"))
 	if fmod(G.time, 24.0) >= 17.0:
-		george(G.L("Für die Jagd ist es heute schon spät. Morgen früh zeige ich Ihnen die besten Stellen.", "It's late for hunting today. Tomorrow morning I'll show you the best spots."))
+		george(G.L("Für die Jagd ist es heute schon spät. Die Rehe laufen Ihnen nicht weg.", "It's late for hunting today. The deer aren't going anywhere."))
 		after(_call18)
 		return
 	george(G.L("Die Rehe stehen gern auf der Lichtung im %s, keine %d Meter vom Camp. Ich hab's Ihnen auf der Karte markiert [M]." % [_dir_word(hunt_spot), m], "The deer like to stand in the clearing to the %s, less than %d metres from camp. I've marked it on your map [M]." % [_dir_word(hunt_spot), m]))
@@ -323,13 +339,16 @@ func _report1() -> void:
 func _call_d2() -> void:
 	me(G.L("George, die Reifen von meinem Pickup sind zerstochen. Alle vier.", "George, the tyres on my pickup have been slashed. All four."))
 	george(G.L("Was? … Das waren bestimmt Jugendliche aus dem Dorf. Kommt leider vor.", "What? … Must have been kids from the village. Happens, sadly."))
-	george(G.L("Ich kümmere mich drum. Aber neue Reifen hier raus, das dauert ein paar Tage.", "I'll take care of it. But getting new tyres out there will take a few days."))
+	george(G.L("Ich kümmere mich drum. Mein Fahrer bringt Ihnen heute noch neue Reifen hoch.", "I'll take care of it. My driver will bring you new tyres today."))
 	george(G.L("Von Edwin immer noch nichts. Bitte sehen Sie sich rund um seine Hütte um. Ende.", "Still nothing from Edwin. Please have a look around his hut. Over."))
 	after(func(): go("trail"))
 
 func _report_d2() -> void:
 	me(G.L("George, ich habe Seiten aus Edwins Tagebuch gefunden. Er schreibt von etwas im Wald. Er nennt es „das Biest“.", "George, I found pages from Edwin's diary. He writes about something in the forest. He calls it 'the Beast'."))
 	george(G.L("Ein Biest? … Edwin hat schon immer gern Geschichten erzählt.", "A beast? … Edwin always did like telling stories."))
+	george(G.L("Und noch etwas: Mein Fahrer ist nicht bis zu Ihnen gekommen. Unten am Weg liegen Stämme quer – umgedrückt, sagt er, nicht gesägt.", "And another thing: my driver didn't make it to you. Down the road there are trunks lying across it – pushed over, he says, not sawn."))
+	george(G.L("Er hat sich nicht weiter getraut. Er sagt, vom Waldrand hat ihn etwas angesehen. Was ich Ihnen schicke, legt er ab jetzt hinter der Sperre ab.", "He didn't dare go any further. He says something watched him from the forest edge. From now on he'll leave whatever I send behind the roadblock."))
+	me(G.L("Dann soll er mich das nächste Mal mitnehmen. … Nein. Nicht, solange Edwin irgendwo da draußen ist.", "Then he should take me with him next time. … No. Not while Edwin is somewhere out there."))
 	george(G.L("Hören Sie, ohne Beweise kann ich niemanden losschicken. Fotos, Abdrücke, irgendetwas Handfestes.", "Look, without evidence I can't send anyone. Photos, prints, something solid."))
 	george(G.L("Melden Sie mir alles, was Sie finden. Wenn da wirklich etwas ist, schicke ich Ihnen Ausrüstung. Ende.", "Report everything you find. If there really is something, I'll send you equipment. Over."))
 	after(func():
@@ -347,7 +366,7 @@ func on_event(kind: String) -> void:
 
 func on_kill(a) -> void:
 	if a.kind == "deer" and step in ["hunt", "wait", "call18"] and _once("deer"):
-		think(G.L("Sauberer Schuss. Waidmannsheil.", "Clean shot. Good hunting."))
+		think(G.L("Sauberer Schuss. Es lag sofort.", "Clean shot. It went down instantly."))
 		think(G.L("Das wollte ich. Kopf frei, ein Reh. Zurück ins Camp.", "That's what I came for. Clear head, one deer. Back to camp."))
 		if step == "hunt":
 			step = "wait"
@@ -677,6 +696,8 @@ func _hut_step(p2: Vector2) -> void:
 	if d < 4.5 and _once("hut_in"):
 		think(G.L("Hallo? Edwin? … Die Tür steht offen.", "Hello? Edwin? … The door's open."))
 		think(G.L("Niemand da.", "Nobody here."))
+	if not G.read_hut and flags.has("hut_in") and d > 25.0 and _once("hut_left"):
+		think(G.L("Ich habe mich drinnen kaum umgesehen. Vielleicht hat Edwin etwas hinterlassen – auf dem Tisch lag ein Notizbuch.", "I barely looked around in there. Maybe Edwin left something – there was a notebook on the table."))
 	if G.read_hut and _once("hut_read"):
 		think(G.L("Nur Jagdnotizen. Der letzte Eintrag ist zehn Tage alt – danach sind Seiten herausgerissen.", "Just hunting notes. The last entry is ten days old – after that, pages have been torn out."))
 	if G.read_hut and (flags.has("plate") or flags.has("rack") or d > 30.0) and not G.hud.say_busy() and _once("hut_done"):
@@ -852,6 +873,7 @@ func _morning(slept: bool) -> void:
 	G.creature.set_state("rest")
 	G.creature.data = {}
 	G.camp.set_tires_flat(true)
+	build_roadblock()
 	if slept:
 		G.time = maxf(G.time, 24.0 + 6.65)
 		G.day = maxi(G.day, 2)
@@ -965,29 +987,58 @@ func _fake_call() -> void:
 	G.hud.say(G.L("…Hier George. … Hören Sie mich?", "…George here. … Do you read me?"), "fake")
 	G.hud.say(G.L("Edwin … Edwin, sind Sie das? Kommen Sie zur alten Fichte, %d Meter %s vom Camp. Schnell." % [m, _dir_adj(s)], "Edwin … Edwin, is that you? Come to the old spruce, %d metres %s of camp. Quickly." % [m, _dir_word(s, true)]), "fake")
 	G.hud.say(G.L("Ich habe … etwas gefunden. Kommen Sie allein. Ende.", "I've … found something. Come alone. Over."), "fake")
-	think(G.L("George? Um diese Uhrzeit?", "George? At this hour?"))
+	think(G.L("Die alte Fichte … Was hat er da draußen gefunden?", "The old spruce … What has he found out there?"))
 
+## Hinterhalt: Stille, die Lampe flackert, eine Stimme ruft von der Fichte – dann bricht es von hinten heraus
+## und greift in Raserei mehrmals hintereinander an (Ende: Angriffe aufgebraucht, Camp, Leuchtfackel, schwer verletzt)
 func _ambush() -> void:
 	fake["state"] = "sprung"
+	fake["went"] = true
+	_spawn_fake_find()
 	var cr = G.creature
 	if not cr.alive:
 		return
-	var pp: Vector3 = G.player.global_position
-	var back := Vector3(sin(G.player.yaw), 0, cos(G.player.yaw)) * 24.0
-	var q := pp + back
+	cr.set_state("script")
+	_park_creature()
+	Sfx.hush(9.0)
+	G.player.flicker = 0.8
+	var fp := Vector3(float(fake["x"]), 0.0, float(fake["z"]))
+	fp.y = Terrain.height_at(fp.x, fp.z) + 2.0
+	get_tree().create_timer(1.6).timeout.connect(func(): Sfx.mimic(fp, "name"))
+	get_tree().create_timer(2.6).timeout.connect(func(): think(G.L("Da ruft jemand … von der Fichte?", "Someone's calling … from the spruce?"), 3.0))
+	get_tree().create_timer(randf_range(5.0, 6.5)).timeout.connect(_ambush_strike)
+
+func _ambush_strike() -> void:
+	var cr = G.creature
+	if not cr.alive or cr.state != "script":
+		return
+	var pl = G.player
+	var pp: Vector3 = pl.global_position
+	var a: float = pl.yaw + randf_range(-0.5, 0.5) # von hinten
+	var q := pp + Vector3(sin(a), 0, cos(a)) * 13.0
 	cr.global_position = Vector3(q.x, Terrain.height_at(q.x, q.z), q.z)
 	cr.heading = atan2(-(pp.x - q.x), -(pp.z - q.z))
+	pl.flicker = 1.2
+	Sfx.snap(cr.global_position, 1.0)
 	cr.roar()
 	cr.set_state("charge")
+	cr.start_frenzy(3 if G.diff == "albtraum" else 2) # 1 + 2 (Albtraum 3) Angriffe
 	think(G.L("Das war nicht George!", "That wasn't George!"), 3.0)
 
 func _debrief() -> void:
 	fake["state"] = "done"
-	me(G.L("George, was wollten Sie heute Nacht? Sie haben mich gerufen.", "George, what did you want last night? You called me."))
+	var went: bool = fake.get("went", false)
+	me(G.L("George, was wollten Sie heute Nacht? Sie haben mich zur alten Fichte gerufen – und mich Edwin genannt.", "George, what did you want last night? You called me out to the old spruce – and called me Edwin."))
 	george(G.L("Ich? Heute Nacht? Nein. Um die Zeit schlafe ich wie ein Stein.", "Me? Last night? No. At that hour I sleep like a log."))
 	george(G.L("Und Edwin soll ich Sie genannt haben? … Das war nicht ich.", "And I called you Edwin? … That wasn't me."))
+	if flags.has("fake_radio"):
+		me(G.L("Unter der Fichte lag ein Handfunkgerät. Eingeschaltet. „E. K.“ ist hineingeritzt.", "There was a handheld radio under the spruce. Switched on. 'E. K.' is scratched into it."))
+		george(G.L("Das ist Edwins. … Dann hat es damit gerufen. Mit seinem Gerät.", "That's Edwin's. … So it called with that. With his radio."))
+	if not went:
+		george(G.L("Gut, dass Sie nicht hingegangen sind. Wirklich gut.", "Good thing you didn't go. Really good."))
 	george(G.L("Wer auch immer das war: Antworten Sie nachts nicht mehr. Ende.", "Whoever that was: don't answer at night anymore. Over."))
-	after(func(): G.add_evidence(G.L("Gefälschter Funkspruch", "Faked radio call"), 2))
+	if went: # Beweis nur, wer hingegangen ist und es überlebt hat
+		after(func(): G.add_evidence(G.L("Gefälschter Funkspruch – an der Fichte erlebt", "Faked radio call – witnessed at the spruce"), 2))
 
 func _dir_word(p: Vector2, en := false) -> String:
 	var dx := p.x - G.CAMP.x
@@ -997,22 +1048,295 @@ func _dir_word(p: Vector2, en := false) -> String:
 		return {"N": "north", "NE": "northeast", "E": "east", "SE": "southeast", "S": "south", "SW": "southwest", "W": "west", "NW": "northwest"}.get(c, c)
 	return {"N": "Norden", "NO": "Nordosten", "O": "Osten", "SO": "Südosten", "S": "Süden", "SW": "Südwesten", "W": "Westen", "NW": "Nordwesten"}.get(c, c)
 
+# ---------------- Straßensperre (ab Tag 2) ----------------
+## In der ersten Nacht hat es Stämme quer über den Weg ins Tal gedrückt (zusammen mit den Reifen). Kein Wagen
+## kommt mehr bis ans Camp: Georges Fahrer legt Lieferungen hinter der Sperre ab und dreht sofort um.
+var _block: Node3D
+var block_pos := Vector3.ZERO
+var drop_pos := Vector3.ZERO
+
+func roadblock_on() -> bool:
+	return is_instance_valid(_block)
+
+func build_roadblock() -> void:
+	if roadblock_on() or Terrain.road.size() < 2:
+		return
+	var a: Vector2 = Terrain.road[0]
+	var b: Vector2 = Terrain.road[1]
+	var d := (a - b).normalized() # vom Camp weg, den Weg hinunter
+	var c := a - d * 4.0
+	block_pos = Vector3(c.x, Terrain.height_at(c.x, c.y), c.y)
+	var dp := a + d * 2.5
+	drop_pos = Vector3(dp.x, Terrain.height_at(dp.x, dp.y), dp.y)
+	_block = Node3D.new()
+	add_child(_block)
+	var bark := StandardMaterial3D.new()
+	var T := "res://assets/textures/pine_bark/pine_bark_"
+	bark.albedo_texture = load(T + "Diffuse_1k.jpg")
+	bark.normal_enabled = true
+	bark.normal_texture = load(T + "nor_gl_1k.jpg")
+	bark.albedo_color = Color(0.55, 0.45, 0.37)
+	bark.uv1_triplanar = true
+	bark.uv1_scale = Vector3.ONE * 0.8
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.86, 0.72, 0.5) # helle Bruchstellen: abgebrochen, nicht gesägt
+	var side := Vector3(-d.y, 0, d.x) # quer zum Weg
+	var logs := [[0.0, 0.0, 0.5, 11.0], [1.3, 0.14, 0.42, 9.5], [-1.0, -0.3, 0.4, 9.0]] # [versetzt, Drehung, Radius, Länge]
+	for i in logs.size():
+		var L: Array = logs[i]
+		var r: float = L[2]
+		var len: float = L[3]
+		var mid := block_pos + Vector3(d.x, 0, d.y) * float(L[0])
+		var ax := side.rotated(Vector3.UP, float(L[1]))
+		var y := Terrain.height_at(mid.x, mid.z) + r + (0.45 if i == 2 else 0.0)
+		var log_root := Node3D.new()
+		_block.add_child(log_root)
+		log_root.global_transform = Transform3D(Basis.looking_at(ax, Vector3.UP), Vector3(mid.x, y, mid.z))
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = r * 0.85
+		cm.bottom_radius = r
+		cm.height = len
+		cm.radial_segments = 7
+		mi.mesh = cm
+		mi.material_override = bark
+		mi.rotation.x = PI / 2 # Zylinder liegt entlang der Blickachse (−Z)
+		log_root.add_child(mi)
+		for e in [-1.0, 1.0]: # splittrige Enden
+			var tip := MeshInstance3D.new()
+			var tm := CylinderMesh.new()
+			tm.top_radius = 0.02
+			tm.bottom_radius = r * 0.9
+			tm.height = 0.5
+			tm.radial_segments = 5
+			tip.mesh = tm
+			tip.material_override = wood
+			tip.position = Vector3(0, 0, e * (len * 0.5 + 0.2))
+			tip.rotation.x = -e * PI / 2
+			log_root.add_child(tip)
+		var body := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = r
+		sh.height = len
+		cs.shape = sh
+		cs.rotation.x = PI / 2
+		body.add_child(cs)
+		log_root.add_child(body)
+		if i == 2: # die oberste Fichte hat noch ihre Krone: umgedrückt, nicht gefällt
+			var needles := StandardMaterial3D.new()
+			needles.albedo_color = Color(0.16, 0.24, 0.17)
+			for k in 3:
+				var cone := MeshInstance3D.new()
+				var cn := CylinderMesh.new()
+				cn.top_radius = 0.05
+				cn.bottom_radius = 1.6 - k * 0.4
+				cn.height = 2.2
+				cn.radial_segments = 6
+				cone.mesh = cn
+				cone.material_override = needles
+				cone.position = Vector3(0, 0.35, -(len * 0.5 + 0.6 + k * 1.3))
+				cone.rotation.x = -PI / 2
+				log_root.add_child(cone)
+	# Ablage des Fahrers: eine Holzkiste mit Plane, nur sichtbar, wenn etwas daliegt
+	var box := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.0, 0.6, 0.7)
+	box.mesh = bm
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.85, 0.62, 0.38)
+	box.material_override = bmat
+	box.position = drop_pos + Vector3(0, 0.3, 0)
+	box.name = "Drop"
+	_block.add_child(box)
+
+func _roadblock_tick(p2: Vector2) -> void:
+	if not roadblock_on():
+		return
+	_block.get_node("Drop").visible = G.progress.crate.size() > 0
+	if p2.distance_to(Vector2(block_pos.x, block_pos.z)) < 16.0 and _once("block_seen"):
+		think(G.L("Stämme quer über dem Weg. Abgebrochen, nicht gesägt – das Holz ist ganz frisch.", "Trunks across the road. Snapped, not sawn – the wood is completely fresh."))
+		think(G.L("Hier kommt kein Wagen mehr durch. Und ich mit dem Pickup auch nicht.", "No vehicle is getting through here now. And neither am I, in the pickup."))
+
+# ---------------- Nachts schlafen (freier Teil) ----------------
+## Im Bauwagen bei geschlossener Tür, 21–5 Uhr, Biest nicht in der Nähe. Schlaf bis 6:30 – ab Phase 2 reißt es
+## einen oft vorher heraus (Schlag gegen die Tür, es greift den Wagen an). Das Feuer brennt derweil herunter.
+func sleep_block() -> String:
+	var h := fmod(G.time, 24.0)
+	if not (h >= 21.0 or h < 5.0):
+		return G.L("Jetzt schlafen? Es ist noch hell genug zum Suchen.", "Sleep now? There's still enough light to search.")
+	if G.camp.cabin.door_open:
+		return G.L("Erst mache ich die Tür zu.", "I'll shut the door first.")
+	if not G.progress.heli.is_empty():
+		return G.L("Schlafen? Der Hubschrauber kommt. Ich muss wach bleiben.", "Sleep? The helicopter is coming. I have to stay awake.")
+	var cr = G.creature
+	if cr.alive and (cr.distance_to_player() < 60.0 or cr.state in ["charge", "stalk", "throw", "freeze", "scare", "sabotage", "watch"]):
+		return G.L("Schlafen? Da draußen ist etwas. Ganz nah.", "Sleep? Something's out there. Very close.")
+	return ""
+
+func sleep_free(may_wake := true) -> void:
+	var why := sleep_block()
+	if why != "":
+		G.hud.say(why)
+		return
+	var now := G.time
+	var wake := floorf(now / 24.0) * 24.0 + 6.5
+	if wake <= now:
+		wake += 24.0
+	var cr = G.creature
+	var torn: bool = may_wake and cr.alive and cr.phase >= 2 and wake - now > 3.5 and randf() < 0.2 * cr.phase
+	var until: float = randf_range(now + 1.5, wake - 1.5) if torn else wake
+	G.player.frozen = true
+	G.hud.say_clear()
+	G.hud.fade_out(func():
+		var hours := until - G.time
+		while G.time < until - 0.001:
+			G.advance_time(minf(0.25, until - G.time) * G.SECONDS_PER_HOUR)
+		G.camp.fuel = maxf(0.0, G.camp.fuel - hours * 100.0 / 7.0 * float(G.D["fire"]))
+		G.player.stamina = 100.0
+		G.player.frozen = false
+		if torn:
+			G.player.hp = maxf(G.player.hp, minf(G.player.REGEN_MAX, G.player.hp + 15.0))
+			var door: Vector3 = G.camp.cabin.door_pos()
+			var a := randf() * TAU
+			var q := door + Vector3(sin(a), 0, cos(a)) * 18.0
+			cr.global_position = Vector3(q.x, Terrain.height_at(q.x, q.z), q.z)
+			cr.set_state("charge")
+			Sfx.thump(door, 1.2)
+			G.player.shake = 1.0
+			G.hud.stamp(G.fmt_time(G.time), 2.0)
+			think(G.L("Ein Schlag gegen den Wagen! Ich bin wach. Es ist hier.", "Something slams into the trailer! I'm awake. It's here."), 3.5)
+		else:
+			G.player.hp = maxf(G.player.hp, G.player.REGEN_MAX)
+			G.hud.stamp(G.L("Tag %d · 06:30" % G.day, "Day %d · 06:30" % G.day), 2.5)
+			think(G.L("Geschlafen. Irgendwie. Draußen ist es hell.", "Slept. Somehow. It's light outside."), 3.0))
+
+# ---------------- Mittelteil: George reagiert per Funk auf Funde und Phasen ----------------
+## Jede Neuigkeit einmal: flags["n_<key>"] = "wait" (beim nächsten Funk erzählen) → "done".
+## Funde erzählt der Jäger selbst, die Phasen meldet George von sich aus (das Funkgerät piept).
+const NEWS := ["remains", "camp", "lair", "nest", "cam", "pages7", "pages3", "phase3", "phase2"]
+const NEWS_GEORGE := ["phase2", "phase3"]
+var _news_t := 0.0
+var _beep_t := 0.0
+
+func _george_awake() -> bool:
+	var h := fmod(G.time, 24.0)
+	return h >= 6.0 and h < 22.0
+
+func _news_found(k: String) -> bool:
+	match k:
+		"remains": return G.story.remains_found
+		"camp": return G.story.camp_found
+		"lair": return G.clues != null and bool(G.clues.lair.get("discovered", false))
+		"nest": return G.hunt != null and G.hunt.nest_burned
+		"cam": return G.progress.cam_creature
+		"pages7": return G.story.found.size() >= 7
+		"pages3": return G.story.found.size() >= 3
+		"phase3": return G.creature.phase >= 3
+		"phase2": return G.creature.phase >= 2
+	return false
+
+func pending_news() -> Array:
+	var out := []
+	for k in NEWS:
+		if str(flags.get("n_" + k, "")) == "wait":
+			out.append(k)
+	return out
+
+func _hurt_due() -> bool:
+	return G.player.hp < 40.0 and not flags.has("hurt_d%d" % G.day)
+
+func _news_tick(dt: float) -> void:
+	_news_t -= dt
+	if _news_t <= 0.0:
+		_news_t = 1.0
+		for k in NEWS:
+			if not flags.has("n_" + k) and _news_found(k):
+				flags["n_" + k] = "wait"
+	# George meldet sich von selbst: das Funkgerät piept, solange er etwas loswerden will
+	var g := pending_news().filter(func(k): return k in NEWS_GEORGE)
+	if g.is_empty() or not _george_awake() or not G.camp.has_power() or _radio_dist() > 30.0:
+		return
+	_beep_t -= dt
+	if _beep_t <= 0.0:
+		_beep_t = 30.0
+		Sfx.beep()
+		if _once("beep_" + str(g[0])):
+			G.note(G.L("Das Funkgerät piept. George will dich sprechen.", "The radio is beeping. George wants to talk to you."), 6, true)
+
+func _tell_news() -> void:
+	var keys := pending_news().slice(0, 2)
+	for k in keys:
+		flags["n_" + k] = "done"
+		_news_lines(k)
+	if _hurt_due():
+		flags["hurt_d%d" % G.day] = true
+		if G.camp.medkits > 0:
+			george(G.L("Sie klingen nicht gut. Im Wagen hängt ein Verbandskasten über der Pritsche – nehmen Sie ihn. Ende.", "You don't sound good. There's a first-aid kit above the cot in the trailer – use it. Over."))
+		else:
+			george(G.L("Sie klingen nicht gut. Neues Verbandszeug liegt morgen früh in der Kiste. Bis dahin: bleiben Sie am Feuer. Ende.", "You don't sound good. There'll be fresh bandages in the crate tomorrow morning. Until then: stay by the fire. Over."))
+	after(func():
+		if G.camp.has_power():
+			G.progress.radio_msg = ""
+			G.hud.open_overlay("radio")
+			G.progress.render_radio())
+
+func _news_lines(k: String) -> void:
+	match k:
+		"remains":
+			me(G.L("George … ich habe ihn gefunden. Unter den Felsen. Seinen Hut, seine Jacke.", "George … I found him. Under the rocks. His hat, his jacket."))
+			george("…", 2.5)
+			george(G.L("Sind Sie sicher, dass er es ist?", "Are you sure it's him?"))
+			me(G.L("Es ist sein Hut. Der grüne.", "It's his hat. The green one."))
+			george(G.L("Den trägt er seit dreißig Jahren. … Ich hätte ihn nie allein da hochlassen dürfen.", "He's worn it for thirty years. … I should never have let him go up there alone."))
+			george(G.L("Bitte. Kommen Sie heil da raus. Ende.", "Please. Get out of there in one piece. Over."))
+		"camp":
+			me(G.L("Ich habe Edwins Lager gefunden, am Hang. Das Zelt eingefallen, der Rucksack aufgerissen.", "I found Edwin's camp, on the slope. The tent collapsed, the backpack torn open."))
+			george(G.L("Am Hang … da zeltet er jeden Herbst. Aber Edwin lässt nie etwas liegen. Nie.", "On the slope … he camps there every autumn. But Edwin never leaves anything behind. Never."))
+			george(G.L("Suchen Sie weiter. Aber seien Sie vor der Dunkelheit zurück. Ende.", "Keep looking. But be back before dark. Over."))
+		"lair":
+			me(G.L("Ich habe die Höhle gefunden, im %s. Es stinkt nach Aas. Überall Knochen." % G.lair_dir(), "I found the cave, in the %s. It stinks of carrion. Bones everywhere." % G.lair_dir()))
+			george(G.L("Gehen Sie da nicht allein rein. … Ich weiß, Sie sind allein. Gerade deshalb. Ende.", "Don't go in there alone. … I know you're alone. That's exactly why. Over."))
+		"nest":
+			me(G.L("Ich habe sein Nest angezündet. Unter den Felsen.", "I set its nest on fire. Under the rocks."))
+			george(G.L("Gut. … Aber jetzt weiß es, dass Sie dort waren. Verriegeln Sie heute Nacht die Tür. Ende.", "Good. … But now it knows you were there. Bolt the door tonight. Over."))
+		"cam":
+			me(G.L("Die Wildkamera hat es erwischt. Groß, dürr, aufrecht. Ein Schädel wie von einem Hirsch.", "The trail camera caught it. Tall, thin, upright. A skull like a stag's."))
+			george(G.L("Ein Hirschschädel … auf zwei Beinen? … Melden Sie mir jedes Bild. Jedes einzelne. Ende.", "A stag's skull … on two legs? … Report every picture to me. Every single one. Over."))
+		"pages7":
+			me(G.L("Ich habe alle Seiten. Auf der letzten … es hat seinen Namen gerufen. Mit seiner eigenen Stimme.", "I have all the pages. On the last one … it called his name. In his own voice."))
+			george(G.L("Dann hören Sie auf Edwin. Antworten Sie nicht, wenn Sie gerufen werden. Von niemandem. Ende.", "Then listen to Edwin. Don't answer if someone calls you. Anyone. Over."))
+		"pages3":
+			me(G.L("Ich habe drei von Edwins Seiten. Er hat es eine ganze Woche lang beobachtet.", "I have three of Edwin's pages. He watched it for a whole week."))
+			george(G.L("Eine Woche … und er hat sich bei niemandem gemeldet. Schreiben Sie sich auf, was er über Licht und Feuer sagt. Ende.", "A week … and he didn't tell anyone. Note what he says about light and fire. Over."))
+		"phase2":
+			george(G.L("George an Camp. Im Dorf haben letzte Nacht alle Hunde gleichzeitig angeschlagen. Kurz nach zwei.", "George to camp. Last night every dog in the village started barking at once. Just after two."))
+			george(G.L("Und dann waren sie still. Alle auf einmal. … Ich dachte, Sie sollten das wissen. Ende.", "And then they went quiet. All at once. … I thought you should know. Over."))
+		"phase3":
+			george(G.L("George an Camp. Der Förster vom Nachbarrevier war bei mir. Oben am Kamm ist ein Wildgatter aufgebogen. Nicht zerrissen – aufgebogen. Wie mit Händen.", "George to camp. The ranger from the next district came by. Up on the ridge a deer fence has been bent open. Not torn – bent. As if by hands."))
+			george(G.L("Es wird mutiger. Bleiben Sie nachts im Wagen, Tür zu. Ende.", "It's getting bolder. Stay in the trailer at night, door shut. Over."))
+
 # ---------------- Speichern ----------------
 func to_save() -> Dictionary:
 	var s := step
 	if s == "intro":
 		s = "wood"
 	return {"step": s, "flags": flags, "sticks": sticks.map(func(x): return x["taken"]), "fake": fake,
-		"gear": G.items.has_gear, "tires": G.camp.tires_flat, "cdoor": G.camp.cabin.door_open, "can": G.camp.pickup_can.visible}
+		"gear": G.items.has_gear, "tires": G.camp.tires_flat, "cdoor": G.camp.cabin.door_open, "can": G.camp.pickup_can.visible, "talk": G.hud.say_log.slice(0, 60)}
 
 func from_save(d: Dictionary) -> void:
 	step = str(d.get("step", ""))
 	flags = d.get("flags", {})
+	G.hud.say_log = d.get("talk", [])
 	fake = d.get("fake", {})
+	if str(fake.get("state", "")) == "sprung" or bool(fake.get("went", false)): # nur wer an der Fichte war
+		_spawn_fake_find()
 	G.items.has_gear = bool(d.get("gear", true))
 	G.camp.set_tires_flat(bool(d.get("tires", false)))
 	G.camp.toggle_door(bool(d.get("cdoor", true)), false)
 	G.camp.pickup_can.visible = bool(d.get("can", true))
+	if step in ["call_d2", "trail", "report_d2", "free"]:
+		build_roadblock()
 	if step == "" or step == "free":
 		return
 	var taken: Array = d.get("sticks", [])
@@ -1061,13 +1385,67 @@ func debug_jump(s: String) -> void:
 		G.day = 2
 		G.nights = 1
 		G.camp.set_tires_flat(true)
+		build_roadblock()
 		G.creature.set_state("rest")
 	if not G.main.args.has("pos"):
 		_place_at_door()
-	print("Jagdplatz: ", hunt_spot, "  Hütte: ", G.HUT, "  Holz: ", sticks.map(func(s): return Vector2(s["pos"].x, s["pos"].z)))
+	print("Sperre: ", block_pos if roadblock_on() else "-", "  Straße: ", Terrain.road.slice(0, 2), "  Jagdplatz: ", hunt_spot, "  Hütte: ", G.HUT, "  Holz: ", sticks.map(func(s): return Vector2(s["pos"].x, s["pos"].z)))
 	go(s)
 
 ## „südlich“, „nordöstlich“ … (für „%d Meter … vom Camp“)
 func _dir_adj(p: Vector2) -> String:
 	var w := _dir_word(p)
 	return {"Norden": "nördlich", "Nordosten": "nordöstlich", "Osten": "östlich", "Südosten": "südöstlich", "Süden": "südlich", "Südwesten": "südwestlich", "Westen": "westlich", "Nordwesten": "nordwestlich"}.get(w, w)
+
+## Fund an der Fichte nach dem Hinterhalt (wer hingeht und überlebt): Edwins Handfunkgerät, eingeschaltet –
+## damit hat es gerufen. +4 Beweise; George kommentiert es am Morgen.
+var _fake_find: Node3D
+
+func _spawn_fake_find() -> void:
+	if is_instance_valid(_fake_find) or flags.has("fake_radio") or not fake.has("x"):
+		return
+	var fp := Vector3(float(fake["x"]) + 0.9, 0.0, float(fake["z"]) + 0.6)
+	fp.y = Terrain.height_at(fp.x, fp.z)
+	_fake_find = Node3D.new()
+	add_child(_fake_find)
+	_fake_find.global_position = fp + Vector3.UP * 0.03
+	_fake_find.rotation = Vector3(PI * 0.5 - 0.15, randf() * TAU, 0.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.16, 0.17, 0.15)
+	mat.roughness = 0.7
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.07, 0.19, 0.04)
+	body.mesh = bm
+	body.material_override = mat
+	_fake_find.add_child(body)
+	var ant := MeshInstance3D.new()
+	var am := CylinderMesh.new()
+	am.top_radius = 0.006
+	am.bottom_radius = 0.009
+	am.height = 0.14
+	ant.mesh = am
+	ant.material_override = mat
+	ant.position = Vector3(0.022, 0.16, 0.0)
+	_fake_find.add_child(ant)
+	var led := MeshInstance3D.new()
+	var lm := SphereMesh.new()
+	lm.radius = 0.008
+	lm.height = 0.016
+	led.mesh = lm
+	var lmat := StandardMaterial3D.new()
+	lmat.albedo_color = Color(1.0, 0.2, 0.1)
+	lmat.emission_enabled = true
+	lmat.emission = Color(1.0, 0.15, 0.05)
+	lmat.emission_energy_multiplier = 3.0
+	led.material_override = lmat
+	led.position = Vector3(-0.02, 0.085, 0.022)
+	_fake_find.add_child(led)
+	G.world.add_interactable(fp + Vector3.UP * 0.25, func(): return "" if flags.has("fake_radio") else G.L("Etwas liegt unter der Fichte", "Something is lying under the spruce"), func():
+		if flags.has("fake_radio"):
+			return
+		flags["fake_radio"] = true
+		_fake_find.visible = false
+		Sfx.squelch()
+		think(G.L("Ein Handfunkgerät. Eingeschaltet. Jemand hat „E. K.“ hineingeritzt … Edwin. Damit hat es gerufen.", "A handheld radio. Switched on. Someone scratched 'E. K.' into it … Edwin. That's what it called with."), 3.0)
+		G.add_evidence(G.L("Edwins Handfunkgerät an der Fichte – damit kam der falsche Funkspruch", "Edwin's handheld radio at the spruce – the fake call came from it"), 4), 2.2)

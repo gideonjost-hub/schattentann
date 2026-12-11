@@ -25,6 +25,8 @@ var shake := 0.0
 var flinch := Vector2.ZERO
 var flicker := 0.0 # Lampe setzt kurz aus (scares)
 var elevated := false # auf dem Hochsitz
+var last_hurt := -99.0
+const REGEN_MAX := 60.0
 var in_camp := false
 var in_cabin := false
 var aim_k := 0.0
@@ -97,6 +99,7 @@ func damage(amount: float, from: Vector3 = Vector3.INF) -> void:
 		return
 	var dmg := amount * float(G.D["dmg"])
 	hp -= dmg
+	last_hurt = G.clock
 	if is_instance_valid(G.runlog):
 		G.runlog.on_hurt(dmg, from)
 	shake = maxf(shake, clampf(dmg / 30.0, 0.3, 1.2))
@@ -181,6 +184,9 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	if not G.running:
 		return
+	# Erholung: im Bauwagen oder am brennenden Lagerfeuer langsam bis 60 (~20 Gesundheit pro Minute), nicht direkt nach Treffern
+	if not G.paused and hp > 0.0 and hp < REGEN_MAX and G.clock - last_hurt > 20.0 and (in_cabin or (in_camp and G.camp and G.camp.fuel > 0.0)):
+		hp = minf(REGEN_MAX, hp + dt * 0.35)
 	eye = lerpf(eye, EYE_CROUCH if crouching else EYE, minf(1.0, dt * 8.0))
 	shake = maxf(0.0, shake - dt * 1.6)
 	flinch = flinch.lerp(Vector2.ZERO, minf(1.0, dt * 5.0))

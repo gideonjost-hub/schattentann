@@ -14,6 +14,7 @@ var cap_box: VBoxContainer
 var obj_label: Label
 var compass: Label
 var note_log: Array = []
+var say_log: Array = [] # gesprochene Zeilen und Gedanken fürs Tagebuch (neueste vorn): {text, who, time}
 var _cap_last := {}
 var obj_card: PanelContainer
 var obj_head: Label
@@ -484,6 +485,13 @@ func _render_journal() -> void:
 		for s in shots.slice(0, 12):
 			panel_text.add_image(s["tex"], 240, 135)
 			panel_text.append_text("  [color=#aaa]%s[/color]\n" % s["label"])
+	if say_log.size() > 0:
+		panel_text.append_text("\n[b]%s[/b]\n" % G.L("Gespräche und Gedanken", "Conversations and thoughts"))
+		for s in say_log.slice(0, 30):
+			var w: String = s["who"]
+			var head := "George" if w in ["george", "fake"] else (G.L("Ich", "Me") if w == "me" else "")
+			var line: String = ("[b]%s:[/b] %s" % [head, s["text"]]) if head != "" else "[i]%s[/i]" % s["text"]
+			panel_text.append_text("[color=#999]%s[/color]  %s\n" % [G.fmt_time(s["time"]), line])
 	panel_text.append_text("\n[b]%s[/b]\n" % G.L("Meldungen", "Messages"))
 	for n in note_log.slice(0, 20):
 		panel_text.append_text("[color=#999]%s[/color]  %s\n" % [G.fmt_time(n["time"]), n["text"]])
@@ -644,6 +652,9 @@ func _build_speech() -> void:
 
 ## who: "" = Gedanke, "george" = Funk, "me" = eigener Satz, "fake" = Funk (sieht aus wie George)
 func say(text: String, who := "", secs := 0.0) -> void:
+	say_log.push_front({"text": text, "who": who, "time": G.time})
+	if say_log.size() > 80:
+		say_log.pop_back()
 	_say_q.append({"text": text, "who": who, "secs": secs if secs > 0.0 else clampf(2.0 + text.length() * 0.055, 2.6, 9.0)})
 
 func say_busy() -> bool:

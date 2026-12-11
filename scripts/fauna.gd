@@ -136,57 +136,82 @@ static func build(a) -> void:
 		_: _wolf(a)
 
 # ---------------- Reh ----------------
+## Reh (Schulterhöhe ~0,85 m): tiefe Brust, eingezogener Bauch, rundes, etwas höheres Hinterteil mit weißem Spiegel,
+## langer, schräg getragener Hals, kurzer keilförmiger Kopf mit großen Ohren, schwarzem Windfang und hellem Kinn,
+## schlanke Läufe (hinten kräftige Keule, Sprunggelenk), kleine dunkle Schalen. Bock (Variante 1) mit kurzem Gehörn.
 static func _deer(a) -> void:
-	var top := Color(0.47, 0.31, 0.19) if a.variant != 2 else Color(0.52, 0.36, 0.22)
-	var bot := Color(0.78, 0.68, 0.54)
-	var rump := Color(0.88, 0.84, 0.76)
+	var top := Color(0.62, 0.37, 0.19) if a.variant != 2 else Color(0.56, 0.42, 0.28) # Sommerrot / grauer
+	var mid := top.lerp(Color(0.72, 0.56, 0.4), 0.45)
+	var bot := Color(0.8, 0.7, 0.56)
+	var rump := Color(0.92, 0.9, 0.84)
+	var dark := top.darkened(0.35)
 	var key := "deer%d" % a.variant
 	if not _cache.has(key):
-		var zs := [-0.62, -0.5, -0.3, -0.05, 0.2, 0.42, 0.58, 0.67]
+		# Rumpf: z von der Brust (vorn, −z) bis zum Spiegel; y = Mitte, rx = halbe Breite, ry = halbe Höhe
+		var zs := [-0.5, -0.43, -0.32, -0.16, 0.0, 0.16, 0.3, 0.42, 0.5, 0.55]
+		var ys := [0.84, 0.83, 0.82, 0.83, 0.85, 0.87, 0.88, 0.88, 0.87, 0.86]
+		var rx := [0.07, 0.115, 0.13, 0.13, 0.12, 0.12, 0.13, 0.125, 0.1, 0.04]
+		var ry := [0.09, 0.15, 0.18, 0.17, 0.145, 0.13, 0.15, 0.15, 0.12, 0.05]
 		var pts := []
-		var ys := [1.0, 1.0, 0.99, 0.96, 0.97, 1.0, 1.0, 0.98]
 		for i in zs.size():
 			pts.append(Vector3(0, ys[i], zs[i]))
-		var tops := _rep(top, 6) + [top.lerp(rump, 0.5), rump]
-		var bots := _rep(bot, 6) + [rump, rump]
-		_cache[key] = loft(pts, [0.09, 0.15, 0.17, 0.17, 0.16, 0.17, 0.14, 0.06], [0.12, 0.21, 0.25, 0.24, 0.21, 0.22, 0.18, 0.07], tops, bots, 14, 3)
-		_cache[key + "_neck"] = loft([Vector3(0, -0.02, 0.06), Vector3(0, 0.16, -0.05), Vector3(0, 0.34, -0.13), Vector3(0, 0.48, -0.19)],
-			[0.1, 0.075, 0.062, 0.058], [0.14, 0.1, 0.078, 0.07], _rep(top, 4), [bot, bot, bot.lerp(top, 0.3), top], 10, 4)
-		_cache[key + "_head"] = loft([Vector3(0, 0.55, -0.15), Vector3(0, 0.56, -0.23), Vector3(0, 0.52, -0.35), Vector3(0, 0.48, -0.44)],
-			[0.06, 0.068, 0.045, 0.028], [0.07, 0.074, 0.05, 0.032], [top, top, top.darkened(0.1), top.darkened(0.25)], [bot, bot, top, top], 10, 5)
+		var tops := [top, top, top, top, top, top, top, top.lerp(rump, 0.25), top.lerp(rump, 0.55), rump]
+		var bots := [mid, bot, bot, bot, bot, bot, mid, rump, rump, rump]
+		_cache[key] = loft(pts, rx, ry, tops, bots, 14, 3)
+		# Hals: unten breit (aus der Brust), schräg nach vorn oben
+		_cache[key + "_neck"] = loft([Vector3(0, -0.12, 0.1), Vector3(0, 0.02, 0.0), Vector3(0, 0.18, -0.07), Vector3(0, 0.33, -0.12), Vector3(0, 0.42, -0.14)],
+			[0.085, 0.07, 0.055, 0.048, 0.05], [0.13, 0.1, 0.075, 0.062, 0.06], [top, top, top, top, top], [mid, mid, bot, bot, mid], 10, 4)
+		# Kopf: breite Stirn, zur Schnauze hin schmal und leicht nach unten
+		_cache[key + "_head"] = loft([Vector3(0, 0.45, -0.08), Vector3(0, 0.47, -0.15), Vector3(0, 0.45, -0.23), Vector3(0, 0.4, -0.31), Vector3(0, 0.37, -0.36)],
+			[0.05, 0.062, 0.05, 0.032, 0.024], [0.055, 0.064, 0.05, 0.034, 0.028], [top, top, top, top.darkened(0.15), dark], [mid, bot, mid, mid, bot], 10, 5)
 	_mi(a.body, _cache[key], _vc_mat())
-	_mi(a.body, _sphere(0.045), _mat(rump), Vector3(0, 1.0, 0.7), Vector3(0.6, 0, 0), Vector3(0.9, 1.3, 0.7)) # Wedel
-	var hoof := Color(0.08, 0.07, 0.06)
+	# Spiegel und kurzer Wedel
+	_mi(a.body, _sphere(0.08), _mat(rump), Vector3(0, 0.86, 0.53), Vector3.ZERO, Vector3(1.05, 1.25, 0.45))
+	_mi(a.body, _sphere(0.025), _mat(top.lerp(rump, 0.5)), Vector3(0, 0.95, 0.57), Vector3(0.4, 0, 0), Vector3(0.9, 1.4, 0.7))
+	var hoof := Color(0.07, 0.06, 0.05)
 	for p in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
 		var hind: bool = p[1] > 0
-		var lg := _leg(a.body, Vector3(p[0] * 0.1, 0.95 if hind else 0.93, 0.44 if hind else -0.42), 0.42 if hind else 0.4, 0.5, 0.09 if hind else 0.065, 0.042, 0.022, top, bot, hoof, hind, key + ("h" if hind else "f"))
+		var lg: Array
+		if hind: # kräftige Keule oben, langer dünner Lauf unter dem Sprunggelenk
+			lg = _leg(a.body, Vector3(p[0] * 0.08, 0.8, 0.38), 0.4, 0.4, 0.085, 0.034, 0.021, top, mid, hoof, true, key + "h")
+		else:
+			lg = _leg(a.body, Vector3(p[0] * 0.075, 0.76, -0.35), 0.36, 0.42, 0.06, 0.032, 0.02, top, mid, hoof, false, key + "f")
 		a.legs.append(lg[0])
 		a.knees.append(lg[1])
 	a.head = Node3D.new()
 	a.body.add_child(a.head)
-	a.head.position = Vector3(0, 1.08, -0.52)
+	a.head.position = Vector3(0, 0.9, -0.44)
 	_mi(a.head, _cache[key + "_neck"], _vc_mat())
 	_mi(a.head, _cache[key + "_head"], _vc_mat())
-	_mi(a.head, _sphere(0.024), _mat(Color(0.05, 0.05, 0.05), 0.3), Vector3(0, 0.48, -0.455))
+	# schwarzer Windfang, helles Kinn, große dunkle Augen
+	_mi(a.head, _sphere(0.026), _mat(Color(0.04, 0.04, 0.04), 0.3), Vector3(0, 0.375, -0.365), Vector3.ZERO, Vector3(1.0, 0.8, 0.7))
+	_mi(a.head, _sphere(0.024), _mat(Color(0.9, 0.88, 0.82)), Vector3(0, 0.345, -0.33), Vector3.ZERO, Vector3(1.0, 0.6, 1.2))
 	for s in [-1, 1]:
-		_mi(a.head, _sphere(0.013), _mat(Color(0.03, 0.03, 0.03), 0.15), Vector3(s * 0.058, 0.585, -0.27))
-		_mi(a.head, _sphere(0.05), _mat(top.darkened(0.05)), Vector3(s * 0.075, 0.66, -0.17), Vector3(0.2, 0, s * 0.7), Vector3(0.45, 1.35, 0.16))
-	if a.variant == 1: # Bock mit Gehörn
-		var horn := _mat(Color(0.62, 0.54, 0.42), 0.8)
+		_mi(a.head, _sphere(0.016), _mat(Color(0.03, 0.03, 0.03), 0.15), Vector3(s * 0.052, 0.47, -0.2))
+		# Lauscher: groß, oval, schräg nach außen
+		var ear := _mi(a.head, _sphere(0.06), _mat(top.darkened(0.08)), Vector3(s * 0.065, 0.55, -0.1), Vector3(0.25, s * 0.35, s * 0.6), Vector3(0.5, 1.25, 0.16))
+		_mi(ear, _sphere(0.05), _mat(Color(0.75, 0.66, 0.55)), Vector3(0, 0.0, -0.02), Vector3.ZERO, Vector3(0.8, 0.85, 0.5))
+	if a.variant == 1: # Bock: kurzes Gehörn mit drei Enden (Rosen am Ansatz)
+		var horn := _mat(Color(0.5, 0.42, 0.32), 0.85)
 		for s in [-1, 1]:
+			_mi(a.head, _sphere(0.017), horn, Vector3(s * 0.035, 0.52, -0.15))
+			var beam := Node3D.new()
+			a.head.add_child(beam)
+			beam.position = Vector3(s * 0.035, 0.52, -0.15)
+			beam.rotation = Vector3(0.15, 0, s * 0.16)
 			var c := CylinderMesh.new()
-			c.top_radius = 0.007
-			c.bottom_radius = 0.016
-			c.height = 0.24
+			c.top_radius = 0.006
+			c.bottom_radius = 0.013
+			c.height = 0.2
 			c.radial_segments = 5
-			_mi(a.head, c, horn, Vector3(s * 0.045, 0.73, -0.2), Vector3(-0.15, 0, s * 0.18))
+			_mi(beam, c, horn, Vector3(0, 0.1, 0))
 			var t := CylinderMesh.new()
-			t.top_radius = 0.005
-			t.bottom_radius = 0.01
-			t.height = 0.09
+			t.top_radius = 0.004
+			t.bottom_radius = 0.008
+			t.height = 0.07
 			t.radial_segments = 4
-			_mi(a.head, t, horn, Vector3(s * 0.055, 0.76, -0.25), Vector3(-1.0, 0, s * 0.2))
-			_mi(a.head, t, horn, Vector3(s * 0.06, 0.8, -0.17), Vector3(0.7, 0, s * 0.3))
+			_mi(beam, t, horn, Vector3(0, 0.1, -0.03), Vector3(-1.0, 0, 0)) # Vordersprosse
+			_mi(beam, t, horn, Vector3(0, 0.16, 0.025), Vector3(0.9, 0, 0)) # Hintersprosse
 
 # ---------------- Wolf ----------------
 static func _wolf(a) -> void:

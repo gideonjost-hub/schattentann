@@ -479,7 +479,7 @@ func inspect(c: Dictionary) -> void:
 	if c["type"] == "scratch" and not c.get("hair", false):
 		c["hair"] = true
 		Sfx.play2d("click", -8.0)
-		G.add_evidence(G.L("Haarprobe von einem Kratzbaum – dunkel, grob, fast 20 cm lang", "Hair sample from a scratched tree – dark, coarse, almost 20 cm long"), 2)
+		G.add_evidence(G.L("Haarprobe von einem Kratzbaum – aschgrau, borstig, fast 20 cm lang", "Hair sample from a scratched tree – ash-grey, bristly, almost 20 cm long"), 2)
 
 func inspect_print(p: Dictionary, cast := false) -> void:
 	var tr = tracks.get(p["track"])

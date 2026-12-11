@@ -23,6 +23,7 @@ var door_outside := Vector3.ZERO # global, vor der Treppe
 var radio_pos := Vector3.ZERO
 var monitor_pos := Vector3.ZERO
 var cot_pos := Vector3.ZERO
+var medkit_pos := Vector3.ZERO
 var door_hinge: Node3D
 var door_col: CollisionShape3D
 var door_open := true
@@ -221,6 +222,11 @@ func _interior(inner: StandardMaterial3D, dark: StandardMaterial3D) -> void:
 	_box(Vector3(0.4, 0.1, 0.5), camp._mat(Color(0.78, 0.76, 0.7)), Vector3(-2.85, FY + 0.62, bz + 0.4))
 	_box(Vector3(1.1, 0.03, 0.72), camp._mat(Color(0.45, 0.16, 0.12)), Vector3(-1.75, FY + 0.585, bz + 0.4)) # Decke
 	cot_pos = to_global(Vector3(-2.0, FY + 0.6, bz + 0.4))
+	# Verbandskasten an der Rückwand über dem Kopfende der Pritsche: weiß mit rotem Kreuz
+	_box(Vector3(0.34, 0.26, 0.1), camp._mat(Color(0.92, 0.9, 0.84)), Vector3(-2.85, FY + 1.3, bz + 0.06))
+	_box(Vector3(0.16, 0.05, 0.02), camp._mat(Color(0.8, 0.1, 0.08)), Vector3(-2.85, FY + 1.3, bz + 0.115))
+	_box(Vector3(0.05, 0.16, 0.02), camp._mat(Color(0.8, 0.1, 0.08)), Vector3(-2.85, FY + 1.3, bz + 0.115))
+	medkit_pos = to_global(Vector3(-2.85, FY + 1.3, bz + 0.1))
 	# Schreibtisch (Ost, an der Rückwand) + Stuhl
 	var dx := 1.15
 	var dlen := 2.5
@@ -384,17 +390,17 @@ render_mode unshaded;
 uniform sampler2D feed : source_color, filter_nearest;
 uniform float on = 1.0;
 void fragment() {
-	// Retro: grobe Bildpunkte (160×120), wenige Grünstufen mit Bayer-Raster
-	vec2 px = floor(UV * vec2(160.0, 120.0));
-	vec2 uv = (px + 0.5) / vec2(160.0, 120.0);
+	// Retro: grobe Bildpunkte (240×180), 10 Grünstufen mit schwachem Bayer-Raster (stärker war es zu krisselig)
+	vec2 px = floor(UV * vec2(240.0, 180.0));
+	vec2 uv = (px + 0.5) / vec2(240.0, 180.0);
 	vec3 c = texture(feed, uv).rgb;
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
 	float n = fract(sin(dot(px * 0.37 + floor(TIME * 12.0), vec2(12.9898, 78.233))) * 43758.5453);
-	l = l * 1.25 + (n - 0.5) * 0.08;
-	l *= 0.85 + 0.15 * step(0.5, fract(px.y * 0.5));
+	l = l * 1.25 + (n - 0.5) * 0.025;
+	l *= 0.93 + 0.07 * step(0.5, fract(px.y * 0.5));
 	int bi = int(mod(px.x, 4.0)) + int(mod(px.y, 4.0)) * 4;
 	float bay[16] = float[](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
-	l = floor(clamp(l, 0.0, 1.0) * 6.0 + (bay[bi] + 0.5) / 16.0) / 6.0;
+	l = floor(clamp(l, 0.0, 1.0) * 10.0 + 0.5 + ((bay[bi] + 0.5) / 16.0 - 0.5) * 0.45) / 10.0;
 	float vig = smoothstep(0.85, 0.35, length(uv - 0.5));
 	ALBEDO = vec3(l * 0.82, l, l * 0.78) * vig * on;
 }
@@ -524,16 +530,16 @@ func _ui_mat() -> ShaderMaterial:
 	sh.code = """
 shader_type canvas_item;
 void fragment() {
-	// Retro: grobe Bildpunkte (160×120), wenige Grünstufen mit Bayer-Raster
-	vec2 px = floor(UV * vec2(160.0, 120.0));
-	vec3 c = texture(TEXTURE, (px + 0.5) / vec2(160.0, 120.0)).rgb;
+	// Retro: grobe Bildpunkte (240×180), 10 Grünstufen mit schwachem Bayer-Raster (stärker war es zu krisselig)
+	vec2 px = floor(UV * vec2(240.0, 180.0));
+	vec3 c = texture(TEXTURE, (px + 0.5) / vec2(240.0, 180.0)).rgb;
 	float l = dot(c, vec3(0.3, 0.59, 0.11)) * 1.25;
 	float n = fract(sin(dot(px * 0.37 + floor(TIME * 12.0), vec2(12.9898, 78.233))) * 43758.5453);
-	l += (n - 0.5) * 0.06;
-	l *= 0.9 + 0.1 * step(0.5, fract(px.y * 0.5));
+	l += (n - 0.5) * 0.02;
+	l *= 0.95 + 0.05 * step(0.5, fract(px.y * 0.5));
 	int bi = int(mod(px.x, 4.0)) + int(mod(px.y, 4.0)) * 4;
 	float bay[16] = float[](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
-	l = floor(clamp(l, 0.0, 1.0) * 6.0 + (bay[bi] + 0.5) / 16.0) / 6.0;
+	l = floor(clamp(l, 0.0, 1.0) * 10.0 + 0.5 + ((bay[bi] + 0.5) / 16.0 - 0.5) * 0.45) / 10.0;
 	COLOR = vec4(l * 0.82, l, l * 0.78, 1.0);
 }
 """

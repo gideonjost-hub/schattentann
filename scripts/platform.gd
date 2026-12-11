@@ -37,6 +37,10 @@ func _ready() -> void:
 		var status := int(r.get("status", 1)) if r is Dictionary else (0 if r else 1)
 		steam_ok = status == 0
 		print("Steam: ", "verbunden" if steam_ok else "nicht verfügbar (%s)" % str(r))
+		if steam_ok and not demo and unlocked.size() > 0: # ohne Steam erreichte Erfolge nachreichen
+			for id in unlocked:
+				steam.call("setAchievement", id)
+			steam.call("storeStats")
 		if steam_ok and steam.has_method("getCurrentGameLanguage") and not FileAccess.file_exists(G.SETTINGS_PATH):
 			# erste Sprache nach Steam-Einstellung
 			G.lang = "de" if str(steam.call("getCurrentGameLanguage")) == "german" else "en"
@@ -65,7 +69,7 @@ func on_end(kind: String) -> void:
 	if kind in ["escape", "kill"] and G.diff == "albtraum": unlock("NIGHTMARE")
 
 func unlock(id: String) -> void:
-	if unlocked.has(id) or demo or "--selftest" in str(OS.get_cmdline_user_args()):
+	if unlocked.has(id) or demo or "--selftest" in str(OS.get_cmdline_user_args()) or (is_instance_valid(G.dev) and G.dev.on): # Entwicklermodus: keine Erfolge
 		return
 	unlocked[id] = true
 	var cf := ConfigFile.new()

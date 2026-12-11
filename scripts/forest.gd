@@ -21,8 +21,8 @@ const T_BIRCH := 6
 const BLOB_VAL := 0.5 # Helligkeit der Ballenkronen (Instanzfarbe × Eckfarbe × das)
 const BLOB_GAIN := 0.75 # Sonnenlicht auf Ballenkronen
 const NEEDLE_GAIN := 0.5 # Sonnenlicht auf Fichte/Kiefer (hellere Grundfarbe, damit der Schatten nicht schwarz wird)
-## Laub (Oktober): kräftiges Grün gemischt mit Herbstfarben
-const LEAF := [Color(1.0, 0.66, 0.18), Color(1.0, 0.48, 0.12), Color(0.9, 0.26, 0.1), Color(1.0, 0.8, 0.26), Color(0.42, 0.8, 0.16),
+## Laub (Oktober): kräftiges Grün gemischt mit Herbstfarben (Ocker, Rost, Gold – dunkler als reines Orange, sonst lachsfarben im Nebel)
+const LEAF := [Color(0.8, 0.55, 0.14), Color(0.72, 0.36, 0.1), Color(0.6, 0.2, 0.08), Color(0.82, 0.68, 0.2), Color(0.42, 0.8, 0.16),
 	Color(0.3, 0.72, 0.16), Color(0.52, 0.86, 0.14)]
 const BIRCH_LEAF := [Color(0.6, 0.88, 0.2), Color(0.86, 0.85, 0.2), Color(1.0, 0.82, 0.16), Color(0.45, 0.82, 0.22)]
 var near_meshes: Array[ArrayMesh] = []

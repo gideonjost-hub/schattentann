@@ -44,11 +44,11 @@ func _ready() -> void:
 	pm.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT # Dächer: G.rain_shelter
 	rain.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.012, 0.6)
+	q.size = Vector2(0.025, 0.8) # bei 1/4-Auflösung gingen dünnere Striche im Raster unter
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.62, 0.67, 0.72, 0.35)
+	m.albedo_color = Color(0.72, 0.77, 0.82, 0.5)
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA # Tropfen direkt vor der Kamera nicht als lange Balken
 	m.distance_fade_min_distance = 0.6
 	m.distance_fade_max_distance = 3.5
@@ -159,7 +159,7 @@ func _process(dt: float) -> void:
 	var rk: float = k["rain"]
 	rain.emitting = rk > 0.03
 	rain.amount_ratio = clampf(rk, 0.05, 1.0)
-	rain_mat.albedo_color.a = 0.35 * (1.0 - G.night_factor() * 0.7) # nachts keine leuchtenden Striche
+	rain_mat.albedo_color.a = 0.5 * (1.0 - G.night_factor() * 0.88) # nachts keine leuchtenden Striche
 	if G.player:
 		rain.global_position = G.player.global_position + Vector3(0, 14, 0)
 	var inside: bool = G.player != null and G.player.in_cabin

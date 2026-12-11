@@ -131,9 +131,11 @@ func _process(dt: float) -> void:
 		hor = hor.lerp(Color(0.7, 0.72, 0.85), flash)
 		flash = maxf(0.0, flash - dt * 3.0)
 	var sun_c := Color(1.0, 0.9, 0.74).lerp(Color(1.0, 0.52, 0.24), dusk) # warm gegen kühlen Himmel
+	sun_c = sun_c.lerp(Color(0.82, 0.86, 0.88), fog_k * 0.85) # im Nebel kein warmer Sonnenhof (wurde ein beiger Ring)
 	mat.set_shader_parameter("top_col", top)
 	mat.set_shader_parameter("hor_col", hor)
-	mat.set_shader_parameter("ground_col", hor.darkened(0.6))
+	# unter dem Horizont: im Wetternebel Nebelgrau (abgedunkelt wurde der Dämmerungston ein brauner Streifen)
+	mat.set_shader_parameter("ground_col", hor.darkened(0.6).lerp(Color(0.42, 0.46, 0.48) * (1.0 - nf * 0.9), fog_k))
 	mat.set_shader_parameter("sun_col", sun_c)
 	mat.set_shader_parameter("sun_dir", sun)
 	mat.set_shader_parameter("moon_dir", moon)
@@ -168,14 +170,17 @@ func _process(dt: float) -> void:
 	env.adjustment_contrast = Look.dn(G.look["contrast"], nf)
 	# Nebel: Distanz (Ferne) + volumetrisch (Lichtkegel der Lampe)
 	# feste graugrüne Nebelfarbe, dichter Distanznebel (Retro: die Welt endet nach wenigen hundert Metern im Grau)
-	env.fog_light_color = Look.dn(G.look["fog_col"], nf)
+	env.fog_light_color = Look.dn(G.look["fog_col"], nf).lerp(Color(0.5, 0.54, 0.57) * (1.0 - nf * 0.9), fog_k * 0.8)
+	# Wetternebel: kühles Grau statt Beige – Himmel mit eingenebelt, keine warme Himmelsfarbe in der Ferne
+	env.fog_sky_affect = 0.25 + fog_k * 0.6
+	env.fog_aerial_perspective = float(G.look["aerial"]) * (1.0 - fog_k * 0.85)
 	env.fog_density = Look.dn(G.look["fog"], nf) + fog_k * 0.025
 	env.fog_height = -10.0
 	env.fog_height_density = 0.0
 	# Lichtstrahlen durch die Kronen; tagsüber dünn
 	var haze := lerpf(0.0009, 0.006, dusk) * float(G.look["haze"]) * (1.0 - nf) * (1.0 - cloud_k * 0.6)
 	env.volumetric_fog_density = haze + lerpf(0.0, 0.004, nf) + fog_k * 0.012
-	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92).lerp(Color(0.95, 0.88, 0.75), dusk).lerp(Color(0.86, 0.88, 0.9), cloud_k).lerp(Color(0.85, 0.88, 0.92), nf)
+	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92).lerp(Color(0.95, 0.88, 0.75), dusk).lerp(Color(0.86, 0.88, 0.9), cloud_k).lerp(Color(0.85, 0.88, 0.92), nf).lerp(Color(0.78, 0.84, 0.9), fog_k)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_ambient_inject = lerpf(0.0, 0.12, nf)
 	# Bodennebel: nachts und im Morgengrauen dicht, tagsüber weg
@@ -186,4 +191,6 @@ func _process(dt: float) -> void:
 	if G.player:
 		var pp: Vector3 = G.player.global_position
 		mist.global_position = Vector3(pp.x, pp.y + 1.2, pp.z)
-	mist_mat.albedo = Color(0.85, 0.9, 1.0).lerp(Color(1.0, 0.88, 0.75), morning * (1.0 - nf))
+	# kühl, auch morgens: warm angestrahlt wurde der Bodennebel bei tiefer Sonne ein brauner Streifen am Horizont
+	mist_mat.albedo = Color(0.85, 0.9, 1.0).lerp(Color(0.82, 0.87, 0.92), fog_k)
+	light.light_volumetric_fog_energy = lerpf(1.0, 0.3, dusk) * (1.0 - fog_k * 0.5)

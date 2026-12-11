@@ -7,7 +7,7 @@ const Fauna := preload("res://scripts/fauna.gd")
 const Look := preload("res://scripts/look.gd")
 const SLOTS := [
 	["rifle", "Gewehr", "Rifle"], ["camera", "Kamera", "Camera"], ["trailcam", "Wildkamera", "Trail camera"],
-	["trap", "Bärenfalle", "Bear trap"], ["bait", "Köder", "Bait"], ["flare", "Leuchtfackel", "Flare"],
+	["trap", "Fangeisen", "Leg-hold trap"], ["bait", "Köder", "Bait"], ["flare", "Leuchtfackel", "Flare"],
 	["binoculars", "Fernglas", "Binoculars"], ["knocker", "Klopfholz", "Knocking stick"], ["lure", "Lockruf", "Lure call"],
 ]
 const MAX := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "reserve": 20}
@@ -115,7 +115,7 @@ func add_ammo(n: int) -> void:
 
 ## Ausrüstungskiste im Camp
 func restock() -> void:
-	if G.progress and G.progress.collect_delivery():
+	if G.progress and not (G.flow and G.flow.roadblock_on()) and G.progress.collect_delivery(): # sonst liegt sie an der Straßensperre
 		return
 	if G.crate_ready_day > G.day:
 		G.note(G.L("Die Kiste ist leer. Morgen früh kommt Nachschub.", "The crate is empty. More supplies arrive tomorrow morning."))
@@ -133,11 +133,12 @@ func restock() -> void:
 				n += 1
 		counts[k] = maxi(counts[k], MAX[k] - n)
 	counts["bait"] = maxi(counts["bait"], MAX["bait"])
-	counts["flare"] = maxi(counts["flare"], MAX["flare"])
+	counts["flare"] = mini(MAX["flare"], counts["flare"] + 1) # Fackeln sind knapp: eine pro Tag, mehr nur per Lieferung
 	counts["plaster"] = maxi(counts["plaster"], 2)
 	if G.camp:
 		G.camp.cans = maxi(G.camp.cans, 1)
-	G.note(G.L("Ausrüstung aufgefüllt: Munition, Batterien, Köder, Fackeln, Gips, 1 Benzinkanister.", "Equipment restocked: ammo, batteries, bait, flares, plaster, 1 fuel can."))
+		G.camp.medkits = mini(2, G.camp.medkits + 1)
+	G.note(G.L("Ausrüstung aufgefüllt: Munition, Batterien, Köder, 1 Fackel, Gips, 1 Benzinkanister, Verbandszeug (Verbandskasten im Bauwagen).", "Equipment restocked: ammo, batteries, bait, 1 flare, plaster, 1 fuel can, bandages (first-aid kit in the trailer)."))
 	Sfx.play2d("click", -8.0)
 
 ## Ausruhen auf der Pritsche (nur tagsüber)
@@ -150,6 +151,8 @@ func rest() -> void:
 				G.flow.sleep()
 		elif G.flow.step == "wait":
 			G.flow.rest_until_call()
+		elif G.flow.step == "free":
+			G.flow.sleep_free()
 		elif G.flow.scripted() and G.day <= 1:
 			G.hud.say(G.L("Jetzt nicht. Schlafen kann ich heute Nacht.", "Not now. I can sleep tonight."))
 		else:
@@ -385,7 +388,7 @@ func place(type: String) -> void:
 	var msg := ""
 	match type:
 		"trailcam": msg = G.L("Wildkamera %d aufgestellt." % o["num"], "Trail camera %d set up." % o["num"])
-		"trap": msg = G.L("Schweres Fangeisen gespannt.", "Heavy leg-hold trap set.") if heavy else G.L("Bärenfalle gespannt.", "Bear trap set.")
+		"trap": msg = G.L("Schweres Fangeisen gespannt.", "Heavy leg-hold trap set.") if heavy else G.L("Fangeisen gespannt.", "Leg-hold trap set.")
 		"bait":
 			msg = G.L("Frisches Fleisch ausgelegt. Der Geruch lockt es schon in der Dämmerung – und von weit her.", "Fresh meat put out. The smell draws it in already at dusk – and from far away.") if use_meat else G.L("Dosenköder ausgelegt. Nachts lockt der Geruch.", "Canned bait put out. At night the smell draws it in.")
 			if G.player.in_camp:
@@ -520,7 +523,7 @@ func _close_jaws(o: Dictionary) -> void:
 ## Bild aus Sicht einer Wildkamera (nachts IR = grünlich-grau, mit Infrarot-Strahler)
 func render_cam(o: Dictionary) -> ImageTexture:
 	var vp := SubViewport.new()
-	vp.size = Vector2i(160, 90) # grob wie das Spielbild (Retro), danach Palette + Raster (Look.retro_image)
+	vp.size = Vector2i(240, 135) # grob wie das Spielbild (Retro), danach Palette + Raster (Look.retro_image)
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var c := Camera3D.new()
 	c.fov = 62.0

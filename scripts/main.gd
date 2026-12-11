@@ -85,6 +85,7 @@ func _ready() -> void:
 				"glow": sky.env.glow_enabled = false
 				"shadow": sky.light.shadow_enabled = false
 				"grass": grass.visible = false
+				"gun": G.player.cam.cull_mask &= ~2 # Ego-Modelle (Gewehr, Hände) aus
 				"trees": forest.visible = false
 				"near": for m in forest.near_mmi: m.visible = false
 				"far": for m in forest.far_mmi: m.visible = false
@@ -242,15 +243,17 @@ func _apply_debug_args() -> void:
 			G.player.global_position.y += float(p[4])
 	if args.has("animal"):
 		var wlf = world.get_node("Wildlife")
-		var i := 0
-		for kd in ["deer", "wolf", "boar"]:
-			var fw: Vector3 = G.player.global_position + Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw)) * 5.0 + Vector3(cos(G.player.yaw), 0, -sin(G.player.yaw)) * (i - 1) * 2.2
-			var an = wlf.make(kd, fw.x, fw.z, 1)
+		# --akind=deer (nur diese Art, mittig) --adist=<m> --avar=<variante> --ayaw=<grad, 0 = Seitenansicht>
+		var kinds: Array = [str(args["akind"])] if args.has("akind") else ["deer", "wolf", "boar"]
+		var i := 0 if kinds.size() == 3 else 1
+		for kd in kinds:
+			var fw: Vector3 = G.player.global_position + Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw)) * float(args.get("adist", "5")) + Vector3(cos(G.player.yaw), 0, -sin(G.player.yaw)) * (i - 1) * 2.2
+			var an = wlf.make(kd, fw.x, fw.z, int(args.get("avar", "1")))
 			wlf.animals.erase(an)
 			if args.has("pose"):
 				an.set_meta("pose", str(args["pose"]))
 				wlf.posed.append(an)
-			an.heading = G.player.yaw + PI * 0.5
+			an.heading = G.player.yaw + PI * 0.5 + deg_to_rad(float(args.get("ayaw", "0")))
 			an.rotation.y = an.heading
 			an.legs[0].rotation.x = 0.4
 			an.legs[3].rotation.x = 0.4
@@ -300,7 +303,7 @@ func _apply_debug_args() -> void:
 		G.creature.heading = pl.yaw + PI + deg_to_rad(float(args.get("cyaw", 0.0)))
 		G.creature.set_state("freeze", {"t": 999.0, "next": "leave"})
 		G.creature.cur_speed = 0.0
-	if args.has("cpose"): # --cpose=walk|stalk|run|roar|throw|peer|dead (mit --creature): Haltung des Biests prüfen
+	if args.has("cpose"): # --cpose=walk|stalk|run|roar|throw|peer|watch|dead (mit --creature): Haltung des Biests prüfen
 		var cr = G.creature
 		var ps := str(args["cpose"])
 		cr.set_state("script", {"tense": ps in ["peer", "watch"]})
@@ -309,6 +312,9 @@ func _apply_debug_args() -> void:
 			"stalk": cr.hunch = 0.5
 			"run": cr.hunch = 0.55
 			"peer": cr.peer = 1.0
+			"watch": # Beobachten bei Tag: gebückt, Kopf leicht schief
+				cr.hunch = 0.32
+				cr.peer = 0.5
 			"dead":
 				cr.alive = false
 				cr.death_t = 4.5
@@ -325,6 +331,10 @@ func _apply_debug_args() -> void:
 		var cr = G.creature
 		cr.set_state("roam")
 		print("watch: ", cr._start_watch(G.night_factor() < 0.4), " ", cr.global_position, " d=", cr.distance_to_player())
+		if cr.data.get("step", "") == "go": # fürs Bild gleich an den Platz
+			cr._place_watch(cr.data["spot"])
+			cr.data["step"] = "wait"
+			cr.data["until"] = cr.state_time + 30.0
 		var to: Vector3 = cr.global_position - G.player.global_position
 		G.player.yaw = atan2(-to.x, -to.z)
 		for i in 20:
@@ -348,11 +358,11 @@ func _process(dt: float) -> void:
 	if G.running and not G.paused and not G.over:
 		G.clock += dt
 		if not args.has("shot"):
-			G.advance_time(dt)
+			G.advance_time(dt * G.clock_rate())
 			if G.day != _last_day and not args.has("selftest"):
 				_last_day = G.day
 				SaveGame.write(0)
-				if Platform.demo and G.day >= 3:
+				if Platform.demo and G.day >= 4: # nach Nacht 3 (falscher George, Nachahmungen)
 					end_game(false, "demo")
 	Sfx.update_ambience(G.night_factor(), G.player.in_cabin)
 	if args.has("shot"):
@@ -403,6 +413,8 @@ func _process(dt: float) -> void:
 			get_tree().quit()
 
 func _unhandled_input(e: InputEvent) -> void:
+	if args.has("selftest"): # echte Tasten/Klicks ins Testfenster öffneten das Pausemenü – danach hingen alle Biest-Prüfungen
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F11:
 		G.settings["fullscreen"] = not G.settings.get("fullscreen", false)
 		G.save_settings()

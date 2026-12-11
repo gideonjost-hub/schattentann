@@ -10,6 +10,7 @@ var gas := 70.0 # Generator-Tank
 var gen_on := false
 var cans := 0
 var cable_cut := false
+var medkits := 1 # Verbandskasten im Bauwagen (Nachschub: 1 pro Tag aus der Kiste, höchstens 2)
 var raid_news := ""
 var fire_light: OmniLight3D
 var flames: GPUParticles3D
@@ -632,12 +633,13 @@ func _register() -> void:
 	W.add_interactable(door, func(): return G.progress.radio_label(), func(): G.progress.open_radio(), 1.9)
 	W.add_interactable(cabin.monitor_pos, func(): return G.L("Kamera-Monitore ansehen", "Watch the camera monitors"), func(): cabin.open_monitor(), 1.9)
 	W.add_interactable(cabin.cot_pos, _cot_label, func(): G.items.rest(), 2.0)
+	W.add_interactable(cabin.medkit_pos, _medkit_label, _use_medkit, 1.8)
 	W.add_interactable(cabin.door_pos(), _door_label, _use_door, 1.7)
 	W.add_interactable(pickup_home * Vector3(-0.8, 1.3, -0.55), _can_label, _take_can, 2.6)
 
 func _crate_label() -> String:
 	var d: String = G.progress.crate_label()
-	if d != "":
+	if d != "" and not (G.flow and G.flow.roadblock_on()):
 		return d
 	return G.L("Ausrüstung auffüllen", "Restock equipment") if G.crate_ready_day <= G.day else G.L("Kiste leer (morgen wieder)", "Crate empty (refilled tomorrow)")
 
@@ -714,6 +716,24 @@ func hud_alerts() -> Array:
 		a.append(G.L("Generator: Kabel herausgerissen", "Generator: cable ripped out"))
 	return a
 
+# ---------------- Verbandskasten ----------------
+const MEDKIT_HP := 35.0
+
+func _medkit_label() -> String:
+	if medkits <= 0:
+		return G.L("Verbandskasten (leer – Nachschub morgen in der Kiste)", "First-aid kit (empty – more in the crate tomorrow)")
+	if G.player.hp >= 99.0:
+		return G.L("Verbandskasten (%d) – gerade nicht nötig" % medkits, "First-aid kit (%d) – not needed right now" % medkits)
+	return G.L("Wunden verbinden (+%d Gesundheit, noch %d)" % [int(MEDKIT_HP), medkits], "Dress wounds (+%d health, %d left)" % [int(MEDKIT_HP), medkits])
+
+func _use_medkit() -> void:
+	if medkits <= 0 or G.player.hp >= 99.0:
+		return
+	medkits -= 1
+	G.player.hp = minf(100.0, G.player.hp + MEDKIT_HP)
+	Sfx.place_snd()
+	G.note(G.L("Verband angelegt. Das brennt – aber es hält.", "Bandage applied. It stings – but it holds."), 4)
+
 # ---------------- Bauwagentür, Pickup-Reifen ----------------
 func toggle_door(open: bool = not cabin.door_open, snd := true) -> void:
 	cabin.toggle_door(open, snd)
@@ -725,6 +745,8 @@ func _cot_label() -> String:
 		return G.L("Schlafen – erst die Tür zumachen", "Sleep – shut the door first") if cabin.door_open else G.L("Schlafen", "Sleep")
 	if G.flow.step == "wait":
 		return G.L("Ausruhen, bis George sich meldet", "Rest until George calls")
+	if G.flow.step == "free":
+		return G.L("Schlafen bis zum Morgen (nachts, Tür zu)", "Sleep until morning (at night, door shut)")
 	return G.L("Pritsche", "Cot")
 
 func _door_label() -> String:

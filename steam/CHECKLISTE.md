@@ -3,7 +3,7 @@
 Was schon im Projekt ist:
 - `scripts/platform.gd` (Autoload „Platform“): nutzt GodotSteam, wenn das Plugin da ist; ohne Plugin läuft alles normal.
   Erfolge, Rich Presence und die erste Sprache aus der Steam-Einstellung. 11 Erfolge (IDs unten).
-- Demo-Modus: Export mit Feature-Tag `demo` (Vorlage „Windows Demo“). Titel zeigt „DEMO“, Ende am Morgen von Tag 3, keine Erfolge.
+- Demo-Modus: Export mit Feature-Tag `demo` (Vorlage „Windows Demo“). Titel zeigt „DEMO“, Ende am Morgen von Tag 4 (nach Nacht 3 mit dem falschen George), keine Erfolge.
 - `export_presets.cfg`: Windows, Windows Demo, Linux. Ausgabe nach `../builds/…`.
 - `steam/STORE.md`: Store-Texte DE/EN, Tags, Systemanforderungen, Bildgrößen.
 

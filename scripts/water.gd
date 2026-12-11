@@ -23,3 +23,7 @@ func _ready() -> void:
 	m.set_shader_parameter("wave", nt)
 	material_override = m
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _process(_dt: float) -> void:
+	# Glanzstreifen nur bei Tageslicht
+	(material_override as ShaderMaterial).set_shader_parameter("glint", 1.0 - G.night_factor())

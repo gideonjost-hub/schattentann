@@ -470,22 +470,26 @@ func animate(dt: float, alive: bool) -> void:
 			fi += 1
 		for tp in ar["tips"]:
 			(tp as Node3D).rotation.x = curl * 0.9
-	# Brüllen: Kopf hoch, Arme weit auseinander, Maul auf
+	# Brüllen: tief vorgebeugt, Kopf nach vorn gestoßen, Maul weit auf, Arme nach vorn-unten mit gespreizten
+	# Klauen, alles zittert (früher Arme waagerecht zur Seite – sah aus wie eine T-Pose)
 	roar_t += dt
 	var rk := 0.0
 	if roar_t < 1.4:
 		rk = sin(roar_t / 1.4 * PI)
-	neck.rotation.x -= rk * 0.7
-	neck2.rotation.x -= rk * 0.3
-	head.rotation.x += rk * 0.4
-	jaw.rotation.x = rk * 0.75 + windup * 0.4 + peer * 0.12
+	var shiver := sin(_t * 47.0) * 0.035 * rk
+	spine.rotation.x -= rk * 0.35
+	chest.rotation.x -= rk * 0.15
+	neck.rotation.x -= rk * 0.1
+	head.rotation.x += rk * 0.45 + shiver
+	jaw.rotation.x = rk * 0.95 + windup * 0.4 + peer * 0.12
 	for ar in arms:
-		(ar["sh"] as Node3D).rotation.z = ar["side"] * (0.12 + rk * 0.75)
-		(ar["sh"] as Node3D).rotation.x += rk * 0.45
-		(ar["el2"] as Node3D).rotation.x -= rk * 0.5
-		(ar["el"] as Node3D).rotation.x += rk * 0.8
+		(ar["sh"] as Node3D).rotation.z = ar["side"] * (0.12 + rk * 0.18) + shiver
+		(ar["sh"] as Node3D).rotation.x -= rk * 0.55
+		(ar["el"] as Node3D).rotation.x += rk * 0.55
+		(ar["el2"] as Node3D).rotation.x -= rk * 0.25
+		(ar["wr"] as Node3D).rotation.x -= rk * 0.4
 		for f in ar["fingers"]:
-			(f as Node3D).rotation.x -= rk * 0.5
+			(f as Node3D).rotation.x -= rk * 0.7
 	# Ausholen (rechter Arm hoch), Schlag, Wurf
 	var right: Dictionary = arms[1]
 	var rsh: Node3D = right["sh"]
