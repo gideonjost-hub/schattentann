@@ -80,7 +80,7 @@ func line_blocked(a: Vector3, b: Vector3) -> bool:
 
 ## Ist es von origin aus in Blickrichtung dir sichtbar (Licht nötig, nachts genügen die Augen)?
 func visibility_from(origin: Vector3, dir: Vector3, cone_deg := 30.0, for_photo := false) -> Dictionary:
-	var res := {"visible": false, "dist": 1e9, "eyes": false}
+	var res := {"visible": false, "dist": 1e9, "eyes": false, "lamp": false} # lamp: der Lichtkegel trifft es (nachts)
 	if not alive and not for_photo:
 		return res
 	var cosv := cos(deg_to_rad(cone_deg))
@@ -108,11 +108,50 @@ func visibility_from(origin: Vector3, dir: Vector3, cone_deg := 30.0, for_photo 
 			res["visible"] = true
 		if eyes_v:
 			res["eyes"] = true
+		if flash_lit and not day_lit:
+			res["lamp"] = true
 	return res
 
 func player_sees() -> bool:
 	var v := visibility_from(G.player.eye_pos(), G.player.look_dir(), 30.0)
+	seen_by_lamp = v["lamp"] # der Lichtkegel trifft es
 	return v["visible"] or v["eyes"]
+
+# ---------- Lichtkegel der Taschenlampe (LICHT.md, Spielidee) ----------
+# Licht verrät: nachts sieht es die Lampe von weit her (Wald und Nebel dämpfen, im Kegel auf sich gerichtet viel eher)
+# und kommt nachsehen; ausgeschaltet findet es den Spieler nur über Lärm und seine Streifzüge.
+# Licht blendet: im Kegel erwischt weicht es in Phase 0–1 immer zurück; ab Phase 2 reizt es das Licht nur.
+# Kegel meiden: beim Anschleichen (Phase 0–2) bleibt es außerhalb des Lichtkegels.
+const LAMP_SEEN_R := 150.0 # so weit sieht es eine Lampe nachts
+const LAMP_DRAW := 0.035 # Grundchance je Sekunde (nah), dass es der Lampe nachgeht
+var seen_by_lamp := false
+var _lamp_noted := {} # einmalige Gedanken: "flinch", "anger"
+
+## Leuchtet die Lampe gerade? (draußen, nachts, nicht im sicheren Camp)
+func lamp_shows() -> bool:
+	var pl = G.player
+	return pl.flash_on and G.night_factor() > 0.5 and not pl.in_cabin and not (pl.in_camp and camp_safe())
+
+## Wie stark zieht die Lampe es gerade an (0 = gar nicht); zeigt der Kegel zu ihm hin, deutlich mehr
+func lamp_pull(pd: float) -> float:
+	if not lamp_shows():
+		return 0.0
+	var wk: float = G.weather.sight_k() if G.weather and G.weather.has_method("sight_k") else 1.0
+	var r := LAMP_SEEN_R * wk
+	if pd > r:
+		return 0.0
+	var to := (global_position - G.player.global_position)
+	to.y = 0.0
+	var ld: Vector3 = G.player.look_dir()
+	ld.y = 0.0
+	var aim := ld.normalized().dot(to.normalized()) if to.length() > 0.1 else 0.0
+	return (1.0 - pd / r) * (3.0 if aim > 0.8 else 1.0)
+
+func _lamp_say(key: String, text: String) -> void:
+	if _lamp_noted.has(key) or G.hud == null:
+		return
+	_lamp_noted[key] = true
+	get_tree().create_timer(1.6).timeout.connect(func(): G.hud.say(text))
 
 ## Schützt das Camp? Nur solange das Feuer brennt und es noch nicht in Phase 3 ist
 func camp_safe() -> bool:
@@ -266,11 +305,21 @@ func on_seen() -> void:
 	Sfx.sting()
 	G.stats["sightings"] += 1
 	var nxt := ""
+	var lamp := seen_by_lamp and not frenzy_on
+	if lamp and phase <= 1:
+		# geblendet: zuckt weg und verschwindet
+		Sfx.growl(global_position)
+		_lamp_say("flinch", G.L("Es ist vor dem Licht zurückgewichen. Die Lampe hält es auf Abstand. Noch.", "It flinched away from the light. The lamp keeps it at bay. For now."))
+		set_state("freeze", {"t": 0.45, "next": "leave"})
+		return
 	match phase:
 		0: nxt = "leave"
 		1: nxt = "leave" if randf() < 0.6 else "throw"
 		2: nxt = "charge" if randf() < 0.55 else ("throw" if randf() < 0.5 else "leave")
 		_: nxt = "charge" if randf() < 0.8 else "throw"
+	if lamp and phase >= 2 and nxt != "charge" and randf() < 0.5:
+		nxt = "charge" # das Licht reizt es nur noch
+		_lamp_say("anger", G.L("Das Licht hält es nicht mehr auf. Es macht es wütend.", "The light doesn't stop it anymore. It makes it angry."))
 	if G.player.in_camp and camp_safe() and nxt == "charge":
 		nxt = "throw"
 	if frenzy_on:
@@ -482,9 +531,14 @@ func _s_roam(dt: float, pd: float, night: float) -> void:
 	if pl.noise >= 0.95 and pd < 75.0 and randf() < dt * 0.5:
 		set_state("investigate", {"x": pl.global_position.x, "z": pl.global_position.z})
 		return
+	# Licht: eine Lampe im dunklen Wald sieht es von weit her und kommt nachsehen (nicht genau dorthin)
+	var lp := lamp_pull(pd)
+	if lp > 0.0 and randf() < dt * LAMP_DRAW * lp:
+		set_state("investigate", {"x": pl.global_position.x + randf_range(-12, 12), "z": pl.global_position.z + randf_range(-12, 12), "lamp": true})
+		return
 	event_timer -= dt
 	if event_timer <= 0.0:
-		event_timer = [75.0, 55.0, 40.0, 30.0][phase] * randf_range(0.7, 1.3) * (1.6 if pl.crouching else 1.0)
+		event_timer = [75.0, 55.0, 40.0, 30.0][phase] * randf_range(0.7, 1.3) * (1.6 if pl.crouching else 1.0) * (1.0 if lamp_shows() else 1.25) # geduckt und im Dunkeln seltener
 		if pd > 300.0:
 			return
 		if pd < 200.0 and randf() < 0.35 and get_parent().has_node("Scares") and get_parent().get_node("Scares").start(self):
@@ -516,6 +570,11 @@ func _s_stalk(dt: float, pd: float) -> void:
 	var want := lerpf(data["dist"], 18.0, k)
 	if randf() < dt * 0.3:
 		data["offset"] += randf_range(-0.4, 0.4)
+	# außerhalb des Lichtkegels bleiben (offset 0 = hinter dem Spieler, PI = vor ihm im Kegel)
+	if p.flash_on and phase < 3 and not data.get("frenzy", false):
+		var off_front := G.angle_diff(PI, float(data["offset"])) # Abstand zur Blickrichtung
+		if absf(off_front) < 0.75:
+			data["offset"] = PI + signf(off_front if off_front != 0.0 else 1.0) * 0.85
 	var a: float = p.yaw + data["offset"]
 	var pp: Vector3 = p.global_position
 	var tx: float = pp.x + sin(a) * want

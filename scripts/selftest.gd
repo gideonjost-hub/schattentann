@@ -322,6 +322,30 @@ func run() -> void:
 	var noticed: bool = cr.state == "watch" and cr.data.get("step", "") == "seen"
 	await get_tree().create_timer(3.0).timeout
 	check("Biest beobachtet", wok and hidden_first and noticed and cr.state != "watch", "%.0f m, verdeckt %s, bemerkt %s, danach %s" % [wd, hidden_first, noticed, cr.state])
+	# Lichtkegel (LICHT.md): die Lampe trifft es -> in Phase 0–1 weicht es zurück; nachts zieht eine Lampe es an, ausgeschaltet nicht
+	pl.battery = 100.0
+	pl.flash_on = true
+	var lamp_hit := false
+	for i in 8:
+		var la := i * TAU / 8.0
+		var lp2: Vector3 = pl.global_position + Vector3(sin(la), 0, cos(la)) * 16.0
+		lp2.y = Terrain.height_at(lp2.x, lp2.z)
+		cr.set_state("freeze", {"t": 9999.0, "next": "leave"})
+		cr.global_position = lp2
+		await frames(2)
+		look_at_point(cr.chest_marker.global_position)
+		await frames(1)
+		if cr.player_sees() and cr.seen_by_lamp:
+			lamp_hit = true
+			break
+	cr.phase = 1
+	cr.on_seen()
+	var flinch: bool = cr.state == "freeze" and cr.data.get("next", "") == "leave" and cr.data.get("t", 0.0) < 0.5
+	var pull_on: float = cr.lamp_pull(60.0)
+	pl.flash_on = false
+	var pull_off: float = cr.lamp_pull(60.0)
+	check("Lampe: Biest weicht zurück, Licht lockt es an", lamp_hit and flinch and pull_on > 0.0 and pull_off == 0.0, "getroffen %s, weicht %s, Anziehung %.2f / aus %.2f" % [lamp_hit, flinch, pull_on, pull_off])
+	cr.set_state("roam")
 	# Hinterhalt beim falschen Treffen: mehrere Angriffe hintereinander (Spieler bleibt stehen)
 	if G.flow:
 		var hp_a: float = 1000.0

@@ -49,7 +49,11 @@ Licht in Echtzeit besteht aus zwei Teilen: **direktes Licht** (Sonne, Mond, Lamp
    Inspirationsbilder wurden nicht heruntergeladen (Regel: jeder Download nur nach Rückfrage); die Quellen unten wurden nur gelesen.
 3. **Mondbahn auf dem See – umgesetzt.** Nachts bei klarem Himmel funkeln die Wellen, die den Mond zum Auge spiegeln (`water.gdshader`: Spiegelung über die Wellen-Normale, harte Schwelle, ein zweites Rauschen bricht die Bahn in einzelne Pixel auf). Die Richtung folgt dem Mond, aber höchstens 16° hoch (`water.gd`) – beim hohen Mond läge die Spiegelung sonst direkt vor den Füßen am Ufer. Bei Wolken/Regen schwächer. Kosten: nicht messbar (Nacht am See: GPU 2,2 ms).
 4. **Feuerschein unter den Kronen – getestet, verworfen.** Ein schwaches, schattenloses Licht über dem Feuer, das nur auf Bäume wirkt (eigene Render-Ebene, damit es nicht in den Bauwagen scheint), brachte nichts: die Lichtung um das Camp ist 42 m groß, so weit reicht Feuerschein im Nebel nicht; künstlich verstärkt hätte er unecht gewirkt. Wieder entfernt.
-5. *Später:* Lampe scheucht/verrät: Biest reagiert stärker auf den Lichtkegel als auf den Spieler (Spielmechanik, nicht Grafik).
+5. **Lampe verrät und blendet – umgesetzt (Spielmechanik, `creature.gd`).**
+   - *Licht verrät:* Nachts draußen (nicht im Bauwagen, nicht im sicheren Camp) sieht das Biest eine eingeschaltete Lampe bis 150 m weit (Wetter verkürzt) und geht ihr nach (`lamp_pull`, Zustand `investigate` ungefähr zum Spieler). Zeigt der Kegel zu ihm hin, dreimal so oft. Ausgeschaltet nur Lärm und Streifzüge, die dann 25 % seltener kommen. Grob: mit Lampe etwa doppelt so viele Begegnungen pro Nacht.
+   - *Licht blendet:* Trifft der Kegel es (`seen_by_lamp`), weicht es in Phase 0–1 immer zurück (kurzes Zucken, Knurren); ab Phase 2 macht das Licht es eher wütend (Angriff wahrscheinlicher). Je ein Gedanke beim ersten Mal. Raserei (falscher George) bleibt unberührt.
+   - *Kegel meiden:* Beim Anschleichen bleibt es in Phase 0–2 außerhalb des Lichtkegels, am Rand im Dunkeln.
+   - Edwins Seite vom 19. Okt. verrät den Kniff. Selbsttest „Lampe: Biest weicht zurück, Licht lockt es an“.
 6. *Bewusst nicht:* SDFGI/VoxelGI (zu teuer bzw. Lichtlecks, das grobe Pixelraster frisst die Feinheiten), Augenanpassung (unruhig mit der festen Palette), physikalische Lichteinheiten (bringen im stilisierten Look nichts).
 
 ## Quellen
