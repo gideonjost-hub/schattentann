@@ -26,4 +26,17 @@ func _ready() -> void:
 
 func _process(_dt: float) -> void:
 	# Glanzstreifen nur bei Tageslicht
-	(material_override as ShaderMaterial).set_shader_parameter("glint", 1.0 - G.night_factor())
+	var m := material_override as ShaderMaterial
+	var nf := G.night_factor()
+	m.set_shader_parameter("glint", 1.0 - nf)
+	# nachts: Mondbahn auf dem Wasser (bei Wolken/Regen schwächer)
+	var mg := 0.0
+	if G.sky and nf > 0.5:
+		mg = smoothstep(0.55, 0.85, nf) * (1.0 - G.sky.cloud_k * 0.85)
+		# Richtung wie der Mond, aber flach (höchstens 16°): bei hohem Mond läge die Spiegelung sonst direkt vor den Füßen
+		# am Ufer; so zieht sich die Bahn bis zum Horizont unter dem Mond
+		var md: Vector3 = G.sky.mat.get_shader_parameter("moon_dir")
+		var hz := Vector2(md.x, md.z).normalized()
+		var el := minf(asin(clampf(md.y, -1.0, 1.0)), deg_to_rad(16.0))
+		m.set_shader_parameter("moon_dir", Vector3(hz.x * cos(el), sin(el), hz.y * cos(el)))
+	m.set_shader_parameter("moon_glint", mg)

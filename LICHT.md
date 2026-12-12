@@ -47,9 +47,10 @@ Licht in Echtzeit besteht aus zwei Teilen: **direktes Licht** (Sonne, Mond, Lamp
    Bewusst schwach gehalten: stärker (0,65) machte den Waldboden matschig-dunkel, bevor die Palette noch Stufen hatte.
 2. **Taschenlampen-Maske – umgesetzt.** `player._lamp_mask()` erzeugt eine 128×128-Maske (heller Kern, dunkler und heller Reflektor-Ring, leichte Kratzer/Staub auf dem Glas) für `flash.light_projector`; kein Download. Die harte Kante (`lamp_edge`) bleibt. Vergleich: `--nomask`. Der Lichtkegel zeigt jetzt einen sichtbaren Ring statt einer gleichmäßigen Scheibe, der Rand bleibt hart.
    Inspirationsbilder wurden nicht heruntergeladen (Regel: jeder Download nur nach Rückfrage); die Quellen unten wurden nur gelesen.
-3. *Später:* Schwaches, schattenloses Fülllicht vom Feuer auf die Unterseite der Kronen über dem Camp (warmer Abglanz), Mond-„Bounce“ vom See.
-4. *Später:* Lampe scheucht/verrät: Biest reagiert stärker auf den Lichtkegel als auf den Spieler (Spielmechanik, nicht Grafik).
-5. *Bewusst nicht:* SDFGI/VoxelGI (zu teuer bzw. Lichtlecks, das grobe Pixelraster frisst die Feinheiten), Augenanpassung (unruhig mit der festen Palette), physikalische Lichteinheiten (bringen im stilisierten Look nichts).
+3. **Mondbahn auf dem See – umgesetzt.** Nachts bei klarem Himmel funkeln die Wellen, die den Mond zum Auge spiegeln (`water.gdshader`: Spiegelung über die Wellen-Normale, harte Schwelle, ein zweites Rauschen bricht die Bahn in einzelne Pixel auf). Die Richtung folgt dem Mond, aber höchstens 16° hoch (`water.gd`) – beim hohen Mond läge die Spiegelung sonst direkt vor den Füßen am Ufer. Bei Wolken/Regen schwächer. Kosten: nicht messbar (Nacht am See: GPU 2,2 ms).
+4. **Feuerschein unter den Kronen – getestet, verworfen.** Ein schwaches, schattenloses Licht über dem Feuer, das nur auf Bäume wirkt (eigene Render-Ebene, damit es nicht in den Bauwagen scheint), brachte nichts: die Lichtung um das Camp ist 42 m groß, so weit reicht Feuerschein im Nebel nicht; künstlich verstärkt hätte er unecht gewirkt. Wieder entfernt.
+5. *Später:* Lampe scheucht/verrät: Biest reagiert stärker auf den Lichtkegel als auf den Spieler (Spielmechanik, nicht Grafik).
+6. *Bewusst nicht:* SDFGI/VoxelGI (zu teuer bzw. Lichtlecks, das grobe Pixelraster frisst die Feinheiten), Augenanpassung (unruhig mit der festen Palette), physikalische Lichteinheiten (bringen im stilisierten Look nichts).
 
 ## Quellen
 - [Clustered Shading (Olsson u. a.)](https://www.cse.chalmers.se/~uffe/clustered_shading_preprint.pdf), [Clustered Shading mit Schatten](https://www.cse.chalmers.se/~uffe/ClusteredWithShadows.pdf)
