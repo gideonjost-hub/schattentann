@@ -16,8 +16,6 @@ var t := 0.0
 
 const NIGHT_TOP := Color(0.012, 0.02, 0.045)
 const NIGHT_HOR := Color(0.035, 0.05, 0.085)
-const DAY_TOP := Color(0.1, 0.3, 0.8)
-const DAY_HOR := Color(0.55, 0.72, 0.93)
 const DUSK_HOR := Color(0.95, 0.55, 0.3)
 
 func _ready() -> void:

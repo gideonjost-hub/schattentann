@@ -57,7 +57,6 @@ func set_quality(q: String) -> void:
 		m.visibility_range_end_margin = 30.0
 		m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 var mat_bark: ShaderMaterial
-var mats_far: Array[ShaderMaterial] = []
 
 func _ready() -> void:
 	var T := "res://assets/textures/pine_bark/pine_bark_"

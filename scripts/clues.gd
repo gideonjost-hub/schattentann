@@ -13,7 +13,6 @@ var print_mm: MultiMesh
 var gprint_mm: MultiMesh # Abdrücke in der Wiese (plattgedrücktes Gras)
 var grass_prints := {} # Graszelle (Vector2i, grass.gd CELL) -> Array[Vector2]: dort liegt das Gras platt
 var seed_value := 777
-var seed_count := 0
 var lair: Dictionary
 
 var _wood: StandardMaterial3D
@@ -249,7 +248,6 @@ func reset(seed_v: int) -> void:
 	grass_prints.clear()
 	seed_value = seed_v
 	_seed(seed_v)
-	seed_count = list.size()
 	if G.creature:
 		G.creature.track_id = new_track()
 

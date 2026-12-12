@@ -94,7 +94,6 @@ var stats := {"shots": 0, "hits": 0, "photos": 0, "sightings": 0}
 var diff := "jaeger"
 var D: Dictionary
 var seed_value := 777
-var save_slot := 1
 var marks: Array = []
 var bearings: Array = []
 var hut_ammo_taken := false

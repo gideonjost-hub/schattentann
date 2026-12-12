@@ -184,33 +184,40 @@ func _env(a: PackedFloat32Array, att: float, dec: float) -> PackedFloat32Array:
 		a[i] *= e
 	return a
 
+## Gibt es eine Aufnahme? Dann den synthetischen Ton gar nicht erst bauen (_load_recordings ersetzt ihn ohnehin; spart Startzeit).
+func _recorded(n: String) -> bool:
+	return ResourceLoader.exists(SND + n + ".wav") or ResourceLoader.exists(SND + n + "_1.wav")
+
 func _make_all() -> void:
 	# --- Schleifen ---
-	var wind := _noise(8.0, 0.02)
-	for i in wind.size():
-		var t := float(i) / RATE
-		wind[i] *= 0.6 + 0.4 * sin(t * 0.7) * sin(t * 0.23 + 1.0)
-	streams["wind"] = _wav(_seam(wind, 1.0), true)
-	var fire := _noise(5.0, 0.05)
-	for i in fire.size():
-		fire[i] *= 0.35
-	for k in 120: # Knacken
-		var p := rng.randi_range(0, fire.size() - 800)
-		var amp := rng.randf_range(0.3, 1.0)
-		for j in rng.randi_range(80, 600):
-			fire[p + j] += rng.randf_range(-1, 1) * amp * exp(-j / 90.0)
-	streams["fire"] = _wav(_seam(fire, 0.3), true)
-	var crick := _buf(4.0)
-	var c := 0.0
-	while c < 3.6:
-		var f := rng.randf_range(4200, 4700)
-		for j in int(0.045 * RATE):
-			var t := float(j) / RATE
-			var idx := int(c * RATE) + j
-			if idx < crick.size():
-				crick[idx] += sin(t * f * TAU) * sin(t / 0.045 * PI) * (0.5 + 0.5 * sin(t * 200.0 * TAU))
-		c += rng.randf_range(0.08, 0.35) if rng.randf() < 0.7 else rng.randf_range(0.5, 0.9)
-	streams["crickets"] = _wav(crick, true)
+	if not _recorded("wind"):
+		var wind := _noise(8.0, 0.02)
+		for i in wind.size():
+			var t := float(i) / RATE
+			wind[i] *= 0.6 + 0.4 * sin(t * 0.7) * sin(t * 0.23 + 1.0)
+		streams["wind"] = _wav(_seam(wind, 1.0), true)
+	if not _recorded("fire"):
+		var fire := _noise(5.0, 0.05)
+		for i in fire.size():
+			fire[i] *= 0.35
+		for k in 120: # Knacken
+			var p := rng.randi_range(0, fire.size() - 800)
+			var amp := rng.randf_range(0.3, 1.0)
+			for j in rng.randi_range(80, 600):
+				fire[p + j] += rng.randf_range(-1, 1) * amp * exp(-j / 90.0)
+		streams["fire"] = _wav(_seam(fire, 0.3), true)
+	if not _recorded("crickets"):
+		var crick := _buf(4.0)
+		var c := 0.0
+		while c < 3.6:
+			var f := rng.randf_range(4200, 4700)
+			for j in int(0.045 * RATE):
+				var t := float(j) / RATE
+				var idx := int(c * RATE) + j
+				if idx < crick.size():
+					crick[idx] += sin(t * f * TAU) * sin(t / 0.045 * PI) * (0.5 + 0.5 * sin(t * 200.0 * TAU))
+			c += rng.randf_range(0.08, 0.35) if rng.randf() < 0.7 else rng.randf_range(0.5, 0.9)
+		streams["crickets"] = _wav(crick, true)
 	# --- Schritte: Aufnahmen (CC0, assets/sounds/steps/<boden>_<n>.wav, siehe QUELLEN.md), sonst 4 synthetische Varianten ---
 	for surf in ["grass", "leaves", "gravel", "wood", "water"]:
 		var vs := []
@@ -225,8 +232,8 @@ func _make_all() -> void:
 			rec["step_" + surf] = true
 		streams["step_" + surf] = vs
 	# --- Einzelgeräusche ---
-	streams["click"] = _wav(_env(_noise(0.04, 0.9), 0.001, 0.008))
-	streams["hurt"] = _wav(_thud(0.5, 70.0, 0.25))
+	if not _recorded("click"): streams["click"] = _wav(_env(_noise(0.04, 0.9), 0.001, 0.008))
+	if not _recorded("hurt"): streams["hurt"] = _wav(_thud(0.5, 70.0, 0.25))
 	var vs := []
 	for v in 3:
 		vs.append(_wav(_growl(1.6)))
@@ -235,26 +242,27 @@ func _make_all() -> void:
 	for v in 2:
 		vs.append(_wav(_howl(3.4)))
 	streams["howl"] = vs
-	streams["knock"] = _wav(_knock())
-	vs = []
-	for v in 4:
-		vs.append(_wav(_snap()))
-	streams["snap"] = vs
+	if not _recorded("knock"): streams["knock"] = _wav(_knock())
+	if not _recorded("snap"):
+		vs = []
+		for v in 4:
+			vs.append(_wav(_snap()))
+		streams["snap"] = vs
 	streams["breath"] = _wav(_breath())
 	streams["thump"] = _wav(_thud(0.45, 48.0, 0.12))
 	streams["roar"] = _wav(_roar(2.2))
 	streams["sting"] = _wav(_sting(2.4))
 	streams["swipe"] = _wav(_env(_noise(0.35, 0.3, 0.9), 0.08, 0.1))
-	streams["crash"] = _wav(_env(_noise(0.9, 0.25), 0.005, 0.25))
-	streams["gunshot"] = _wav(_gunshot())
-	streams["clack"] = _wav(_env(_noise(0.12, 0.7), 0.001, 0.03))
-	streams["shutter"] = _wav(_shutter())
+	if not _recorded("crash"): streams["crash"] = _wav(_env(_noise(0.9, 0.25), 0.005, 0.25))
+	if not _recorded("gunshot"): streams["gunshot"] = _wav(_gunshot())
+	if not _recorded("clack"): streams["clack"] = _wav(_env(_noise(0.12, 0.7), 0.001, 0.03))
+	if not _recorded("shutter"): streams["shutter"] = _wav(_shutter())
 	streams["beep"] = _wav(_tone(0.18, 1650.0, 0.35))
-	streams["squelch"] = _wav(_env(_noise(0.35, 0.45), 0.005, 0.12))
+	if not _recorded("squelch"): streams["squelch"] = _wav(_env(_noise(0.35, 0.45), 0.005, 0.12))
 	streams["voice"] = _wav(_voice(1.6))
-	streams["trap"] = _wav(_trap())
-	streams["place"] = _wav(_thud(0.25, 90.0, 0.06))
-	streams["flare"] = _wav(_env(_noise(1.2, 0.8, 0.5), 0.02, 0.6))
+	if not _recorded("trap"): streams["trap"] = _wav(_trap())
+	if not _recorded("place"): streams["place"] = _wav(_thud(0.25, 90.0, 0.06))
+	if not _recorded("flare"): streams["flare"] = _wav(_env(_noise(1.2, 0.8, 0.5), 0.02, 0.6))
 	_make_more()
 	_load_recordings()
 
@@ -614,11 +622,11 @@ func _mix(a: PackedFloat32Array, b: PackedFloat32Array, at := 0.0, g := 1.0) -> 
 
 func _make_more() -> void:
 	# Reh: Schreien (gequält, rau) und Schrecken (kurzes Bellen)
-	streams["scream"] = _wav(_glide(1.3, func(k): return 900.0 + 500.0 * sin(k * PI) - 300.0 * k, [1.0, 0.6, 0.4, 0.2], 0.35))
+	if not _recorded("scream"): streams["scream"] = _wav(_glide(1.3, func(k): return 900.0 + 500.0 * sin(k * PI) - 300.0 * k, [1.0, 0.6, 0.4, 0.2], 0.35))
 	# Eule (zwei weiche Rufe) und Singvögel
 	var hoot := _glide(0.45, func(k): return 380.0 - 40.0 * k, [1.0, 0.05])
 	var owl := _mix(_mix(hoot.duplicate(), hoot, 0.7, 0.6), hoot, 1.15, 0.8)
-	streams["owl"] = _wav(owl)
+	if not _recorded("owl"): streams["owl"] = _wav(owl)
 	var bs := []
 	for v in 4:
 		var b := PackedFloat32Array()
@@ -631,34 +639,35 @@ func _make_more() -> void:
 		bs.append(_wav(b))
 	streams["bird"] = bs
 	# Herzschlag (lub-dub)
-	streams["heart"] = _wav(_mix(_thud(0.25, 45.0, 0.06), _thud(0.25, 38.0, 0.07), 0.16, 0.7))
+	if not _recorded("heart"): streams["heart"] = _wav(_mix(_thud(0.25, 45.0, 0.06), _thud(0.25, 38.0, 0.07), 0.16, 0.7))
 	# Gewehr: Nachladen (Schloss auf, Patronen, Schloss zu) und Leerklick
 	var rl := PackedFloat32Array()
 	for t in [0.0, 0.18, 0.55, 0.85, 1.15, 1.6, 1.75]:
 		rl = _mix(rl, _env(_noise(0.08, 0.8, 0.4), 0.001, 0.015), t, rng.randf_range(0.6, 1.0))
-	streams["reload"] = _wav(rl)
-	streams["dry"] = _wav(_env(_noise(0.05, 0.95, 0.6), 0.001, 0.004))
+	if not _recorded("reload"): streams["reload"] = _wav(rl)
+	if not _recorded("dry"): streams["dry"] = _wav(_env(_noise(0.05, 0.95, 0.6), 0.001, 0.004))
 	# Kreatur: Schmerz, Fressen, Holzschlag, Wurf, Aufprall
 	streams["pain"] = _wav(_roar(0.9))
 	var eat := PackedFloat32Array()
 	for n in 6:
 		eat = _mix(eat, _env(_noise(0.12, 0.3, 0.2), 0.005, 0.04), n * 0.17 + rng.randf() * 0.05, rng.randf_range(0.5, 1.0))
 	streams["eat"] = _wav(eat)
-	streams["wood_bang"] = _wav(_mix(_thud(0.6, 75.0, 0.12), _env(_noise(0.3, 0.6), 0.001, 0.05), 0.0, 0.8))
-	streams["whoosh"] = _wav(_env(_noise(0.5, 0.2, 0.85), 0.15, 0.12))
-	streams["impact"] = _wav(_mix(_thud(0.4, 60.0, 0.08), _env(_noise(0.4, 0.4), 0.001, 0.08), 0.0, 1.0))
+	if not _recorded("wood_bang"): streams["wood_bang"] = _wav(_mix(_thud(0.6, 75.0, 0.12), _env(_noise(0.3, 0.6), 0.001, 0.05), 0.0, 0.8))
+	if not _recorded("whoosh"): streams["whoosh"] = _wav(_env(_noise(0.5, 0.2, 0.85), 0.15, 0.12))
+	if not _recorded("impact"): streams["impact"] = _wav(_mix(_thud(0.4, 60.0, 0.08), _env(_noise(0.4, 0.4), 0.001, 0.08), 0.0, 1.0))
 	# Wölfe: Winseln, Beißen
-	streams["bite"] = _wav(_mix(_env(_noise(0.1, 0.9), 0.001, 0.01), _growl(0.5), 0.02, 0.7))
+	if not _recorded("bite"): streams["bite"] = _wav(_mix(_env(_noise(0.1, 0.9), 0.001, 0.01), _growl(0.5), 0.02, 0.7))
 	# Krähen: Krächzen, Flügelschlag
-	var cs := []
-	for v in 3:
-		var caw := _glide(0.32, func(k): return 520.0 + 120.0 * sin(k * PI) - 80.0 * k, [1.0, 0.8, 0.6, 0.5, 0.3], 0.9)
-		cs.append(_wav(_mix(caw.duplicate(), caw, 0.42, 0.9) if v > 0 else caw))
-	streams["caw"] = cs
+	if not _recorded("caw"):
+		var cs := []
+		for v in 3:
+			var caw := _glide(0.32, func(k): return 520.0 + 120.0 * sin(k * PI) - 80.0 * k, [1.0, 0.8, 0.6, 0.5, 0.3], 0.9)
+			cs.append(_wav(_mix(caw.duplicate(), caw, 0.42, 0.9) if v > 0 else caw))
+		streams["caw"] = cs
 	var wings := PackedFloat32Array()
 	for n in 14:
 		wings = _mix(wings, _env(_noise(0.12, 0.25, 0.6), 0.02, 0.04), n * 0.09 + rng.randf() * 0.03, rng.randf_range(0.4, 1.0))
-	streams["wings"] = _wav(wings)
+	if not _recorded("wings"): streams["wings"] = _wav(wings)
 	# Nachgeahmte Stimme: Silben mit falscher, schwankender Tonhöhe ("Hallo?" / "Hilfe!" / Name)
 	for kind in ["hallo", "hilfe", "name"]:
 		var syl: Array = {"hallo": [[0.22, 160.0, 175.0], [0.45, 175.0, 230.0]], "hilfe": [[0.25, 210.0, 230.0], [0.35, 230.0, 190.0]],

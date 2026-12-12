@@ -21,7 +21,6 @@ var _view: Array = [] # Anfangsszene: [Auge, Blickziel, seitwärts]
 var _engine: AudioStreamPlayer
 var _crumbs: Array = [] # Spur des Spielers auf dem Rückweg (Vector2 alle 1,5 m)
 var _st := {} # Verfolger
-var _hut_obj: Array = []
 
 func _ready() -> void:
 	G.flow = self
@@ -633,7 +632,6 @@ func _spawn_hunt_deer() -> void:
 	kid.state = "follow"
 	var buck = W.make("deer", s.x - 4.0, s.y + 3.0, 1)
 	buck.state = "idle"
-	flags["deer_t"] = 0.0
 
 ## Pflichtjagd: sind alle Rehe der Lichtung weg und der Spieler weit genug, kommen neue
 func _keep_deer(p2: Vector2) -> void:

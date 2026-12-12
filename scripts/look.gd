@@ -11,9 +11,6 @@ const V := {
 	"light_tint": Color(1.02, 1.0, 0.97), # helle Töne kaum warm (stärker zog Nebel und Himmel ins Beige)
 	"vignette": [0.5, 0.7],
 	"grain": [0.035, 0.06],
-	# Shader (globale Parameter): Eckpunkte rasten auf ein Raster von snap Bildpunkten ein; Texturen ohne Glättung
-	"snap": 1.0,
-	"nearest": 1.0,
 	# Himmel, Licht, Nebel (sky.gd)
 	"sat": [0.82, 0.7],
 	"contrast": [1.12, 1.05],
@@ -32,7 +29,7 @@ const V := {
 	"lamp_edge": 0.15,
 }
 
-## Feste Farbpalette (sRGB, 45 Farben, höchstens 48 = Größe im Shader): jedes Bild-Pixel nimmt die nächste Farbe,
+## Feste Farbpalette (sRGB, 46 Farben, höchstens 48 = Größe im Shader): jedes Bild-Pixel nimmt die nächste Farbe,
 ## Übergänge entstehen nur durch Rasterpunkte. Reihen: Blaugrau (Nebel, Himmel, Nacht), Grün (Gras, Laub), kühles
 ## Grün (Nadeln), Braun (Boden, Rinde, Haut), Warm (Bauwagen, Zelt, Generator, Lampenlicht), Blau (Himmel, Nacht).
 const PALETTE := [

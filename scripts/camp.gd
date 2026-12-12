@@ -11,7 +11,6 @@ var gen_on := false
 var cans := 0
 var cable_cut := false
 var medkits := 1 # Verbandskasten im Bauwagen (Nachschub: 1 pro Tag aus der Kiste, höchstens 2)
-var raid_news := ""
 var fire_light: OmniLight3D
 var flames: GPUParticles3D
 var sparks: GPUParticles3D
@@ -22,7 +21,6 @@ var _gen_k := 0.0
 var _gen_pw := -1 # Stromzustand im letzten Bild (-1 = noch keiner)
 var fire_pos: Vector3
 var cabin # cabin.gd
-var cabin_door := Vector3.ZERO # vor der Tür (für die KI)
 var crate_pos: Vector3
 var pile_pos: Vector3
 var gen_pos: Vector3
@@ -546,7 +544,6 @@ func _build_cabin(p: Vector3, rot: float) -> Node3D:
 	var cb := CabinScript.new()
 	add_child(cb)
 	cb.build(self, p, rot)
-	cabin_door = cb.door_outside
 	return cb
 
 func _build_pile(p: Vector3) -> void:

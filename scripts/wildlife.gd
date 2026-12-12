@@ -864,23 +864,6 @@ func scare(pos: Vector3, r: float) -> void:
 			a.t = randf_range(5, 9)
 			a.from = pos
 
-func nearest_deer(pos: Vector3, r: float) -> Animal:
-	var best: Animal = null
-	var bd := r
-	for a in animals:
-		if a.alive and a.kind == "deer":
-			var d := Vector2(a.position.x - pos.x, a.position.z - pos.z).length()
-			if d < bd:
-				bd = d
-				best = a
-	return best
-
-func kill_deer(a: Animal) -> void:
-	a.alive = false
-	Sfx.scream(a.position + Vector3.UP)
-	G.clues.add_carcass(a.position.x, a.position.z, true)
-	remove(a)
-
 ## Ziele für Wildkameras (Tiere lösen auch aus)
 func cam_targets() -> Array:
 	return animals.filter(func(a): return a.alive).map(func(a): return {"p": a.position, "h": 0.8 * a.scl, "who": a.kind})

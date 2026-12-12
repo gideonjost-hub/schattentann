@@ -108,11 +108,6 @@ func _update_visibility() -> void:
 	for id in models:
 		models[id].visible = id == slot_id()
 
-func add_ammo(n: int) -> void:
-	reserve = mini(MAX["reserve"] + 10, reserve + n)
-	G.note("+%d %s." % [n, G.L("Patronen", "rounds")])
-	Sfx.play2d("click", -8.0)
-
 ## Ausrüstungskiste im Camp
 func restock() -> void:
 	if G.progress and not (G.flow and G.flow.roadblock_on()) and G.progress.collect_delivery(): # sonst liegt sie an der Straßensperre
@@ -224,7 +219,7 @@ func _process(dt: float) -> void:
 				elif reserve > 0:
 					_start_reload()
 				else:
-					Sfx.play2d("click", -4.0, 1.5)
+					Sfx.dry_fire() # Leerklick (Regler „Leerklick“ im Ton-Mischpult)
 					cool = 0.3
 					G.note(G.L("Keine Munition mehr. Nachschub an der Kiste im Camp.", "Out of ammo. More at the crate in camp."), 4)
 		"camera":

@@ -18,12 +18,6 @@ var _cell := Vector2i(999999, 0)
 var grass_mat: ShaderMaterial
 var fern_mat: ShaderMaterial
 
-## Halme im Atlas (Pixel bei 1024²): x0, x1, y0, y1, grün?
-const BLADES := [
-	[30, 100, 20, 985, true], [150, 300, 170, 990, true], [368, 418, 238, 745, true], [462, 628, 60, 780, false],
-	[562, 648, 458, 825, false], [688, 848, 175, 915, true], [880, 1000, 28, 1022, true], [826, 880, 748, 1020, true],
-]
-
 func _ready() -> void:
 	grass_mat = ShaderMaterial.new()
 	grass_mat.shader = load("res://shaders/foliage_noaa.gdshader")

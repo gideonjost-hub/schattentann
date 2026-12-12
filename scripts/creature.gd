@@ -21,7 +21,6 @@ var event_timer := 50.0
 var seen_check := 0.0
 var last_seen := -99.0
 var last_ate := -999.0
-var last_hunt := 0.0
 var last_strike := -99.0
 var door_bangs := 0 # Schläge gegen den Bauwagen (ab Phase 3 bricht die Tür beim dritten)
 var stuck_t := 0.0
