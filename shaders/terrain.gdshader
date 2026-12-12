@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 #include "res://shaders/retro.gdshaderinc"
+#include "res://shaders/canopy.gdshaderinc"
 
 uniform sampler2D leaves_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D leaves_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -20,6 +21,8 @@ uniform float night = 0.0;
 
 varying vec3 wpos;
 varying vec4 splat;
+varying float canopy; // Kronendach über diesem Punkt (fragment -> light)
+varying float canopy_sunk; // Sonnenfaktor aus der Kronendach-Karte (fragment -> light)
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -87,6 +90,9 @@ void fragment() {
 	vec3 nF = mix(tex2(leaves_n, uvL, m2).rgb, tex2(needles_n, uvN, m2).rgb, needle_w);
 	vec3 nrm = nF * w.r + tex2(meadow_n, uvM, m2).rgb * w.g + texture(road_n, uvR).rgb * w.b + texture(rock_n, uvK).rgb * w.a;
 
+	canopy = canopy_at(wpos);
+	canopy_sunk = canopy_sun(canopy, length(VERTEX));
+	AO = canopy_ao(canopy);
 	ALBEDO = alb;
 	NORMAL_MAP = nrm;
 	NORMAL_MAP_DEPTH = 1.2;
@@ -96,5 +102,5 @@ void fragment() {
 
 // Licht: schlichtes Lambert ohne Glanz (Retro: matte Flächen, keine Glanzpunkte auf dem Boden)
 void light() {
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * max(dot(NORMAL, LIGHT), 0.0) / PI;
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sunk : 1.0) * max(dot(NORMAL, LIGHT), 0.0) / PI;
 }

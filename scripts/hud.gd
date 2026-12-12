@@ -20,6 +20,8 @@ var obj_card: PanelContainer
 var obj_head: Label
 var prompt_box: PanelContainer
 var prompt_key: PanelContainer
+var prompt_key_label: Label
+var bat_label: Label # „LAMPE [F]“: Taste folgt Belegung/Gerät
 const UI := preload("res://scripts/ui_style.gd")
 const BAR_W := 170.0
 
@@ -89,6 +91,8 @@ func _ready() -> void:
 		var l := _label(Vector2.ZERO, 12, row)
 		l.custom_minimum_size = Vector2(88, 0)
 		l.text = k[1]
+		if k[0] == "bat":
+			bat_label = l
 		var bg := Panel.new()
 		bg.custom_minimum_size = Vector2(BAR_W + 6, 16)
 		bg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -120,6 +124,7 @@ func _ready() -> void:
 	prompt_key.add_theme_stylebox_override("panel", ks)
 	ph.add_child(prompt_key)
 	var kl := _label(Vector2.ZERO, 15, prompt_key)
+	prompt_key_label = kl
 	kl.text = "E"
 	kl.label_settings = UI.label_settings(15, UI.INK, 0, 0.8)
 	kl.label_settings.shadow_color = Color(0, 0, 0, 0)
@@ -200,28 +205,33 @@ func hurt(dmg: float, _from: Vector3) -> void:
 
 ## Untertitel für Geräusche: „[Klopfen · vorne links · fern]“
 const CAP := {"growl": ["Knurren", "Growling"], "howl": ["Heulen", "Howling"], "wolves": ["Wolfsgeheul", "Wolves howling"], "wolf_howl": ["Wolfsgeheul", "Wolf howling"], "wolf_growl": ["Knurren", "Growling"], "hooves": ["Hufgetrappel", "Hooves"], "tire": ["Zischen am Pickup", "Hissing by the pickup"], "knock": ["Klopfen", "Knocking"], "snap": ["Äste knacken", "Branches snapping"],
-	"breath": ["Schweres Atmen", "Heavy breathing"], "thump": ["Schwere Schritte", "Heavy footsteps"], "roar": ["Brüllen", "Roaring"], "crash": ["Krachen", "Crashing"], "swipe": ["Etwas fliegt auf dich zu!", "Something is flying at you!"]}
-func caption(sname: String, pos: Vector3) -> void:
+	"breath": ["Schweres Atmen", "Heavy breathing"], "thump": ["Schwere Schritte", "Heavy footsteps"], "roar": ["Brüllen", "Roaring"], "crash": ["Krachen", "Crashing"], "swipe": ["Etwas fliegt auf dich zu!", "Something is flying at you!"],
+	"scream": ["Ein Schrei", "A scream"], "wood_bang": ["Schläge gegen Holz", "Pounding on wood"], "ghost": ["Rauschen und eine Stimme im Funk", "Static and a voice on the radio"],
+	"mimic_": ["Eine Stimme ruft", "A voice calling"], "step_": ["Schritte", "Footsteps"], "thunder": ["Donner", "Thunder"]}
+func caption(sname: String, pos: Vector3, flat := false) -> void:
+	for pre in ["mimic_", "step_"]: # Varianten (mimic_hallo, step_leaves …) teilen einen Text
+		if sname.begins_with(pre):
+			sname = pre
 	if not CAP.has(sname) or not G.player:
 		return
 	var p := G.player.global_position
 	var d := Vector2(pos.x - p.x, pos.z - p.z)
-	if d.length() < 3.0:
+	if d.length() < 3.0 and not flat:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - float(_cap_last.get(sname, -99.0)) < 3.0:
 		return
 	_cap_last[sname] = now
 	var ang := rad_to_deg(G.angle_diff(G.player.yaw, atan2(-d.x, -d.y)))
-	var dir := G.L("vorne", "front") if absf(ang) < 30.0 else (G.L("hinten", "behind") if absf(ang) > 150.0 else (G.L("links", "left") if ang > 0.0 else G.L("rechts", "right")))
-	var dist := G.L("nah", "near") if d.length() < 25.0 else ("" if d.length() < 90.0 else G.L("fern", "far"))
+	var dir := "" if flat else G.L("vorne", "front") if absf(ang) < 30.0 else (G.L("hinten", "behind") if absf(ang) > 150.0 else (G.L("links", "left") if ang > 0.0 else G.L("rechts", "right")))
+	var dist := "" if flat else G.L("nah", "near") if d.length() < 25.0 else ("" if d.length() < 90.0 else G.L("fern", "far"))
 	var l := PanelContainer.new()
 	l.add_theme_stylebox_override("panel", UI.box(Color(0.05, 0.05, 0.08, 0.7), Color(0, 0, 0, 0.0), 14, 0, 0, 6.0))
 	l.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tx := Label.new()
-	tx.label_settings = UI.label_settings(17, UI.ACCENT if sname in ["roar", "swipe", "breath"] else UI.PAPER, 4)
-	tx.text = "%s · %s%s" % [G.Lp(CAP[sname]), dir, (" · " + dist) if dist != "" else ""]
+	tx.label_settings = UI.label_settings(17, UI.ACCENT if sname in ["roar", "swipe", "breath", "mimic_", "ghost"] else UI.PAPER, 4)
+	tx.text = G.Lp(CAP[sname]) + ((" · " + dir) if dir != "" else "") + ((" · " + dist) if dist != "" else "")
 	tx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_child(tx)
 	cap_box.add_child(l)
@@ -230,17 +240,45 @@ func caption(sname: String, pos: Vector3) -> void:
 	tw.tween_property(l, "modulate:a", 0.0, 0.8)
 	tw.tween_callback(l.queue_free)
 
+## Bilder pro Sekunde (Einstellung „show_fps“), klein oben in der Mitte unter dem Kompass
+var _fps_label: Label
+func _update_fps() -> void:
+	var on: bool = G.settings.get("show_fps", false)
+	if _fps_label == null:
+		if not on:
+			return
+		_fps_label = Label.new()
+		_fps_label.label_settings = UI.label_settings(16, UI.PAPER, 4)
+		_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fps_label.text = "000 FPS"
+		root.add_child(_fps_label)
+		_fps_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_fps_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 0)
+		_fps_label.position.y = 56
+	_fps_label.visible = on
+	if on and Engine.get_process_frames() % 15 == 0:
+		_fps_label.text = "%d FPS" % Engine.get_frames_per_second()
+
 func set_prompt(t: String) -> void:
-	# „[E] …“ → gelbe Tastenkappe + Text
-	var key := t.begins_with("[E] ")
+	# „[E] …“ (aus items) → gelbe Tastenkappe mit der aktuellen Belegung + Text. Nicht noch einmal durch keys_in:
+	# der Rest kommt schon übersetzt aus G.L (doppelt ersetzen tauscht nach einem Tastentausch zurück)
+	if t.begins_with("[E] "):
+		t = "[" + G.key_name("use") + "] " + t.substr(4)
+	var close := t.find("] ")
+	var key := t.begins_with("[") and close > 1 and close < 24
 	prompt_key.visible = key
-	prompt.text = t.substr(4) if key else t
+	if key:
+		prompt_key_label.text = t.substr(1, close - 1)
+	prompt.text = t.substr(close + 2) if key else t
 	prompt_box.visible = t != ""
 
 func _process(dt: float) -> void:
 	if not G.player:
 		return
 	_process_speech(dt)
+	if bat_label and Engine.get_process_frames() % 30 == 0:
+		bat_label.text = G.L("LAMPE [F]", "LAMP [F]")
+	_update_fps()
 	var p = G.player
 	var wx := ""
 	if G.weather and G.weather.has_method("label") and G.weather.label() != "":
@@ -523,15 +561,15 @@ func _w2m(x: float, z: float) -> Vector2:
 
 func _draw_map() -> void:
 	var d := map_draw
-	var font := ThemeDB.fallback_font
+	var font := UI.font(0.7) # Pixelschrift wie das übrige HUD
 	var ink := Color(0.15, 0.1, 0.05)
 	d.draw_rect(Rect2(Vector2.ZERO, Vector2(MAP_PX, MAP_PX)), Color(0.1, 0.08, 0.05), false, 2.0)
 	var cp := _w2m(G.CAMP.x, G.CAMP.y)
 	d.draw_circle(cp, 6.0, Color(1.0, 0.6, 0.2))
-	d.draw_string(font, cp + Vector2(9, 5), "Camp", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	d.draw_string(font, cp + Vector2(9, 5), "Camp", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), ink)
 	var hp := _w2m(G.HUT.x, G.HUT.y)
 	d.draw_rect(Rect2(hp - Vector2(4, 4), Vector2(8, 8)), Color(0.35, 0.22, 0.12))
-	d.draw_string(font, hp + Vector2(8, 5), G.L("Edwins Hütte", "Edwin's hut"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	d.draw_string(font, hp + Vector2(8, 5), G.L("Edwins Hütte", "Edwin's hut"), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), ink)
 	for b in G.bearings:
 		var a := _w2m(b["x"], b["z"])
 		var e := _w2m(b["x"] + sin(b["ang"]) * 600.0, b["z"] + cos(b["ang"]) * 600.0)
@@ -541,7 +579,7 @@ func _draw_map() -> void:
 			var p := _w2m(m["x"], m["z"])
 			if m["type"] == "lair":
 				d.draw_circle(p, 8.0, Color(0.3, 0.0, 0.0))
-				d.draw_string(font, p + Vector2(10, 5), G.L("Höhle", "Cave"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.3, 0, 0))
+				d.draw_string(font, p + Vector2(10, 5), G.L("Höhle", "Cave"), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), Color(0.3, 0, 0))
 			else:
 				d.draw_circle(p, 3.5, Color(0.15, 0.45, 0.15) if m["documented"] else Color(0.6, 0.15, 0.1))
 	if G.story:
@@ -549,17 +587,17 @@ func _draw_map() -> void:
 		if not hn.is_empty():
 			var p := _w2m(hn["x"], hn["z"])
 			d.draw_arc(p, 14.0, 0.0, TAU, 24, Color(0.75, 0.15, 0.1, 0.7), 1.5)
-			d.draw_string(font, p + Vector2(16, 5), G.L("Seite %d?", "Page %d?") % (hn["i"] + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.55, 0.1, 0.05))
+			d.draw_string(font, p + Vector2(16, 5), G.L("Seite %d?", "Page %d?") % (hn["i"] + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(12), Color(0.55, 0.1, 0.05))
 	if G.flow:
 		for m in G.flow.map_marks():
 			var p := _w2m(m["x"], m["z"])
 			d.draw_arc(p, 11.0, 0.0, TAU, 24, Color(0.85, 0.35, 0.0), 2.5)
-			d.draw_string(font, p + Vector2(14, 6), m["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.7, 0.25, 0.0))
+			d.draw_string(font, p + Vector2(14, 6), m["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(15), Color(0.7, 0.25, 0.0))
 	if G.events:
 		var tk: Dictionary = G.events.mark()
 		if not tk.is_empty():
 			var p := _w2m(tk["x"], tk["z"])
-			d.draw_string(font, p + Vector2(-4, 7), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.85, 0.35, 0.0))
+			d.draw_string(font, p + Vector2(-4, 7), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color(0.85, 0.35, 0.0))
 	var pcol := {"trailcam": Color(0.1, 0.3, 0.7), "trap": Color(0.3, 0.3, 0.3), "bait": Color(0.6, 0.1, 0.1), "lure": Color(0.1, 0.6, 0.2)}
 	for o in G.placed:
 		var p := _w2m(o["pos"].x, o["pos"].z)
@@ -568,7 +606,7 @@ func _draw_map() -> void:
 		var lz: Vector3 = G.progress.heli["lz"]
 		var p := _w2m(lz.x, lz.z)
 		d.draw_arc(p, 8.0, 0.0, TAU, 20, Color(0.9, 0.1, 0.1), 2.0)
-		d.draw_string(font, p + Vector2(10, 5), "LZ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.6, 0.05, 0.05))
+		d.draw_string(font, p + Vector2(10, 5), "LZ", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), Color(0.6, 0.05, 0.05))
 	var pp := _w2m(G.player.global_position.x, G.player.global_position.z)
 	var y: float = G.player.yaw
 	var f := Vector2(-sin(y), -cos(y))
@@ -579,7 +617,7 @@ func _draw_map() -> void:
 		G.dev.draw_map(d, _w2m)
 	tri.append(tri[0])
 	d.draw_polyline(tri, Color(0, 0, 0), 1.5)
-	d.draw_string(font, Vector2(8, MAP_PX - 10), G.L("[M] schließen · Norden oben", "[M] close · north up"), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	d.draw_string(font, Vector2(8, MAP_PX - 10), G.L("[M] schließen · Norden oben", "[M] close · north up"), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), ink)
 
 func _update_m2() -> void:
 	if G.items:
@@ -707,6 +745,10 @@ func _process_speech(dt: float) -> void:
 		_say_cur = _say_q.pop_front()
 		_say_t = 0.0
 		_show_line(_say_cur)
+	# Überspringen (Eingabe / Kreuz rechts): Zeile blendet sofort aus; das Gespräch steht im Tagebuch
+	if Input.is_action_just_pressed("skip") and _say_t < float(_say_cur["secs"]) - 0.3:
+		_say_t = maxf(_say_t, float(_say_cur["secs"]) - 0.3)
+		Sfx.stop_radio_voice()
 	_say_t += dt
 	var secs: float = _say_cur["secs"]
 	_say_box.modulate.a = clampf(minf(_say_t / 0.25, (secs - _say_t) / 0.3), 0.0, 1.0)

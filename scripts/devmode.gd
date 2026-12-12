@@ -27,7 +27,7 @@ var _line_mat: StandardMaterial3D
 
 func _ready() -> void:
 	G.dev = self
-	on = bool(G.settings.get("dev", false)) or "--dev" in OS.get_cmdline_user_args()
+	on = G.dev_allowed() and (bool(G.settings.get("dev", false)) or "--dev" in OS.get_cmdline_user_args())
 	_line_mat = StandardMaterial3D.new()
 	_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_line_mat.vertex_color_use_as_albedo = true
@@ -64,6 +64,8 @@ func _ready() -> void:
 	_apply()
 
 func _unhandled_input(e: InputEvent) -> void:
+	if not G.dev_allowed():
+		return
 	if e.is_action_pressed("dev"):
 		toggle()
 		get_viewport().set_input_as_handled()

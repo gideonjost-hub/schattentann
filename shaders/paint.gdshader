@@ -13,11 +13,13 @@ uniform float pixel = 4.0; // Pixelgröße in Bildpunkten (das 3D-Bild ist schon
 uniform vec3 pal[48]; // feste Farbpalette (sRGB)
 uniform int pal_n = 0;
 uniform float pal_dither = 0.12; // Stärke der Rasterpunkte zwischen den Palettenfarben
+uniform float gamma = 1.0; // Helligkeit aus den Einstellungen (1 = wie gedacht, größer = hellere Schatten)
 
 void fragment() {
 	vec2 cell = floor(FRAGCOORD.xy / max(pixel, 1.0));
 	vec2 uv = (cell + 0.5) * max(pixel, 1.0) * SCREEN_PIXEL_SIZE;
 	vec3 col = texture(scr, uv).rgb;
+	col = pow(max(col, vec3(0.0)), vec3(1.0 / max(gamma, 0.1)));
 	// Farbstimmung: dunkle Töne kühl, helle warm (nachts kaum warm)
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
 	col *= mix(shadow_tint, mix(light_tint, vec3(1.0), night * 0.7), smoothstep(0.08, 0.7, l));

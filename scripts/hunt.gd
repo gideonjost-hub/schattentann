@@ -309,7 +309,7 @@ func interactables() -> Array:
 			bd = d
 			best = b
 	if best != null:
-		out.append({"pos": Vector3(best["x"], best["y"], best["z"]), "label": G.L("Blutspur untersuchen", "Examine blood trail") if sampled.has(best["wound"]) else G.L("Blutprobe nehmen", "Take a blood sample"), "use": inspect_blood.bind(best)})
+		out.append({"pos": Vector3(best["x"], best["y"], best["z"]), "label": G.L("Blutspur untersuchen", "Examine the blood trail") if sampled.has(best["wound"]) else G.L("Blutprobe nehmen", "Take a blood sample"), "use": inspect_blood.bind(best)})
 	var np := nest_pos()
 	if not nest_burned and Vector2(pp.x - np.x, pp.z - np.z).length() < 3.5:
 		var n: int = G.items.counts["flare"]

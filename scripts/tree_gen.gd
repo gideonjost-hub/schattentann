@@ -47,7 +47,7 @@ const TEX_M := 2.0
 const TEX_GAIN := 1.5 # Pixel-Texturen sind im Mittel dunkler als die weiße Fläche -> Kronenfarbe so viel heller
 
 static func _sub(lod: int) -> int:
-	return [1, 1, 0][lod] # Unterteilung der Ballen je LOD-Stufe
+	return [2, 1, 0][lod] # Unterteilung der Ballen je LOD-Stufe (nah 2: von unten sonst große flache Dreiecke)
 
 ## Fichte: gestapelte Kegel-Stufen mit gezacktem, hängendem Saum (geschlossene Flächen, keine Textur)
 static func fir(lod: int, seed_v: int) -> ArrayMesh:
@@ -282,6 +282,11 @@ static func _blob(st: SurfaceTool, p: Vector3, rad: Vector3, sub: int, c: Vector
 		var k := 1.0
 		for wv in waves:
 			k += 0.07 * sin((d as Vector3).dot(wv[0]) + wv[1])
+		# Unterseite klumpig (hängende Laubbüschel): von unten sah man sonst große, glatte Dreiecke.
+		# Feste Funktion der Richtung statt rng, damit Form und Lage aller übrigen Ballen gleich bleiben.
+		var under := smoothstep(0.15, -0.75, d.y)
+		if under > 0.0:
+			k += under * (0.24 * sin(d.x * 13.1 + d.z * 7.7 + p.x) * sin(d.z * 11.3 - d.x * 5.1 + p.z) - 0.05)
 		var q := p + Vector3(d.x * rad.x, d.y * rad.y, d.z * rad.z) * k
 		pos.append(q)
 		var out := (q - c).normalized()

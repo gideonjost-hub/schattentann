@@ -91,6 +91,17 @@ func _btn(text: String, cb: Callable, enabled := true) -> Button:
 	box.add_child(b)
 	return b
 
+## Sicherheitsabfrage (eigene Seite): Ja führt yes aus, Nein springt nach back zurück
+var _confirm_back: Callable
+func _confirm(question: String, yes_label: String, yes: Callable, back: Callable) -> void:
+	_open("confirm")
+	_confirm_back = back
+	_gap(6)
+	_text(question, 20, UI.PAPER)
+	_gap(10)
+	_btn(yes_label, yes)
+	_btn(G.L("Abbrechen", "Cancel"), back)
+
 func _gap(h := 8) -> void:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, h)
@@ -103,6 +114,7 @@ func _open(sname: String) -> void:
 	G.paused = G.running
 	_clear()
 	box.custom_minimum_size.x = 520
+	box.add_theme_constant_override("separation", 8)
 	if sname != "mixer":
 		_mixer = null
 		Sfx.stop_preview()
@@ -135,7 +147,7 @@ func show_title() -> void:
 		show_title())
 	_btn(G.L("Beenden", "Quit"), func(): get_tree().quit())
 	_gap(20)
-	_text(G.L("WASD laufen · Maus umsehen · E benutzen · F Lampe · 1–9 Ausrüstung · Tab Tagebuch · M Karte · Esc Pause", "WASD move · mouse look · E use · F lamp · 1–9 gear · Tab journal · M map · Esc pause"), 14, Color(0.6, 0.58, 0.52))
+	_text(_key_help(), 14, Color(0.6, 0.58, 0.52))
 
 func _latest_slot() -> int:
 	var best := -1
@@ -171,10 +183,15 @@ func show_slots(saving: bool, back: String) -> void:
 		var info: String = SaveGame.info(s)
 		var empty: bool = SaveGame.read(s).is_empty()
 		if saving:
-			_btn("%s:  %s" % [sl_name, info], func():
+			var do_save := func():
 				if SaveGame.write(s):
 					G.note(G.L("Gespeichert (Platz %d).", "Saved (slot %d).") % s, 4)
-				close())
+				close()
+			_btn("%s:  %s" % [sl_name, info], func():
+				if empty:
+					do_save.call()
+				else:
+					_confirm(G.L("%s überschreiben?\n%s", "Overwrite %s?\n%s") % [sl_name, info], G.L("Überschreiben", "Overwrite"), do_save, func(): show_slots(true, back)))
 		else:
 			_btn("%s:  %s" % [sl_name, info], func(): load_slot(s), not empty)
 	_gap()
@@ -221,6 +238,8 @@ func _fmt(key: String, x: float) -> String:
 		return "%d°" % int(x)
 	if key.begins_with("vol"):
 		return "%d %%" % int(round(x * 100.0))
+	if key == "brightness":
+		return "%d %%" % int(round(x * 100.0))
 	return "%.2f" % x
 
 func show_settings(back: String) -> void:
@@ -233,6 +252,7 @@ func show_settings(back: String) -> void:
 	_slider(G.L("Lautstärke gesamt", "Master volume"), "vol_master", 0.0, 1.0, 0.05, Sfx.set_volumes)
 	_slider(G.L("Umgebung", "Ambience"), "vol_amb", 0.0, 1.0, 0.05, Sfx.set_volumes)
 	_slider(G.L("Effekte", "Effects"), "vol_sfx", 0.0, 1.0, 0.05, Sfx.set_volumes)
+	_slider(G.L("Helligkeit", "Brightness"), "brightness", 0.7, 1.8, 0.05, func(): G.main.apply_paint())
 	var q := OptionButton.new()
 	var qs := ["niedrig", "mittel", "hoch", "ultra"]
 	var qn := [G.L("Grafik: niedrig", "Graphics: low"), G.L("Grafik: mittel", "Graphics: medium"), G.L("Grafik: hoch", "Graphics: high"), G.L("Grafik: ultra", "Graphics: ultra")]
@@ -243,6 +263,14 @@ func show_settings(back: String) -> void:
 		G.settings["quality"] = qs[i]
 		G.main.apply_quality(qs[i]))
 	box.add_child(q)
+	var us := OptionButton.new()
+	for i in 4:
+		us.add_item(G.L("Oberfläche: automatisch", "Interface: automatic") if i == 0 else G.L("Oberfläche: %d×", "Interface: %d×") % i, i)
+	us.selected = clampi(int(G.settings.get("ui_scale", 0)), 0, 3)
+	us.item_selected.connect(func(i):
+		G.settings["ui_scale"] = i
+		G.main.apply_ui_scale())
+	box.add_child(us)
 	var fs := CheckButton.new()
 	fs.text = G.L("Vollbild (F11)", "Fullscreen (F11)")
 	fs.button_pressed = G.settings.get("fullscreen", false)
@@ -250,6 +278,18 @@ func show_settings(back: String) -> void:
 		G.settings["fullscreen"] = on
 		G.main.apply_window())
 	box.add_child(fs)
+	var vs := CheckButton.new()
+	vs.text = G.L("VSync", "VSync")
+	vs.button_pressed = bool(G.settings.get("vsync", true))
+	vs.toggled.connect(func(on):
+		G.settings["vsync"] = on
+		G.main.apply_vsync())
+	box.add_child(vs)
+	var fp := CheckButton.new()
+	fp.text = G.L("Bilder pro Sekunde anzeigen", "Show frames per second")
+	fp.button_pressed = bool(G.settings.get("show_fps", false))
+	fp.toggled.connect(func(on): G.settings["show_fps"] = on)
+	box.add_child(fp)
 	var inv := CheckButton.new()
 	inv.text = G.L("Maus-Y umkehren", "Invert mouse Y")
 	inv.button_pressed = G.settings["invert_y"]
@@ -260,15 +300,19 @@ func show_settings(back: String) -> void:
 	cap.button_pressed = G.settings["captions"]
 	cap.toggled.connect(func(on): G.settings["captions"] = on)
 	box.add_child(cap)
-	var dv := CheckButton.new()
-	dv.text = G.L("Entwicklermodus (F9)", "Developer mode (F9)")
-	dv.button_pressed = bool(G.settings.get("dev", false))
-	dv.toggled.connect(func(on):
-		if is_instance_valid(G.dev):
-			G.dev.toggle(on)
-		else:
-			G.settings["dev"] = on)
-	box.add_child(dv)
+	if G.dev_allowed(): # im Release-Export gesperrt
+		var dv := CheckButton.new()
+		dv.text = G.L("Entwicklermodus (F9)", "Developer mode (F9)")
+		dv.button_pressed = bool(G.settings.get("dev", false))
+		dv.toggled.connect(func(on):
+			if is_instance_valid(G.dev):
+				G.dev.toggle(on)
+			else:
+				G.settings["dev"] = on)
+		box.add_child(dv)
+	_btn(G.L("Steuerung …", "Controls …"), func():
+		G.save_settings()
+		show_controls(_back))
 	_btn(G.L("Sprache: Deutsch", "Language: English"), func():
 		_set_lang("en" if G.lang == "de" else "de")
 		show_settings(_back))
@@ -281,6 +325,85 @@ func _set_lang(l: String) -> void:
 	G.lang = l
 	G.settings["lang"] = l
 	G.save_settings()
+
+# ---------------- Steuerung (Tastenbelegung) ----------------
+var _wait_action := ""
+var _ctl_back := ""
+
+func show_controls(back: String) -> void:
+	_open("controls")
+	_ctl_back = back
+	_wait_action = ""
+	box.custom_minimum_size.x = 620
+	_title(G.L("Steuerung", "Controls"), 36)
+	box.add_theme_constant_override("separation", 4)
+	_text(G.L("Klick auf eine Taste, dann die neue Taste drücken (Esc bricht ab).", "Click a key, then press the new key (Esc cancels)."), 15)
+	_gap(4)
+	for r in G.REBINDABLE:
+		var a: String = r[0]
+		var row := HBoxContainer.new()
+		var l := Label.new()
+		l.text = G.Lp(r[1])
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var b := Button.new()
+		b.text = G.key_name(a, false)
+		b.custom_minimum_size = Vector2(200, 0)
+		b.add_theme_font_size_override("font_size", UI.fs(16))
+		var kb := UI.box(Color(0.15, 0.18, 0.24, 0.95), UI.INK, 8, 2, 3, 4.0)
+		b.add_theme_stylebox_override("normal", kb)
+		b.add_theme_stylebox_override("hover", UI.box(UI.ACCENT, UI.INK, 8, 2, 3, 4.0))
+		b.add_theme_stylebox_override("pressed", UI.box(UI.ORANGE, UI.INK, 8, 2, 3, 4.0))
+		b.pressed.connect(func():
+			Sfx.clack()
+			_wait_action = a
+			b.text = G.L("Taste drücken …", "Press a key …"))
+		row.add_child(b)
+		box.add_child(row)
+	_gap(4)
+	_text(G.L("Maus: zielen [rechte Maustaste], schießen [linke Maustaste], Mausrad und 1–9 Ausrüstung.", "Mouse: aim [right mouse button], shoot [left mouse button], wheel and 1–9 gear."), 15)
+	_text(G.L("Gamepad: linker Stick laufen · rechter Stick umsehen · LT zielen · RT schießen · A springen · B ducken · X nachladen · Y benutzen · LB/RB Ausrüstung · L3 rennen · R3 Lampe · Start Pause · Back Tagebuch · Kreuz: hoch Karte, runter Nachtsicht, links Hubschrauber, rechts überspringen",
+		"Gamepad: left stick move · right stick look · LT aim · RT shoot · A jump · B crouch · X reload · Y use · LB/RB gear · L3 sprint · R3 lamp · Start pause · Back journal · D-pad: up map, down night vision, left helicopter, right skip"), 15)
+	_gap(4)
+	_btn(G.L("Standardbelegung", "Reset to defaults"), func():
+		G.reset_keys()
+		G.save_settings()
+		show_controls(_ctl_back))
+	_btn(G.L("Zurück", "Back"), func():
+		G.save_settings()
+		show_settings(_ctl_back))
+
+func _input(e: InputEvent) -> void:
+	# Fokusrahmen ist für Gamepad/Tastatur: nach einem Mausklick nicht stehen lassen
+	if e is InputEventMouseButton and not e.pressed and bg.visible and not G.pad_active:
+		get_viewport().gui_release_focus.call_deferred()
+	if _wait_action == "" or screen != "controls":
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		get_viewport().set_input_as_handled()
+		var a := _wait_action
+		_wait_action = ""
+		var refused := false
+		if e.physical_keycode != KEY_ESCAPE and e.physical_keycode != KEY_F9 and e.physical_keycode != KEY_F11:
+			refused = not G.rebind(a, e.physical_keycode)
+			G.save_settings()
+		show_controls(_ctl_back)
+		if refused:
+			_text(G.L("Diese Taste ist fest belegt (Ausrüstung, Pfeile, Pause) – bitte eine andere wählen.", "That key is reserved (gear, arrows, pause) – please pick another."), 15, UI.ACCENT)
+
+## Tastenhilfe auf dem Titel (aktuelle Belegung)
+func _key_help() -> String:
+	var k := func(a: String) -> String: return G.key_name(a, false)
+	var mv: String = k.call("move_fwd") + k.call("move_left") + k.call("move_back") + k.call("move_right")
+	return G.L("%s laufen · Maus umsehen · %s benutzen · %s Lampe · %s ducken · %s rennen · 1–9 Ausrüstung · %s Tagebuch · %s Karte · Esc Pause",
+		"%s move · mouse look · %s use · %s lamp · %s crouch · %s sprint · 1–9 gear · %s journal · %s map · Esc pause") % [mv, k.call("use"), k.call("flashlight"), k.call("crouch"), k.call("sprint"), k.call("journal"), k.call("map")]
+
+func show_loading() -> void:
+	_open("loading")
+	bg.color = Color(0.01, 0.012, 0.01, 0.92)
+	_gap(20)
+	_title(G.L("Lädt …", "Loading …"), 36)
+	_gap(20)
 
 # ---------------- Pause ----------------
 func show_pause() -> void:
@@ -296,8 +419,8 @@ func show_pause() -> void:
 		_text(why, 14)
 	_btn(G.L("Spiel laden", "Load game"), func(): show_slots(false, "pause"))
 	_btn(G.L("Einstellungen", "Settings"), func(): show_settings("pause"))
-	_btn(G.L("Hauptmenü", "Main menu"), func(): G.main.to_title())
-	_btn(G.L("Beenden", "Quit"), func(): get_tree().quit())
+	_btn(G.L("Hauptmenü", "Main menu"), func(): _confirm(G.L("Zurück zum Hauptmenü? Nicht gespeicherter Fortschritt geht verloren.", "Return to the main menu? Unsaved progress will be lost."), G.L("Zum Hauptmenü", "Main menu"), func(): G.main.to_title(), show_pause))
+	_btn(G.L("Beenden", "Quit"), func(): _confirm(G.L("Spiel beenden? Nicht gespeicherter Fortschritt geht verloren.", "Quit the game? Unsaved progress will be lost."), G.L("Beenden", "Quit"), func(): get_tree().quit(), show_pause))
 	if is_instance_valid(G.dev) and G.dev.on:
 		_gap()
 		_text(G.L("Entwickler-Werkzeuge (F9)", "Developer tools (F9)"), 14, Color(1.0, 0.45, 0.4))
@@ -358,7 +481,7 @@ func show_end(win: bool, kind: String) -> void:
 	_btn(G.L("Beenden", "Quit"), func(): get_tree().quit())
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e.is_action_pressed("pause") and bg.visible:
+	if (e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel")) and bg.visible:
 		get_viewport().set_input_as_handled()
 		match screen:
 			"pause": close()
@@ -366,12 +489,32 @@ func _unhandled_input(e: InputEvent) -> void:
 				G.save_settings()
 				_go_back()
 			"diff": show_title()
+			"confirm": _confirm_back.call()
+			"controls":
+				G.save_settings()
+				show_settings(_ctl_back)
+
+func _first_focus(n: Node) -> Control:
+	for c in n.get_children():
+		if c is BaseButton and not c.disabled and c.is_visible_in_tree():
+			return c
+		var f := _first_focus(c)
+		if f:
+			return f
+	return null
 
 func _process(_dt: float) -> void:
 	if bg.visible:
+		# Gamepad: ohne Maus braucht das Menü einen Fokus, sonst lässt sich nichts wählen
+		if G.pad_active and get_viewport().gui_get_focus_owner() == null:
+			var first := _first_focus(box)
+			if first:
+				first.grab_focus()
 		# Karte so hoch wie der Inhalt, höchstens Bildhöhe minus Rand (sonst scrollen)
 		var avail := get_viewport().get_visible_rect().size.y - 70.0
 		scroll.custom_minimum_size.y = minf(box.get_combined_minimum_size().y, avail)
+		# Rollbalken neben den Inhalt, nicht darüber
+		scroll.custom_minimum_size.x = box.get_combined_minimum_size().x + (18.0 if box.get_combined_minimum_size().y > avail else 0.0)
 	# Titel/Ende: kein HUD, keine Ausrüstung im Bild
 	var show_hud: bool = G.running and not G.over and not (G.flow and G.flow.cine)
 	if G.hud and G.hud.root:

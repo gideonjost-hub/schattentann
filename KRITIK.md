@@ -79,10 +79,11 @@ Fünf Prüfer haben je einen Bereich durchgesehen: Story, Gameplay/Balance, Graf
 > - „Oct 17.“
 > - steife englische Sätze
 >
-> Noch offen aus F:
-> - Erzählstimme Ich/Du
-> - „Examine torn deer“
-> - Georges Edwin-Frage am Morgen
+> Stand 12.12., auch erledigt:
+> - Erzählstimme: Hinweise (`G.note`) sprechen den Spieler mit „du“ an, Gedanken (`hud.say`) sind in Ich-Form. Abweichende Zeilen sind angeglichen.
+> - „Examine the torn deer“ (alle Untersuchen-Texte mit Artikel)
+> - Georges Edwin-Frage passt zur Nachbesprechung
+> - Fußabdruck: fünf Zehen wie in Edwins Tagebuch (auch am Modell des Biests)
 
 | # | Problem | Beleg |
 |---|---|---|
@@ -157,7 +158,12 @@ Fünf Prüfer haben je einen Bereich durchgesehen: Story, Gameplay/Balance, Graf
 > - C4: Das Biest beobachtet tags gebückt. Beim Brüllen greift es vornübergebeugt mit beiden Armen nach vorn.
 > - C5: Wetternebel ist kühles Grau (auch Sonnenhof und Himmel unter dem Horizont), der Bodennebel ist morgens nicht mehr braun, Regentropfen sind breiter.
 >
-> Offen aus C5: Kronen von unten, Bauwagen ohne Mondlicht, Ärmel, Fußform, Gras auf Lichtungen.
+> **Stand 12.12.: C5 komplett.**
+> - Kronen: nahe Ballen feiner unterteilt, die Unterseite ist knubbelig statt flach (Fernansichten neu gerendert).
+> - Bauwagen: Mondlicht durch die Fenster (bläulich, folgt Nacht und Bewölkung), Fenster schimmern schwach.
+> - Ärmel: Stofftextur mit Falten und Naht.
+> - Fußspur: Ballen, schmaler Mittelfuß, Ferse, fünf Zehen mit Krallen, heller Rand.
+> - Wiese: Flecken mit kurzem, gelblichem Gras zwischen höheren Büscheln statt gleich hoher Halme.
 
 1. **Lachsfarbene Flecken (hoch).** Oranges und rotes Herbstlaub (`forest.gd:25` `LEAF`) sowie heller Dunst fallen in der Palette auf den Hautton. Laubkronen sehen dann aus wie Zuckerwatte oder Pilze, Wolken wie Sandsturm. ✔ selbst angesehen.
    ![Lachskronen](kritik_bilder/35_watch_tag.png)
@@ -179,6 +185,17 @@ Fünf Prüfer haben je einen Bereich durchgesehen: Story, Gameplay/Balance, Graf
 
 ### D. Ton, Oberfläche, Bedienung
 
+> **Stand 12.12.: D1–D9 umgesetzt.**
+> - D1: Oberfläche ganzzahlig skaliert (automatisch 1×/2×/3× nach Fensterhöhe, oder fest in den Einstellungen).
+> - D2: Tasten änderbar (Einstellungen → Steuerung), Gamepad (Sticks, Trigger, Knöpfe, Menü per Fokus). Tastennamen in allen Texten folgen Belegung und Gerät (`G.keys_in`, aus `G.L`).
+> - D3: Helligkeitsregler (Gamma im Bildfilter).
+> - D4: Geräusch-Untertitel standardmäßig an, ergänzt um Nachahmung, Schrei, Holzschlag, Schritte, Geisterfunk und Donner.
+> - D5: Zeilen mit Eingabe (Gamepad: Kreuz rechts) überspringen, das Protokoll steht im Tagebuch.
+> - D6: Sicherheitsabfragen bei Hauptmenü, Beenden und Überschreiben.
+> - D7: Menüklicks trocken (Bus „Ui“). Welt-Geräusche laufen über den Bus „World“ und klingen im Bauwagen dumpf (Tiefpass).
+> - D8: Symbol-Ersatzschrift (Segoe UI Symbol, ungeglättet) für ✓ ○ ● ▲ ☾ ✉. Die Karte nutzt die Pixelschrift.
+> - D9: Regler und Schalter als Pixelgrafik, sichtbarer Fokusrahmen. Der Entwicklermodus ist im Release gesperrt. Die Tastenhilfe nennt Ducken und Rennen.
+
 1. **Keine UI-Skalierung:** `stretch/mode="disabled"` ✔. Bei 1440p oder 4K wird die 16-px-Schrift winzig. → `canvas_items` oder ein ganzzahliger Faktor 1×/2×/3×.
 2. **Keine Tastenbelegung, kein Gamepad.** 31 Texte nennen die Tasten fest. Für Steam und Steam Deck ist das ein Mangel.
 3. **Kein Helligkeits- oder Gamma-Regler**, obwohl die Nächte fast schwarz sind.
@@ -195,6 +212,14 @@ Fünf Prüfer haben je einen Bereich durchgesehen: Story, Gameplay/Balance, Graf
 10. *Nicht mehr aktuell:* Der Ton-Prüfer bemängelte 8 Töne auf −30 dB. Im Worktree stimmt das zwar, dein neuerer, uncommitteter Mix im Haupt-Checkout hat sie aber schon auf −24 bis −13 dB angehoben.
 
 ### E. Technik und Release
+
+> **Stand 12.12.:**
+> - E2: Entwicklermodus, F9 und alle Test-Optionen gibt es nur in Debug-Builds (`G.dev_allowed()`).
+> - E3: „Skripte“ wird jetzt selbst gemessen (`bench_clock.gd`, ~3 ms Median bei ~10 ms Bildzeit), `--benchprof` zeigt die Zeit je System. Die Interaktionssuche und ferne Tiere sind billiger geworden.
+> - E4: Den toten Tier-Bau entfernt, `LAIR_SPOTS` erklärt (Plätze 1–3 sind Attrappen).
+> - E5: Schalter für VSync und FPS-Anzeige, Ladeanzeige, Windows-Symbol `assets/icon.ico` im Export (`tools/make_icon.gd`).
+>
+> Offen: E1 (GodotSteam braucht einen Download und die eigene App-ID) und die übrige Wartbarkeit aus E4.
 
 1. **Steam ist nicht angebunden:** GodotSteam fehlt, die App-ID ist 480.
 2. **Entwicklermodus und Test-Optionen funktionieren auch im Export:** F9, `--shot` und andere Test-Optionen. → in Release-Builds sperren (`OS.is_debug_build()`).

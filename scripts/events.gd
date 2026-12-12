@@ -171,7 +171,7 @@ func night_event(kind := "") -> void:
 			var c: Dictionary = G.clues.add_carcass(s.x, s.y, true)
 			c["born"] = G.clock
 			var dir := dir_word(G.compass_name(rad_to_deg(atan2(s.x - pp.x, -(s.y - pp.z)))), true)
-			get_tree().create_timer(1.5).timeout.connect(func(): G.note(G.L("Ein Schrei aus %s, dann Stille. Irgendetwas ist dort gestorben." % dir, "A scream from %s, then silence. Something died out there." % dir), 7, true))
+			get_tree().create_timer(1.5).timeout.connect(func(): G.note(G.L("Ein Schrei aus Richtung %s, dann Stille. Irgendetwas ist dort gestorben." % dir, "A scream from %s, then silence. Something died out there." % dir), 7, true))
 		"kamera":
 			if cams.is_empty():
 				return

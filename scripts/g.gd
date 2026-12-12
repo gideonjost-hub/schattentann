@@ -14,7 +14,8 @@ const CAMP_SAFE_R := 30.0
 const START_TIME := 8.0 # Ankunft am Morgen
 const SUNRISE := 6.0
 const SUNSET := 19.5
-## Höhle: einer von vier Plätzen am Fuß der Berge
+## Höhle am Fuß der Berge: es ist immer Platz 0 (G.lair). Die anderen drei bekommen dieselben Felsenkreise und Lichtungen
+## (props, forest) und dienen als Attrappen – die Felsen allein verraten die Höhle nicht.
 var LAIR_SPOTS := [
 	{"x": 238.0, "z": -238.0, "dir": ["Nordosten", "the northeast"]},
 	{"x": 0.0, "z": -322.0, "dir": ["Norden", "the north"]},
@@ -34,16 +35,16 @@ var DIFFS := {
 # ---------- Sprache ----------
 var lang := "de"
 func L(de: String, en: String) -> String:
-	return en if lang == "en" else de
+	return keys_in(en if lang == "en" else de)
 func Lp(pair: Array) -> String:
-	return pair[1] if lang == "en" else pair[0]
+	return keys_in(pair[1] if lang == "en" else pair[0])
 
 # ---------- Einstellungen ----------
 const SETTINGS_PATH := "user://settings.cfg"
 ## Grafikwerte (scripts/look.gd, Look.V), gesetzt in main._ready
 var look := {}
-var settings := {"sens": 1.0, "fov": 72.0, "invert_y": false, "captions": false, "quality": "mittel", "lang": "de", "fullscreen": false,
-	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7, "dev": false}
+var settings := {"sens": 1.0, "fov": 72.0, "invert_y": false, "captions": true, "quality": "mittel", "lang": "de", "fullscreen": false,
+	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7, "dev": false, "keys": {}, "ui_scale": 0, "brightness": 1.0, "vsync": true, "show_fps": false, "cap_default_on": true}
 
 # ---------- Systeme (werden von main.gd gesetzt) ----------
 var main: Node3D
@@ -107,11 +108,17 @@ func _ready() -> void:
 	lang = settings["lang"]
 	_setup_input()
 
+## Entwicklermodus und Test-Optionen (--shot, --selftest, --story …) nur im Editor und in Debug-Exporten
+func dev_allowed() -> bool:
+	return OS.is_debug_build()
+
 func load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS_PATH) == OK:
 		for k in settings.keys():
 			settings[k] = cf.get_value("s", k, settings[k])
+		if not cf.has_section_key("s", "cap_default_on"): # Untertitel sind seit 12.12. Standard: alte Einstellungen einmal umstellen
+			settings["captions"] = true
 
 func save_settings() -> void:
 	var cf := ConfigFile.new()
@@ -119,28 +126,178 @@ func save_settings() -> void:
 		cf.set_value("s", k, settings[k])
 	cf.save(SETTINGS_PATH)
 
+# ---------- Steuerung (Tastatur, Maus, Gamepad) ----------
+## Standardbelegung; die erste Taste lässt sich in den Einstellungen ändern (settings["keys"]: Aktion → physischer Tastencode)
+const KEY_DEFAULTS := {
+	"move_fwd": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN], "move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+	"sprint": [KEY_SHIFT], "crouch": [KEY_C], "jump": [KEY_SPACE], "flashlight": [KEY_F], "use": [KEY_E],
+	"map": [KEY_M], "journal": [KEY_TAB], "reload": [KEY_R], "prev_item": [KEY_Q], "next_item": [], "night_vision": [KEY_N],
+	"pause": [KEY_ESCAPE], "dev": [KEY_F9], "heli": [KEY_H], "skip": [KEY_ENTER, KEY_KP_ENTER],
+	"slot_1": [KEY_1], "slot_2": [KEY_2], "slot_3": [KEY_3], "slot_4": [KEY_4], "slot_5": [KEY_5],
+	"slot_6": [KEY_6], "slot_7": [KEY_7], "slot_8": [KEY_8], "slot_9": [KEY_9],
+}
+## Gamepad: Zahl = Knopf (JOY_BUTTON_*), [Achse, Richtung] = Stick/Schulter-Trigger
+const PAD_DEFAULTS := {
+	"move_fwd": [JOY_AXIS_LEFT_Y, -1], "move_back": [JOY_AXIS_LEFT_Y, 1], "move_left": [JOY_AXIS_LEFT_X, -1], "move_right": [JOY_AXIS_LEFT_X, 1],
+	"look_up": [JOY_AXIS_RIGHT_Y, -1], "look_down": [JOY_AXIS_RIGHT_Y, 1], "look_left": [JOY_AXIS_RIGHT_X, -1], "look_right": [JOY_AXIS_RIGHT_X, 1],
+	"aim": [JOY_AXIS_TRIGGER_LEFT, 1], "fire": [JOY_AXIS_TRIGGER_RIGHT, 1],
+	"jump": JOY_BUTTON_A, "crouch": JOY_BUTTON_B, "reload": JOY_BUTTON_X, "use": JOY_BUTTON_Y,
+	"prev_item": JOY_BUTTON_LEFT_SHOULDER, "next_item": JOY_BUTTON_RIGHT_SHOULDER, "sprint": JOY_BUTTON_LEFT_STICK,
+	"flashlight": JOY_BUTTON_RIGHT_STICK, "pause": JOY_BUTTON_START, "journal": JOY_BUTTON_BACK,
+	"map": JOY_BUTTON_DPAD_UP, "night_vision": JOY_BUTTON_DPAD_DOWN, "heli": JOY_BUTTON_DPAD_LEFT, "skip": JOY_BUTTON_DPAD_RIGHT,
+}
+## In den Einstellungen änderbar (Reihenfolge = Liste im Menü)
+const REBINDABLE := [
+	["move_fwd", ["Vorwärts", "Forward"]], ["move_back", ["Rückwärts", "Back"]], ["move_left", ["Links", "Left"]], ["move_right", ["Rechts", "Right"]],
+	["sprint", ["Rennen", "Sprint"]], ["crouch", ["Ducken", "Crouch"]], ["jump", ["Springen", "Jump"]], ["use", ["Benutzen", "Use"]],
+	["flashlight", ["Taschenlampe", "Flashlight"]], ["reload", ["Nachladen / Melden", "Reload / report"]], ["prev_item", ["Letzte Ausrüstung", "Last item"]],
+	["map", ["Karte", "Map"]], ["journal", ["Tagebuch", "Journal"]], ["night_vision", ["Nachtsicht", "Night vision"]],
+	["heli", ["Hubschrauber rufen", "Call helicopter"]], ["skip", ["Gespräch überspringen", "Skip dialogue"]],
+]
+## zuletzt benutztes Gerät: Tastennamen in Texten zeigen dann Gamepad-Knöpfe
+var pad_active := false
+var _key_tokens := {} # "[E]" → "[E]" bzw. "[Y]"; neu gebaut, wenn sich Belegung oder Gerät ändern
+var _key_lang := ""
+var _key_re: RegEx
+
 func _setup_input() -> void:
-	var keys := {
-		"move_fwd": [KEY_W, KEY_UP], "move_back": [KEY_S, KEY_DOWN], "move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
-		"sprint": [KEY_SHIFT], "crouch": [KEY_C], "jump": [KEY_SPACE], "flashlight": [KEY_F], "use": [KEY_E],
-		"map": [KEY_M], "journal": [KEY_TAB], "reload": [KEY_R], "prev_item": [KEY_Q], "night_vision": [KEY_N],
-		"mark": [KEY_P], "pause": [KEY_ESCAPE], "dev": [KEY_F9], "heli": [KEY_H],
-	}
-	for i in range(1, 10):
-		keys["slot_%d" % i] = [KEY_0 + i]
-	for a in keys:
+	var custom: Dictionary = settings.get("keys", {})
+	var acts: Array = KEY_DEFAULTS.keys()
+	for a in ["fire", "aim", "look_up", "look_down", "look_left", "look_right"]:
+		acts.append(a)
+	for a in acts:
 		if not InputMap.has_action(a):
-			InputMap.add_action(a)
-		for k in keys[a]:
+			InputMap.add_action(a, 0.25)
+		InputMap.action_erase_events(a)
+		var ks: Array = KEY_DEFAULTS.get(a, []).duplicate()
+		if custom.has(a) and int(custom[a]) > 0:
+			ks.erase(int(custom[a]))
+			if ks.is_empty():
+				ks.append(int(custom[a]))
+			else:
+				ks[0] = int(custom[a])
+		for k in ks:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = k
 			InputMap.action_add_event(a, ev)
+		if PAD_DEFAULTS.has(a):
+			var pd = PAD_DEFAULTS[a]
+			if pd is Array:
+				var jm := InputEventJoypadMotion.new()
+				jm.axis = pd[0]
+				jm.axis_value = float(pd[1])
+				InputMap.action_add_event(a, jm)
+			else:
+				var jb := InputEventJoypadButton.new()
+				jb.button_index = pd
+				InputMap.action_add_event(a, jb)
 	for pair in [["fire", MOUSE_BUTTON_LEFT], ["aim", MOUSE_BUTTON_RIGHT]]:
-		if not InputMap.has_action(pair[0]):
-			InputMap.add_action(pair[0])
 		var mb := InputEventMouseButton.new()
 		mb.button_index = pair[1]
 		InputMap.action_add_event(pair[0], mb)
+	_key_tokens.clear()
+
+## Taste neu belegen (physischer Code). Hat eine andere änderbare Aktion sie als erste Taste, werden die beiden getauscht.
+## Gehört sie zu einer festen Aktion (Ausrüstungsplätze, Pause …) oder ist sie eine Zweittaste (Pfeile, Ziffernblock-Eingabe),
+## wird abgelehnt (false) – sonst löste ein Druck zwei Aktionen aus.
+func rebind(action: String, keycode: int) -> bool:
+	var primary := {}
+	for r in REBINDABLE:
+		primary[r[0]] = key_code(r[0])
+	for a in InputMap.get_actions():
+		if a == action or str(a).begins_with("ui_"):
+			continue
+		for ev in InputMap.action_get_events(a):
+			if ev is InputEventKey and ev.physical_keycode == keycode and not (primary.has(a) and primary[a] == keycode):
+				return false
+	var custom: Dictionary = settings.get("keys", {})
+	for r in REBINDABLE:
+		var other: String = r[0]
+		if other != action and key_code(other) == keycode:
+			custom[other] = key_code(action) # tauschen statt doppelt belegen
+	custom[action] = keycode
+	settings["keys"] = custom
+	_setup_input()
+	return true
+
+func reset_keys() -> void:
+	settings["keys"] = {}
+	_setup_input()
+
+## aktuelle (erste) Taste einer Aktion
+func key_code(action: String) -> int:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventKey:
+			return ev.physical_keycode
+	return 0
+
+const PAD_NAMES := {JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_LEFT_SHOULDER: "LB",
+	JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3", JOY_BUTTON_START: "Start",
+	JOY_BUTTON_BACK: "Back", JOY_BUTTON_DPAD_UP: "Kreuz hoch|D-pad up", JOY_BUTTON_DPAD_DOWN: "Kreuz runter|D-pad down",
+	JOY_BUTTON_DPAD_LEFT: "Kreuz links|D-pad left", JOY_BUTTON_DPAD_RIGHT: "Kreuz rechts|D-pad right"}
+
+## Name der Taste/des Knopfs für eine Aktion (für Texte und das Menü)
+func key_name(action: String, pad := pad_active) -> String:
+	if pad and PAD_DEFAULTS.has(action):
+		var pd = PAD_DEFAULTS[action]
+		if pd is Array:
+			match int(pd[0]):
+				JOY_AXIS_TRIGGER_LEFT: return "LT"
+				JOY_AXIS_TRIGGER_RIGHT: return "RT"
+				JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y: return L("linker Stick", "left stick")
+				_: return L("rechter Stick", "right stick")
+		var pn: String = PAD_NAMES.get(pd, "?")
+		return pn.get_slice("|", 1) if lang == "en" and "|" in pn else pn.get_slice("|", 0)
+	if action == "fire":
+		return L("linke Maustaste", "left mouse button")
+	if action == "aim":
+		return L("rechte Maustaste", "right mouse button")
+	var k := key_code(action)
+	if k == 0:
+		return "–"
+	match k:
+		KEY_SHIFT: return L("Umschalt", "Shift")
+		KEY_CTRL: return L("Strg", "Ctrl")
+		KEY_SPACE: return L("Leertaste", "Space")
+		KEY_ESCAPE: return "Esc"
+		KEY_ENTER: return L("Eingabe", "Enter")
+		KEY_TAB: return "Tab"
+	if DisplayServer.get_name() == "headless": # kein Tastaturlayout (Fehlermeldung je Aufruf)
+		return OS.get_keycode_string(k)
+	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(k))
+
+## Tastennamen in Texten: „[E]“, „[Tab]“, „[2]“ … stehen für Aktionen und zeigen die aktuelle Belegung
+const KEY_TOKENS := {"E": "use", "F": "flashlight", "R": "reload", "M": "map", "N": "night_vision", "H": "heli", "C": "crouch",
+	"Q": "prev_item", "Tab": "journal", "1": "slot_1", "2": "slot_2", "3": "slot_3", "4": "slot_4", "5": "slot_5", "6": "slot_6",
+	"7": "slot_7", "8": "slot_8", "9": "slot_9", "rechte Maustaste": "aim", "right mouse button": "aim",
+	"linke Maustaste": "fire", "left mouse button": "fire"}
+func keys_in(text: String) -> String:
+	if not "[" in text:
+		return text
+	if _key_tokens.is_empty() or _key_lang != lang: # Namen wie „Leertaste“ hängen von der Sprache ab
+		_key_tokens.clear()
+		_key_lang = lang
+		for t in KEY_TOKENS:
+			var a: String = KEY_TOKENS[t]
+			# Ausrüstungsplätze haben am Gamepad keinen eigenen Knopf (LB/RB blättern): dann Tastenname lassen
+			_key_tokens["[" + t + "]"] = "[" + key_name(a, pad_active and PAD_DEFAULTS.has(a)) + "]"
+	# ein Durchgang (nacheinander ersetzen würde nach einem Tausch E↔R das Ersetzte zurücktauschen)
+	if _key_re == null:
+		var alts := PackedStringArray()
+		for t in KEY_TOKENS:
+			alts.append(t)
+		_key_re = RegEx.create_from_string("\\[(" + "|".join(alts) + ")\\]")
+	var out := ""
+	var last := 0
+	for m in _key_re.search_all(text):
+		out += text.substr(last, m.get_start() - last) + str(_key_tokens.get(m.get_string(), m.get_string()))
+		last = m.get_end()
+	return out + text.substr(last)
+
+func set_pad_active(on: bool) -> void:
+	if on != pad_active:
+		pad_active = on
+		_key_tokens.clear()
 
 # ---------- Zeit ----------
 ## 0 = Tag, 1 = tiefe Nacht. Abenddämmerung 19:00–22:00, Morgen 4:30–6:30

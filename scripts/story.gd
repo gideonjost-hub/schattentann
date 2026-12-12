@@ -261,7 +261,7 @@ func _build_hut() -> void:
 	var note_pos := root.to_global(Vector3(1.2, 0.9, -1.4))
 	G.world.add_interactable(note_pos, func(): return G.L("Edwins Notizbuch lesen", "Read Edwin's notebook"), read_notebook, 1.8)
 	G.world.add_interactable(root.to_global(Vector3(1.8, 1.0, -1.6)), func():
-		return G.L("Leere Munitionsschachtel", "Empty ammo box") if G.hut_ammo_taken else G.L("Munition nehmen (+10)", "Take ammo (+10)"),
+		return G.L("Leere Munitionsschachtel", "Empty ammo box") if G.hut_ammo_taken else G.L("Munition nehmen (+10)", "Take the ammo (+10)"),
 		func():
 			if G.hut_ammo_taken:
 				return
@@ -586,7 +586,7 @@ func interactables() -> Array:
 		var lbl := G.L("Edwins Seite %d nochmal lesen" % (i + 1), "Read Edwin's page %d again" % (i + 1)) if found.has(i) else G.L("Eine Tagebuchseite – lesen", "Read the diary page")
 		out.append({"pos": pos, "label": lbl, "use": take_page.bind(i)})
 	if not camp_found and camp_pos.distance_to(pp) < 5.0:
-		out.append({"pos": camp_pos, "label": G.L("Verlassenes Lager untersuchen", "Examine abandoned camp"), "r": 3.5, "use": func():
+		out.append({"pos": camp_pos, "label": G.L("Verlassenes Lager untersuchen", "Examine the abandoned camp"), "r": 3.5, "use": func():
 			camp_found = true
 			G.add_evidence(G.L("Edwins verlassenes Lager", "Edwin's abandoned camp"), 2)
 			G.note(G.L("Ein eingefallenes Zelt, die Feuerstelle kalt, der Rucksack aufgerissen. Edwins Lager. Etwas hat hier gewütet.", "A collapsed tent, the fireplace cold, the backpack torn open. Edwin's camp. Something went on a rampage here."), 8)})
@@ -594,7 +594,7 @@ func interactables() -> Array:
 		out.append({"pos": remains_pos, "label": G.L("Ein grüner Hut …", "A green hat …"), "use": func():
 			remains_found = true
 			G.add_evidence(G.L("Edwins Überreste im Unterschlupf", "Edwin's remains in the shelter"), 3)
-			G.note(G.L("Sein Hut. Seine Jacke, zerrissen. Seine Stiefel. Edwin ist nie ins Tal gekommen.", "His hat. His jacket, torn. His boots. Edwin never made it to the valley."), 9, true)})
+			G.note(G.L("Sein Hut. Seine Jacke, zerrissen. Seine Stiefel. Edwin ist nie zurückgekommen.", "His hat. His jacket, torn. His boots. Edwin never came back."), 9, true)})
 	return out
 
 ## Karten-Hinweis: Bereich der nächsten noch nicht gefundenen Seite

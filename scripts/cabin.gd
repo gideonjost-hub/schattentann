@@ -17,6 +17,8 @@ var camp: Node
 var body: StaticBody3D
 var win_mat: StandardMaterial3D
 var lamp: OmniLight3D
+var moon_lights: Array[SpotLight3D] = [] # Mondlicht durch die Fenster (nachts, ohne Strom sonst stockdunkel)
+var moon_fill: OmniLight3D
 var lamp_mat: StandardMaterial3D
 var led_mat: StandardMaterial3D
 var door_outside := Vector3.ZERO # global, vor der Treppe
@@ -319,6 +321,26 @@ func _interior(inner: StandardMaterial3D, dark: StandardMaterial3D) -> void:
 	lamp.light_energy = 0.0
 	lamp.position = Vector3(0.0, FY + HGT - 0.05, 0.1)
 	add_child(lamp)
+	# Mondlicht: kühle, schwache Kegel von den Fenstern schräg nach unten in den Wagen
+	for w in [[-1.6, 1.0], [0.1, 1.0], [-1.5, -1.0]]:
+		var ml := SpotLight3D.new()
+		ml.light_color = Color(0.55, 0.68, 1.0)
+		ml.spot_range = 4.5
+		ml.spot_angle = 42.0
+		ml.spot_angle_attenuation = 0.6
+		ml.light_energy = 0.0
+		ml.shadow_enabled = false
+		var mp := Vector3(w[0], FY + 1.55, w[1] * (WID * 0.5 - 0.1))
+		ml.transform = Transform3D(Basis.looking_at(Vector3(w[0] + 0.3, FY, -w[1] * 0.4) - mp, Vector3.UP), mp)
+		add_child(ml)
+		moon_lights.append(ml)
+	moon_fill = OmniLight3D.new() # schwache Aufhellung, damit man die Umrisse im Wagen erkennt
+	moon_fill.light_color = Color(0.5, 0.62, 0.95)
+	moon_fill.omni_range = 3.4
+	moon_fill.light_energy = 0.0
+	moon_fill.shadow_enabled = false
+	moon_fill.position = Vector3(0.0, FY + 1.3, 0.0)
+	add_child(moon_fill)
 
 func _mast() -> void:
 	var steel: StandardMaterial3D = camp._mat(Color(0.5, 0.5, 0.52), 0.4)
@@ -365,7 +387,12 @@ func _process(dt: float) -> void:
 	lamp.light_energy = lerpf(lamp.light_energy, 1.3 if pw else 0.3 * (1.0 - G.night_factor()), minf(1.0, dt * 6.0))
 	lamp_mat.emission_energy_multiplier = 3.0 if pw else 0.0
 	led_mat.emission_energy_multiplier = 4.0 if pw else 0.0
-	win_mat.emission_energy_multiplier = 1.6 if pw else 0.0
+	var moon: float = G.night_factor() * (1.0 - (float(G.weather.k["cloud"]) * 0.6 if G.weather else 0.0))
+	for ml in moon_lights:
+		ml.light_energy = 0.0 if pw else 0.6 * moon
+	moon_fill.light_energy = 0.0 if pw else 0.35 * moon
+	win_mat.emission = Color(1.0, 0.75, 0.4) if pw else Color(0.35, 0.45, 0.65)
+	win_mat.emission_energy_multiplier = 1.6 if pw else 0.25 * moon
 	_update_monitors(pw)
 
 # ---------------- Monitore (monitor.js) ----------------

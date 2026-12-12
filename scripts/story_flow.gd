@@ -189,7 +189,7 @@ func go(s: String) -> void:
 			think(G.L("Jugendliche. Hier draußen. Sicher.", "Kids. Out here. Sure."))
 			think(G.L("Erst mal zu Edwins Hütte. Wenn er Spuren hinterlassen hat, dann dort.", "First, Edwin's hut. If he left any trace, it'll be there."))
 		"free":
-			G.note(G.L("Ab jetzt bestimmst du das Tempo. Beweise meldest du George am Funkgerät [R].", "From now on you set the pace. Report evidence to George on the radio [R]."), 9, true)
+			G.note(G.L("Ab jetzt bestimmst du das Tempo. Beweise meldest du George am Funkgerät im Bauwagen.", "From now on you set the pace. Report evidence to George on the radio in the trailer."), 9, true)
 
 # ---------------- Ablauf je Bild ----------------
 func _process(dt: float) -> void:

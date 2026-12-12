@@ -213,10 +213,10 @@ func build_body() -> void:
 		_part(an, _sphere(0.035), bone, Vector3(0, 0, 0.01), Vector3.ONE)
 		_loft(an, [Vector3(0, 0.0, 0.0), Vector3(0, -0.25, 0.0), Vector3(0, -L_META, 0)], [0.028, 0.022, 0.026], [0.028, 0.022, 0.024], [D2, D2, D2], [D2, D2, D2], skin, 8)
 		var toe := _pivot(an, Vector3(0, -L_META, 0))
-		for t in 3:
-			var tl := 0.17 if t == 1 else 0.13
-			_loft(toe, [Vector3((t - 1) * 0.022, 0.0, 0.0), Vector3((t - 1) * 0.04, -FOOT_H * 0.6, -tl)], [0.013, 0.009], [0.012, 0.008], [D2, D2], [D2, D2], skin, 5)
-			_part(toe, _cone(0.009, 0.06), claw, Vector3((t - 1) * 0.042, -FOOT_H * 0.7, -tl - 0.03), Vector3.ONE, Vector3(-PI * 0.5 - 0.25, 0, 0))
+		for t in 5: # fünf Zehen wie die Abdrücke
+			var tl := 0.17 if t == 2 else (0.14 if t == 1 or t == 3 else 0.1)
+			_loft(toe, [Vector3((t - 2) * 0.014, 0.0, 0.0), Vector3((t - 2) * 0.026, -FOOT_H * 0.6, -tl)], [0.011, 0.008], [0.010, 0.007], [D2, D2], [D2, D2], skin, 5)
+			_part(toe, _cone(0.009, 0.06), claw, Vector3((t - 2) * 0.027, -FOOT_H * 0.7, -tl - 0.03), Vector3.ONE, Vector3(-PI * 0.5 - 0.25, 0, 0))
 		legs.append({"hip": hp, "kn": kn, "an": an, "toe": toe, "side": sx})
 	# wenige lange, verfilzte Strähnen an Schultern, Rücken und Hüften
 	var shag := CylinderMesh.new()

@@ -67,6 +67,9 @@ func _ready() -> void:
 	flash.shadow_bias = 0.03
 	flash.light_size = 0.04
 	flash.light_cull_mask = 0xFFFFF & ~2 # Ego-Modelle (Ebene 2) nicht anstrahlen
+	flash.light_projector = _lamp_mask() # Lampen-Struktur statt perfektem Kreis (LICHT.md)
+	if args_has("nomask"):
+		flash.light_projector = null
 	cam.add_child(flash)
 
 func spawn(p: Vector3, yaw_deg := 0.0) -> void:
@@ -86,6 +89,32 @@ func _input(e: InputEvent) -> void:
 		yaw -= m.x * k
 		pitch -= m.y * k * (-1.0 if G.settings["invert_y"] else 1.0)
 		pitch = clampf(pitch, -1.45, 1.45)
+
+## Maske der Taschenlampe (Projektor): heller Kern, dunkler und heller Ring vom Reflektor, leicht unruhige Fläche.
+## Die harte Kante macht weiter spot_angle_attenuation (lamp_edge); die Maske blendet nur kurz davor aus.
+static func _lamp_mask() -> ImageTexture:
+	const N := 128
+	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for y in N:
+		for x in N:
+			var dx := (x + 0.5) / N * 2.0 - 1.0
+			var dy := (y + 0.5) / N * 2.0 - 1.0
+			var r := sqrt(dx * dx + dy * dy)
+			var v := 0.72
+			v += 0.28 * exp(-pow(r / 0.28, 2.0)) # Kern
+			v -= 0.1 * exp(-pow((r - 0.52) / 0.07, 2.0)) # dunkler Ring
+			v += 0.12 * exp(-pow((r - 0.74) / 0.06, 2.0)) # heller Reflektor-Ring
+			v *= 1.0 - smoothstep(0.86, 1.0, r) # Rand
+			v *= 1.0 + 0.05 * sin(atan2(dy, dx) * 7.0 + r * 9.0) + rng.randf_range(-0.03, 0.03) # Kratzer/Staub auf dem Glas
+			v = clampf(v, 0.0, 1.0)
+			img.set_pixel(x, y, Color(v, v, v, 1.0))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func args_has(k: String) -> bool:
+	return G.main != null and G.main.args.has(k)
 
 func toggle_flash() -> void:
 	if battery <= 0.0:
@@ -184,6 +213,14 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	if not G.running:
 		return
+	# rechter Stick: umsehen (Kurve: feine Ausrichtung in der Mitte, schnell am Rand); je Bild, wie die Maus
+	if not G.paused and not frozen and not G.over and G.overlay == "":
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		if look != Vector2.ZERO:
+			var lk: float = 2.6 * G.settings["sens"] * (0.35 if aim_k > 0.8 else 1.0) * dt
+			look = look * look.length()
+			yaw -= look.x * lk
+			pitch = clampf(pitch - look.y * lk * 0.7 * (-1.0 if G.settings["invert_y"] else 1.0), -1.45, 1.45)
 	# Erholung: im Bauwagen oder am brennenden Lagerfeuer langsam bis 60 (~20 Gesundheit pro Minute), nicht direkt nach Treffern
 	if not G.paused and hp > 0.0 and hp < REGEN_MAX and G.clock - last_hurt > 20.0 and (in_cabin or (in_camp and G.camp and G.camp.fuel > 0.0)):
 		hp = minf(REGEN_MAX, hp + dt * 0.35)

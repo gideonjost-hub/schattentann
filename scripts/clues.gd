@@ -73,7 +73,7 @@ func _m(c: Color) -> StandardMaterial3D:
 	m.roughness = 0.85
 	return m
 
-static func _blob(img: Image, cx: float, cy: float, rx: float, ry: float, a: float, rot := 0.0) -> void:
+static func _blob(img: Image, cx: float, cy: float, rx: float, ry: float, a: float, rot := 0.0, col := Color(0.11, 0.075, 0.045)) -> void:
 	var r := maxf(rx, ry)
 	for y in range(int(cy - r) - 1, int(cy + r) + 2):
 		for x in range(int(cx - r) - 1, int(cx + r) + 2):
@@ -85,15 +85,27 @@ static func _blob(img: Image, cx: float, cy: float, rx: float, ry: float, a: flo
 				continue
 			var k := a * (1.0 - smoothstep(0.7, 1.0, d))
 			var old := img.get_pixel(x, y)
-			img.set_pixel(x, y, Color(0.11, 0.075, 0.045, maxf(old.a, k)))
+			img.set_pixel(x, y, Color(col.r, col.g, col.b, maxf(old.a, k)) if k >= old.a else old)
 
+## Fußabdruck auf Erde: lang und schmal, schmaler Mittelfuß, fünf lange Zehen mit Krallenspitzen (wie in Edwins Tagebuch).
+## Heller aufgeworfener Rand um eine dunkle Mulde – sonst blieb im Pixelraster nur ein Fleck.
 func _footprint_tex() -> ImageTexture:
 	var img := Image.create(64, 128, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.11, 0.075, 0.045, 0.0))
-	_blob(img, 32, 78, 19, 40, 0.85)
-	_blob(img, 32, 108, 15, 14, 0.85)
-	for t in [[14, 30, 7], [24, 22, 6], [34, 19, 6], [43, 22, 5.5], [51, 30, 5]]:
-		_blob(img, t[0], t[1], t[2], t[2] * 1.2, 0.9)
+	img.fill(Color(0.36, 0.27, 0.17, 0.0))
+	var parts := [[34, 52, 16, 15, 0.0], [39, 78, 8, 15, 0.1], [34, 104, 12, 14, 0.0],
+		[11, 28, 3.8, 9, -0.35], [21, 18, 4.2, 10.5, -0.15], [32, 13, 4.2, 11, 0.0], [43, 15, 4.0, 10.5, 0.12], [53, 23, 3.6, 9, 0.35]]
+	var rim := Color(0.4, 0.31, 0.2)
+	for p in parts: # Rand zuerst, etwas größer
+		_blob(img, p[0], p[1], p[2] + 3.0, p[3] + 3.0, 0.6, p[4], rim)
+	var pit := Color(0.05, 0.04, 0.025)
+	for p in parts:
+		_blob(img, p[0], p[1], p[2], p[3], 0.95, p[4], pit)
+	for c in [[8, 17, -0.35], [19, 6, -0.15], [32, 0, 0.0], [44, 3, 0.12], [56, 12, 0.35]]: # Krallen: dünne Kerben vor den Zehen
+		for s in 6:
+			var x := int(c[0] + sin(c[2]) * s)
+			var y := int(c[1] + 4 - cos(c[2]) * s)
+			if x >= 0 and y >= 0 and x < 64 and y < 128:
+				img.set_pixel(x, y, Color(pit.r, pit.g, pit.b, 0.9))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
@@ -450,7 +462,7 @@ func interactables() -> Array:
 	for c in list:
 		if absf(c["pos"].x - pp.x) > 5.0 or absf(c["pos"].z - pp.z) > 5.0:
 			continue
-		var lbl := G.L("Kratzspuren untersuchen – Haarprobe nehmen", "Examine scratch marks – take a hair sample") if c["type"] == "scratch" and not c.get("hair", false) else G.L("%s untersuchen" % c["name"], "Examine %s" % c["name"].to_lower())
+		var lbl := G.L("Kratzspuren untersuchen – Haarprobe nehmen", "Examine the scratch marks – take a hair sample") if c["type"] == "scratch" and not c.get("hair", false) else G.L("%s untersuchen" % c["name"], "Examine the %s" % c["name"].to_lower())
 		out.append({"pos": c["pos"], "label": lbl, "use": inspect.bind(c)})
 	var best = null
 	var bd := 2.2
@@ -466,7 +478,7 @@ func interactables() -> Array:
 		var gips: int = G.items.counts["plaster"]
 		var can_cast: bool = tr != null and not tr["cast"] and gips > 0
 		out.append({"pos": Vector3(best["x"], best["y"], best["z"]),
-			"label": G.L("Gipsabdruck nehmen (Gips: %d)" % gips, "Make a plaster cast (plaster: %d)" % gips) if can_cast else G.L("Fußabdruck untersuchen", "Examine footprint"),
+			"label": G.L("Gipsabdruck nehmen (Gips: %d)" % gips, "Make a plaster cast (plaster: %d)" % gips) if can_cast else G.L("Fußabdruck untersuchen", "Examine the footprint"),
 			"use": inspect_print.bind(best, can_cast)})
 	return out
 

@@ -33,7 +33,7 @@ func _enc_name(s: String) -> String:
 		"charge": G.L("greift an", "attacks"), "raid": G.L("überfällt das Camp", "raids the camp"), "sabotage": G.L("sabotiert das Camp", "sabotages the camp")}.get(s, s)
 
 func add(k: String, m: String, p := 0) -> void:
-	if "--selftest" in str(OS.get_cmdline_user_args()) and k == "note":
+	if k == "note" and OS.is_debug_build() and "--selftest" in str(OS.get_cmdline_user_args()):
 		return
 	events.append({"d": G.day, "t": snappedf(G.time, 0.001), "k": k, "m": m, "p": p})
 	if k == "scare":
@@ -72,7 +72,7 @@ func on_hurt(lost: float, from: Vector3) -> void:
 	var cause := _cause(from)
 	st["dmg"] += l
 	st["hurt_by"][cause] = int(st["hurt_by"].get(cause, 0)) + l
-	add("hurt", G.L("−%d Gesundheit (%s)", "−%d health (%s)") % [l, cause], l)
+	add("hurt", G.L("-%d Gesundheit (%s)", "-%d health (%s)") % [l, cause], l)
 
 func _cause(from: Vector3) -> String:
 	var cr = G.creature
@@ -88,7 +88,7 @@ func _cause(from: Vector3) -> String:
 func on_hit(part: String, lost: float) -> void:
 	st["hits"] += 1
 	var pn: String = {"head": G.L("Kopf", "head"), "chest": G.L("Brust", "chest"), "legs": G.L("Beine", "legs")}.get(part, part)
-	add("hit", "%s: %s (−%d)" % [G.L("Treffer", "Hit"), pn, int(lost)], int(lost))
+	add("hit", "%s: %s (-%d)" % [G.L("Treffer", "Hit"), pn, int(lost)], int(lost))
 
 func on_end(kind: String) -> void:
 	add("end", {"kill": G.L("Das Biest ist tot", "The Beast is dead"), "escape": G.L("Mit dem Hubschrauber entkommen", "Escaped by helicopter"),

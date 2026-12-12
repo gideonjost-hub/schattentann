@@ -22,7 +22,8 @@ static func skin() -> StandardMaterial3D:
 		_skin.rim_enabled = true
 		_skin.rim = 0.25
 		_sleeve = StandardMaterial3D.new()
-		_sleeve.albedo_color = Color(0.22, 0.25, 0.18)
+		_sleeve.albedo_color = Color(0.24, 0.3, 0.16) # kräftiger grün: die Lichtseite kippte sonst ins Olivgrau der Palette
+		_sleeve.albedo_texture = _sleeve_tex() # Stoff mit Knitterfalten (vorher ein glatter Zylinder)
 		_sleeve.roughness = 0.95
 		_cuff = StandardMaterial3D.new()
 		_cuff.albedo_color = Color(0.15, 0.16, 0.12)
@@ -32,6 +33,26 @@ static func skin() -> StandardMaterial3D:
 static func sleeve() -> StandardMaterial3D:
 	skin()
 	return _sleeve
+
+## Jackenstoff: grobe Pixel, leicht fleckig, quer laufende Knitterfalten und eine Naht (u = rundherum, v = längs)
+static func _sleeve_tex() -> ImageTexture:
+	var img := Image.create(16, 32, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for y in 32:
+		for x in 16:
+			var v := rng.randf_range(0.8, 0.95)
+			for c in [[7.0, 0.0], [15.0, 2.0], [24.0, 5.0]]: # Falten: dunkle Rinne, darüber heller Grat
+				var fy: float = c[0] + sin((x + c[1]) * TAU / 16.0) * 1.5
+				if absf(y - fy) < 1.3:
+					v *= 0.5
+				elif absf(y - (fy - 2.0)) < 0.8:
+					v = minf(1.0, v * 1.08)
+			if x == 12: # Naht
+				v *= 0.72
+			img.set_pixel(x, y, Color(v, v, v))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 static func _caps(r: float, len: float) -> CapsuleMesh:
 	var c := CapsuleMesh.new()

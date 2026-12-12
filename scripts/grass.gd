@@ -31,8 +31,10 @@ func _ready() -> void:
 	grass_mat.set_shader_parameter("translucency", 0.3)
 	grass_mat.set_shader_parameter("base_dark", 0.55)
 	grass_mat.set_shader_parameter("fade", 8.0)
+	grass_mat.set_shader_parameter("use_canopy", true)
 	fern_mat = ShaderMaterial.new()
 	fern_mat.shader = load("res://shaders/foliage.gdshader")
+	fern_mat.set_shader_parameter("use_canopy", true)
 	fern_mat.set_shader_parameter("tex", load("res://assets/models/fern_02/textures/fern_02_diff_1k.jpg"))
 	fern_mat.set_shader_parameter("alpha_cut", 0.0)
 	fern_mat.set_shader_parameter("wind", 0.25)
@@ -163,10 +165,16 @@ func _cell_data(key: Vector2i) -> Array:
 		var y := Terrain.height_at(x, z)
 		# großflächige Flecken: sattgrün/hoch gegen gelbgrün/niedrig (wie natürliche Wiese)
 		var pn := clampf(0.5 + 0.3 * sin(x * 0.083 + z * 0.031) + 0.25 * sin(z * 0.071 - x * 0.047 + 1.3), 0.0, 1.0)
-		var s := rng.randf_range(0.7, 1.25) * lerpf(1.2, 0.75, pn)
-		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.2), s))
+		# kleine Flecken (5–10 m): kurz abgefressen und lückig gegen hohe Horste – sonst stand die Wiese wie ein Maisfeld
+		var pt := clampf(0.5 + 0.35 * sin(x * 0.29 + z * 0.17) * sin(z * 0.23 - x * 0.11 + 2.0) + 0.25 * sin(x * 0.61 - z * 0.43), 0.0, 1.0)
+		if pt < 0.3 and rng.randf() < 0.45 * (1.0 - pt / 0.3):
+			continue
+		var hs := lerpf(0.42, 1.05, smoothstep(0.15, 0.85, pt)) * rng.randf_range(0.7, 1.2)
+		var s := rng.randf_range(0.7, 1.2) * lerpf(1.15, 0.8, pn)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * hs, s))
 		var dry := rng.randf_range(0.0, 1.0)
 		dry = dry * dry * 0.55 # meist grün, einzelne goldene Büschel
+		dry = minf(1.0, dry + (1.0 - pt) * 0.3) # kurze Flecken gelblicher
 		var c := Color(0.92, 1.0, 0.92).lerp(Color(1.2, 1.04, 0.6), dry).lerp(Color(1.1, 1.06, 0.68), pn * 0.55) * rng.randf_range(0.85, 1.1)
 		var flat := 0.0
 		for sp in steps:

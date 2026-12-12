@@ -177,7 +177,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.is_action_pressed("slot_%d" % (i + 1)):
 			select(i)
 	if e.is_action_pressed("prev_item"):
-		select(last_sel)
+		# Gamepad: LB/RB blättern; Tastatur: Q springt zur zuletzt benutzten Ausrüstung
+		select((sel - 1 + SLOTS.size()) % SLOTS.size() if e is InputEventJoypadButton else last_sel)
+	if e.is_action_pressed("next_item"):
+		select((sel + 1) % SLOTS.size())
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			select((sel + 1) % SLOTS.size())
@@ -655,9 +658,13 @@ func _update_interact(act: bool) -> void:
 	var best = null
 	var best_score := 1e9
 	var cands: Array = []
+	# Beschriftung erst für Punkte in Reichweite (label darf ein Callable sein) – sonst jedes Bild alle Texte der Welt
 	for it in G.world.interactables:
-		cands.append({"pos": it["pos"], "label": it["label"].call(), "use": it["use"], "r": it.get("r", 3.0)})
+		if (it["pos"] - cp).length_squared() < 36.0:
+			cands.append({"pos": it["pos"], "label": it["label"], "use": it["use"], "r": it.get("r", 3.0)})
 	for o in G.placed:
+		if (o["pos"] - cp).length_squared() > 36.0:
+			continue
 		var lbl := ""
 		match o["type"]:
 			"trailcam": lbl = G.L("Zerstörte Wildkamera entfernen", "Remove destroyed trail camera") if o["broken"] else G.L("Wildkamera %d abbauen" % o["num"], "Take down trail camera %d" % o["num"])
@@ -670,8 +677,6 @@ func _update_interact(act: bool) -> void:
 			for c in sys.interactables():
 				cands.append({"pos": c["pos"], "label": c["label"], "use": c["use"], "r": c.get("r", 3.2)})
 	for c in cands:
-		if c["label"] == "" or c["label"] == null:
-			continue
 		var d3: Vector3 = c["pos"] - cp
 		var d := d3.length()
 		if d > c["r"]:
@@ -680,6 +685,12 @@ func _update_interact(act: bool) -> void:
 		if dot < 0.8 and d > 1.3:
 			continue
 		var score := d * (2.0 - dot)
+		if score >= best_score:
+			continue
+		if c["label"] is Callable:
+			c["label"] = c["label"].call()
+		if c["label"] == "" or c["label"] == null:
+			continue
 		if score < best_score:
 			best_score = score
 			best = c

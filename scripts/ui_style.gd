@@ -39,6 +39,13 @@ static func _pixel(bold: bool) -> Font:
 	f.hinting = TextServer.HINTING_NONE
 	f.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	f.generate_mipmaps = false
+	# Pixel Operator hat keine Symbole (✓ ○ ● ▲ ☾ ✉ → …): Windows-Symbolschrift ungeglättet als Ersatz
+	var sym := SystemFont.new()
+	sym.font_names = PackedStringArray(["Segoe UI Symbol", "Segoe UI Emoji", "DejaVu Sans", "Noto Sans Symbols 2", "Noto Sans Symbols"])
+	sym.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	sym.hinting = TextServer.HINTING_NONE
+	sym.allow_system_fallback = true
+	f.fallbacks = [sym]
 	_fonts[key] = f
 	return f
 
@@ -82,6 +89,42 @@ static func label_settings(size: int, col := PAPER, outline := 6, weight := 0.55
 	return ls
 
 ## Thema für Menüs: große Knöpfe, Hover ocker mit dunkler Schrift
+## Fokusrahmen (Gamepad/Tastatur-Navigation): ockerfarbener Rand um das gewählte Element
+static func focus_box() -> StyleBoxFlat:
+	var f := StyleBoxFlat.new()
+	f.draw_center = false
+	f.border_color = ACCENT
+	f.set_border_width_all(3)
+	f.expand_margin_left = 3
+	f.expand_margin_right = 3
+	f.expand_margin_top = 3
+	f.expand_margin_bottom = 3
+	return f
+
+## Reglergriff: eckiger Block mit dunklem Rand und hellem Streifen oben (2-px-Raster)
+static func _grabber(col: Color) -> ImageTexture:
+	var img := Image.create(12, 22, false, Image.FORMAT_RGBA8)
+	img.fill(INK)
+	img.fill_rect(Rect2i(2, 2, 8, 16), col)
+	img.fill_rect(Rect2i(2, 2, 8, 2), col.lightened(0.4))
+	img.fill_rect(Rect2i(2, 16, 8, 2), col.darkened(0.35))
+	img.fill_rect(Rect2i(0, 20, 12, 2), Color(0, 0, 0, 0.45)) # Schlagschatten
+	return ImageTexture.create_from_image(img)
+
+## Schalter: Spur mit eckigem Schieber (aus: links, grau; an: rechts, ocker auf türkis)
+static func _switch(on: bool) -> ImageTexture:
+	var img := Image.create(40, 20, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	img.fill_rect(Rect2i(0, 2, 40, 16), INK)
+	img.fill_rect(Rect2i(2, 4, 36, 12), TEAL if on else Color(0.08, 0.09, 0.12))
+	var x := 20 if on else 0
+	img.fill_rect(Rect2i(x, 0, 20, 20), INK)
+	var kc := ACCENT if on else DIM
+	img.fill_rect(Rect2i(x + 2, 2, 16, 16), kc)
+	img.fill_rect(Rect2i(x + 2, 2, 16, 2), kc.lightened(0.4))
+	img.fill_rect(Rect2i(x + 2, 16, 16, 2), kc.darkened(0.35))
+	return ImageTexture.create_from_image(img)
+
 static func menu_theme() -> Theme:
 	var t := Theme.new()
 	t.default_font = font(0.55)
@@ -96,7 +139,7 @@ static func menu_theme() -> Theme:
 		t.set_stylebox("hover", ty, hover)
 		t.set_stylebox("pressed", ty, pressed)
 		t.set_stylebox("hover_pressed", ty, hover)
-		t.set_stylebox("focus", ty, StyleBoxEmpty.new())
+		t.set_stylebox("focus", ty, focus_box())
 		t.set_stylebox("disabled", ty, dis)
 		t.set_color("font_color", ty, PAPER)
 		t.set_color("font_hover_color", ty, INK)
@@ -128,6 +171,15 @@ static func menu_theme() -> Theme:
 	t.set_stylebox("slider", "HSlider", track)
 	t.set_stylebox("grabber_area", "HSlider", fill)
 	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	# Griff und Schalter als Pixelgrafik (statt der runden Godot-Standardgriffe)
+	t.set_icon("grabber", "HSlider", _grabber(ACCENT))
+	t.set_icon("grabber_highlight", "HSlider", _grabber(ORANGE))
+	t.set_icon("grabber_disabled", "HSlider", _grabber(DIM))
+	t.set_stylebox("focus", "HSlider", focus_box())
+	t.set_icon("checked", "CheckButton", _switch(true))
+	t.set_icon("unchecked", "CheckButton", _switch(false))
+	t.set_icon("checked_disabled", "CheckButton", _switch(true))
+	t.set_icon("unchecked_disabled", "CheckButton", _switch(false))
 	# Rollbalken: schmale Spur, ockerfarbener Griff
 	var sbt := box(Color(0.05, 0.06, 0.08, 0.8), Color(0, 0, 0, 0), 6, 0, 0, 0.0)
 	sbt.content_margin_left = 5

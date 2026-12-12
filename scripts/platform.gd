@@ -26,7 +26,7 @@ var _t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	demo = OS.has_feature("demo") or "--demo" in OS.get_cmdline_user_args()
+	demo = OS.has_feature("demo") or (OS.is_debug_build() and "--demo" in OS.get_cmdline_user_args())
 	var cf := ConfigFile.new()
 	if cf.load(ACH_PATH) == OK:
 		for k in cf.get_section_keys("a"):
@@ -69,7 +69,7 @@ func on_end(kind: String) -> void:
 	if kind in ["escape", "kill"] and G.diff == "albtraum": unlock("NIGHTMARE")
 
 func unlock(id: String) -> void:
-	if unlocked.has(id) or demo or "--selftest" in str(OS.get_cmdline_user_args()) or (is_instance_valid(G.dev) and G.dev.on): # Entwicklermodus: keine Erfolge
+	if unlocked.has(id) or demo or (OS.is_debug_build() and "--selftest" in str(OS.get_cmdline_user_args())) or (is_instance_valid(G.dev) and G.dev.on): # Entwicklermodus: keine Erfolge
 		return
 	unlocked[id] = true
 	var cf := ConfigFile.new()

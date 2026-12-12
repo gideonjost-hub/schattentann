@@ -983,7 +983,7 @@ func _s_watch(dt: float, pd: float) -> void:
 					G.runlog.add("scare", G.L("Es stand zwischen den Bäumen und sah dich an", "It stood between the trees, watching you"))
 				if not _watch_noted:
 					_watch_noted = true
-					get_tree().create_timer(1.0).timeout.connect(func(): G.note(G.L("Da steht etwas zwischen den Bäumen. Groß. Dürr. Es sieht mich an.", "Something is standing between the trees. Tall. Gaunt. It's looking at me."), 7, true))
+					get_tree().create_timer(1.0).timeout.connect(func(): G.note(G.L("Da steht etwas zwischen den Bäumen. Groß. Dürr. Es sieht dich an.", "Something is standing between the trees. Tall. Gaunt. It's looking at you."), 7, true))
 				return
 		if pd > (170.0 if day else 80.0) or (not day and G.night_factor() < 0.3):
 			set_state("roam")

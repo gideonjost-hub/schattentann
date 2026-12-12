@@ -94,7 +94,9 @@ func _ready() -> void:
 	set_volumes()
 
 func _setup_buses() -> void:
-	for bn in ["Amb", "Sfx", "Steps"]:
+	# Amb: Umgebung · Sfx: eigene Geräusche (Hall) · World: Geräusche draußen in der Welt (Hall, im Bauwagen gedämpft)
+	# Steps: eigene Schritte (trocken) · Ui: Menüklicks (trocken)
+	for bn in ["Amb", "Sfx", "World", "Steps", "Ui"]:
 		if AudioServer.get_bus_index(bn) == -1:
 			AudioServer.add_bus()
 			var i := AudioServer.bus_count - 1
@@ -108,6 +110,12 @@ func _setup_buses() -> void:
 	rv.dry = 1.0
 	rv.spread = 0.8
 	AudioServer.add_bus_effect(sfx, rv)
+	var world := AudioServer.get_bus_index("World")
+	AudioServer.add_bus_effect(world, rv.duplicate())
+	_muffle = AudioEffectLowPassFilter.new()
+	_muffle.cutoff_hz = 20000.0
+	AudioServer.add_bus_effect(world, _muffle)
+	AudioServer.set_bus_effect_enabled(world, 1, false)
 	# eigene Schritte: fast trocken (im Freien hallt nichts; der große Hall oben ist für ferne Geräusche)
 	var st := AudioEffectReverb.new()
 	st.room_size = 0.2
@@ -124,6 +132,8 @@ func set_volumes() -> void:
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Amb"), linear_to_db(maxf(0.0001, G.settings["vol_amb"])))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Sfx"), linear_to_db(maxf(0.0001, G.settings["vol_sfx"])))
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Steps"), linear_to_db(maxf(0.0001, G.settings["vol_sfx"])))
+	for bn in ["World", "Ui"]:
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(bn), linear_to_db(maxf(0.0001, G.settings["vol_sfx"])))
 
 # ---------------- Synthese-Bausteine ----------------
 func _wav(data: PackedFloat32Array, loop := false) -> AudioStreamWAV:
@@ -422,6 +432,8 @@ func play2d(name: String, db := 0.0, pitch := 1.0, bus := "Sfx") -> void:
 	add_child(p)
 	p.play()
 	p.finished.connect(p.queue_free)
+	if name == "thunder" and G.hud and G.player and G.settings["captions"]: # ohne Richtung
+		G.hud.caption(name, G.player.global_position, true)
 
 func play3d(name: String, pos: Vector3, db := 0.0, pitch := 1.0, max_d := 300.0, unit := 6.0) -> void:
 	var s := _stream(name)
@@ -431,7 +443,8 @@ func play3d(name: String, pos: Vector3, db := 0.0, pitch := 1.0, max_d := 300.0,
 	p.stream = s
 	p.volume_db = db + trim(name)
 	p.pitch_scale = pitch
-	p.bus = "Sfx"
+	# Welt-Geräusche hallen und klingen im Bauwagen gedämpft; was im Wagen selbst passiert, bleibt klar
+	p.bus = "Sfx" if (G.camp and G.camp.cabin and G.camp.cabin.in_cabin(pos)) else "World"
 	p.max_distance = max_d
 	p.unit_size = unit
 	p.attenuation_filter_cutoff_hz = 6000.0
@@ -491,7 +504,19 @@ func knock(pos: Vector3, n := 3, vol := 1.0) -> void:
 
 ## Umgebung je Tageszeit und Wetter: Wind immer, Sturm bei Regen/Gewitter, Vögel am Tag, Grillen nachts, See in Ufernähe
 ## (die letzten drei und der Sturm nur mit Aufnahmen; synthetisch gibt es einzelne Vogelrufe in _process)
+## Tiefpass auf dem World-Bus: im Bauwagen dumpf (Wände), draußen aus; gleitet über ~0,3 s
+var _muffle: AudioEffectLowPassFilter
+var _muffle_k := 0.0
+func _update_muffle(in_cabin: bool) -> void:
+	if _muffle == null:
+		return
+	_muffle_k = move_toward(_muffle_k, 1.0 if in_cabin else 0.0, get_process_delta_time() * 3.0)
+	var wi := AudioServer.get_bus_index("World")
+	AudioServer.set_bus_effect_enabled(wi, 1, _muffle_k > 0.01)
+	_muffle.cutoff_hz = lerpf(20000.0, 900.0, sqrt(_muffle_k))
+
 func update_ambience(night: float, in_cabin: bool) -> void:
+	_update_muffle(in_cabin)
 	var inside := -8.0 if in_cabin else 0.0
 	var hush := -30.0 if _hush_t > 0.0 else 0.0
 	var storm := 0.0
@@ -580,7 +605,7 @@ func _trap() -> PackedFloat32Array:
 	return a
 
 func gunshot(pos: Vector3) -> void: play3d("gunshot", pos, 2.0, rng.randf_range(0.95, 1.05), 1200.0, 40.0)
-func clack() -> void: play2d("clack", -6.0, rng.randf_range(0.9, 1.1))
+func clack() -> void: play2d("clack", -6.0, rng.randf_range(0.9, 1.1), "Ui")
 ## Kammerverschluss nach dem Schuss (Aufnahme, sonst ein Klacken)
 func bolt() -> void:
 	if rec.has("bolt"):
@@ -590,9 +615,17 @@ func bolt() -> void:
 func shutter() -> void: play2d("shutter", -6.0)
 func beep() -> void: play2d("beep", -14.0)
 func squelch() -> void: play2d("squelch", -12.0)
+var _voice_gen := 0 # Zähler: übersprungene Funkzeilen lassen ihre restlichen Silben weg
 func radio_voice(sec: float) -> void:
+	_voice_gen += 1
+	var gen := _voice_gen
 	for i in int(ceil(sec / 1.6)):
-		get_tree().create_timer(0.3 + i * 1.6).timeout.connect(func(): play2d("voice", -10.0, rng.randf_range(0.95, 1.05)))
+		get_tree().create_timer(0.3 + i * 1.6).timeout.connect(func():
+			if gen == _voice_gen:
+				play2d("voice", -10.0, rng.randf_range(0.95, 1.05)))
+
+func stop_radio_voice() -> void:
+	_voice_gen += 1
 func trap_snap(pos: Vector3) -> void: play3d("trap", pos, 0.0, 1.0, 300.0, 12.0)
 func place_snd() -> void: play2d("place", -8.0)
 func flare(pos: Vector3) -> void: play3d("flare", pos, -6.0, 1.0, 60.0, 5.0)

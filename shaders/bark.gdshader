@@ -2,6 +2,7 @@
 shader_type spatial;
 
 #include "res://shaders/retro.gdshaderinc"
+#include "res://shaders/canopy.gdshaderinc"
 global uniform vec3 player_pos;
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -16,6 +17,9 @@ varying float inst_fade;
 varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
 varying vec3 vcol;
 varying float vtint; // 0 = Instanzfarbe nicht auf die Rinde (Laubbäume: Herbstfarbe nur fürs Laub)
+varying vec3 wpos;
+varying float canopy;
+varying float canopy_sunk; // Sonnenfaktor aus der Kronendach-Karte (fragment -> light)
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -28,6 +32,7 @@ void vertex() {
 	vcol = use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0);
 	vtint = use_custom ? INSTANCE_CUSTOM.a : 1.0;
 	UV *= uv_scale;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	POSITION = retro_snap(VERTEX, MODELVIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE); // Retro: wackelnde Ecken
 }
 
@@ -42,9 +47,12 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 1.5;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.2;
+	canopy = canopy_at(wpos);
+	canopy_sunk = canopy_sun(canopy, length(VERTEX));
+	AO = canopy_ao(canopy * 0.8); // Stämme: etwas weniger (stehen am Rand der Kronen)
 }
 
 // wie terrain.gdshader: schlichtes Lambert ohne Glanz
 void light() {
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * max(dot(NORMAL, LIGHT), 0.0) / PI;
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? canopy_sunk : 1.0) * max(dot(NORMAL, LIGHT), 0.0) / PI;
 }

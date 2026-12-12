@@ -29,6 +29,7 @@ class Animal extends Node3D:
 	var fed := false
 	var butchered := false
 	var corpse_t := 0.0
+	var anim_skip := 0.0 # aufgesparte Zeit, wenn die Animation in der Ferne Bilder auslässt
 	var back_off := 0.0
 	var treed_t := 0.0
 	var phase := 0.0
@@ -53,7 +54,6 @@ var animals: Array = []
 var posed: Array = [] # Testbilder: --animal --pose=rest|eat|drink|walk|run|sit|dead
 var pack_timer := 90.0
 var shore: Array = [] # [Vector2 Ufer, Vector2 Wasser]
-var _mats := {}
 
 func _ready() -> void:
 	G.wildlife = self
@@ -108,109 +108,7 @@ func _shore() -> void:
 				break
 			prev = p
 
-# ---------------- Körper ----------------
-func _mat(c: Color) -> StandardMaterial3D:
-	if not _mats.has(c):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = c
-		m.roughness = 0.95
-		_mats[c] = m
-	return _mats[c]
-
-func _part(parent: Node3D, mesh: Mesh, c: Color, pos: Vector3, rot := Vector3.ZERO, s := Vector3.ONE) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = _mat(c)
-	mi.position = pos
-	mi.rotation = rot
-	mi.scale = s
-	mi.visibility_range_end = 170.0
-	parent.add_child(mi)
-	return mi
-
-static func _caps(r: float, h: float) -> CapsuleMesh:
-	var c := CapsuleMesh.new()
-	c.radius = r
-	c.height = h
-	c.radial_segments = 10
-	c.rings = 3
-	return c
-
-static func _cyl(r1: float, r2: float, h: float) -> CylinderMesh:
-	var c := CylinderMesh.new()
-	c.top_radius = r1
-	c.bottom_radius = r2
-	c.height = h
-	c.radial_segments = 6
-	c.rings = 1
-	return c
-
-## Maße je Art: Rumpfhöhe, Rumpflänge, Rumpfradius, Beinlänge
-func _build(a: Animal) -> void:
-	var col: Color
-	var belly: Color
-	var hip: float
-	var blen: float
-	var br: float
-	match a.kind:
-		"deer":
-			col = Color(0.47, 0.32, 0.2) if a.variant != 2 else Color(0.5, 0.36, 0.22)
-			belly = Color(0.75, 0.66, 0.52)
-			hip = 0.78; blen = 1.15; br = 0.22
-		"boar":
-			col = Color(0.2, 0.17, 0.14) if a.variant != 2 else Color(0.38, 0.29, 0.2)
-			belly = col.darkened(0.2)
-			hip = 0.42; blen = 1.05; br = 0.27
-		_:
-			col = Color(0.42, 0.4, 0.37) if a.variant == 0 else Color(0.3, 0.28, 0.26)
-			belly = Color(0.62, 0.6, 0.56)
-			hip = 0.55; blen = 1.0; br = 0.17
-	a.body = Node3D.new()
-	a.add_child(a.body)
-	var bh := hip + br * 0.6
-	_part(a.body, _caps(br, blen + br * 2.0), col, Vector3(0, bh, 0), Vector3(PI / 2, 0, 0), Vector3(1, 1, 1.15 if a.kind == "boar" else 1.0))
-	_part(a.body, _caps(br * 0.8, blen * 0.8), belly, Vector3(0, bh - br * 0.35, 0), Vector3(PI / 2, 0, 0))
-	# Beine: Pivot an der Hüfte, Bein hängt nach unten
-	for p in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
-		var piv := Node3D.new()
-		a.body.add_child(piv)
-		piv.position = Vector3(p[0] * br * 0.55, hip + 0.05, p[1] * blen * 0.42)
-		_part(piv, _cyl(0.035 if a.kind == "deer" else 0.05, 0.05 if a.kind == "deer" else 0.07, hip), col.darkened(0.1), Vector3(0, -hip * 0.5, 0))
-		_part(piv, _cyl(0.03, 0.035, 0.06), Color(0.1, 0.09, 0.08), Vector3(0, -hip + 0.03, 0))
-		a.legs.append(piv)
-	# Hals + Kopf (vorne = -Z)
-	a.head = Node3D.new()
-	a.body.add_child(a.head)
-	match a.kind:
-		"deer":
-			a.head.position = Vector3(0, bh + 0.1, -blen * 0.55)
-			_part(a.head, _cyl(0.07, 0.1, 0.55), col, Vector3(0, 0.22, -0.08), Vector3(-0.35, 0, 0))
-			_part(a.head, _caps(0.08, 0.32), col, Vector3(0, 0.5, -0.2), Vector3(PI / 2 - 0.4, 0, 0))
-			_part(a.head, _caps(0.03, 0.1), Color(0.08, 0.07, 0.06), Vector3(0, 0.44, -0.36))
-			for s in [-1, 1]:
-				_part(a.head, _caps(0.03, 0.14), col, Vector3(s * 0.08, 0.62, -0.12), Vector3(0, 0, s * 0.9))
-			if a.variant == 1:
-				for s in [-1, 1]:
-					_part(a.head, _cyl(0.012, 0.02, 0.32), Color(0.6, 0.52, 0.4), Vector3(s * 0.07, 0.76, -0.12), Vector3(0.2, 0, s * 0.3))
-					_part(a.head, _cyl(0.01, 0.015, 0.14), Color(0.6, 0.52, 0.4), Vector3(s * 0.1, 0.8, -0.2), Vector3(0.9, 0, s * 0.2))
-			_part(a.body, _caps(0.06, 0.14), Color(0.9, 0.88, 0.84), Vector3(0, bh + 0.05, blen * 0.62))
-		"boar":
-			a.head.position = Vector3(0, bh - 0.02, -blen * 0.6)
-			_part(a.head, _cyl(0.07, 0.22, 0.45), col, Vector3(0, -0.04, -0.15), Vector3(-PI / 2 + 0.25, 0, 0))
-			_part(a.head, _cyl(0.06, 0.06, 0.04), Color(0.3, 0.22, 0.2), Vector3(0, -0.1, -0.38), Vector3(PI / 2, 0, 0))
-			for s in [-1, 1]:
-				_part(a.head, _caps(0.03, 0.12), col, Vector3(s * 0.1, 0.16, 0.0), Vector3(0, 0, s * 0.5))
-				if a.variant == 1:
-					_part(a.head, _cyl(0.005, 0.015, 0.09), Color(0.9, 0.88, 0.8), Vector3(s * 0.07, -0.06, -0.33), Vector3(0, 0, -s * 0.6))
-			_part(a.body, _cyl(0.04, 0.12, 0.6), col.darkened(0.3), Vector3(0, bh + br * 0.85, -0.1), Vector3(PI / 2, 0, 0)) # Borstenkamm
-		_:
-			a.head.position = Vector3(0, bh + 0.05, -blen * 0.55)
-			_part(a.head, _cyl(0.08, 0.11, 0.3), col, Vector3(0, 0.1, -0.05), Vector3(-0.7, 0, 0))
-			_part(a.head, _caps(0.09, 0.24), col, Vector3(0, 0.22, -0.18), Vector3(PI / 2, 0, 0))
-			_part(a.head, _cyl(0.025, 0.06, 0.2), col.darkened(0.15), Vector3(0, 0.19, -0.36), Vector3(-PI / 2, 0, 0))
-			for s in [-1, 1]:
-				_part(a.head, _cyl(0.0, 0.04, 0.1), col, Vector3(s * 0.06, 0.34, -0.12))
-			_part(a.body, _caps(0.06, 0.5), col, Vector3(0, bh - 0.05, blen * 0.72), Vector3(PI / 2 + 0.6, 0, 0))
+# Körper: fauna.gd (Fauna.build)
 
 func make(kind: String, x: float, z: float, variant := 0, s := 1.0) -> Animal:
 	var a := Animal.new()
@@ -381,7 +279,11 @@ func _process(dt: float) -> void:
 			"boar": _boar(a, dt, pd)
 			_: _wolf(a, dt, pd, night)
 		if animals.has(a):
-			_animate(a, dt, pd)
+			# ab 70 m (im Nebel kaum zu sehen) nur jedes dritte Bild animieren, mit der aufgesparten Zeit
+			a.anim_skip += dt
+			if pd < 70.0 or (Engine.get_process_frames() + a.get_instance_id()) % 3 == 0:
+				_animate(a, a.anim_skip, pd)
+				a.anim_skip = 0.0
 	var deer := animals.filter(func(x): return x.kind == "deer" and x.alive and not x.young).size()
 	if deer < 9 and randf() < dt * 0.02:
 		spawn_deer_group()

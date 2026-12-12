@@ -17,9 +17,14 @@ func _ready() -> void:
 	if not Engine.has_meta("player_pos"): # Szene wird bei neuem Spiel neu geladen, Parameter nur einmal anlegen
 		Engine.set_meta("player_pos", true)
 		RenderingServer.global_shader_parameter_add("player_pos", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
+		# Kronendach-Karte (forest.build_canopy, shaders/canopy.gdshaderinc)
+		RenderingServer.global_shader_parameter_add("canopy_tex", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null)
+		RenderingServer.global_shader_parameter_add("canopy_set", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(-G.HALF, 1.0 / G.SIZE, 0.0, 0.0))
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if not G.dev_allowed(): # Release-Export: Test- und Entwickler-Optionen gesperrt
+		args = {"mute": "1"} if args.has("mute") else {}
 	# Testläufe (Bilder, Selbsttest) ohne Ton
 	AudioServer.set_bus_mute(0, args.has("mute") or args.has("shot") or args.has("selftest"))
 	G.main = self
@@ -71,6 +76,10 @@ func _ready() -> void:
 	apply_quality(quality)
 	Sfx.set_volumes()
 	apply_window()
+	apply_vsync()
+	apply_ui_scale()
+	if not get_window().size_changed.is_connected(apply_ui_scale):
+		get_window().size_changed.connect(apply_ui_scale)
 	cr.max_hp = 320.0 * float(G.D["hp"])
 	cr.hp = cr.max_hp
 	_apply_debug_args()
@@ -113,14 +122,17 @@ func _ready() -> void:
 			match str(args["menu"]):
 				"pause": G.menu.show_pause()
 				"settings": G.menu.show_settings("title")
+				"controls": G.menu.show_controls("title")
+				"confirm": G.menu._confirm(G.L("Spiel beenden? Nicht gespeicherter Fortschritt geht verloren.", "Quit the game? Unsaved progress will be lost."), G.L("Beenden", "Quit"), func(): pass, G.menu.show_pause)
+				"loading": G.menu.show_loading()
 				"mixer": G.menu.show_mixer("pause")
 				"end":
 					for i in 40:
 						G.time += 0.5
 						G.player.hp = 100.0 - i * 1.5
 						G.runlog.sample()
-					for m in ["Es schleicht dir nach (32 m)", "−24 Gesundheit (Das Biest)", "Treffer: Brust (−30)", "Die Kreatur erreicht Phase 2", "Das Feuer ist erloschen"]:
-						G.runlog.add("enc" if m.begins_with("Es") else ("hurt" if m.begins_with("−") else ("hit" if m.begins_with("Tr") else ("phase" if m.begins_with("Die") else "fire"))), m, 20)
+					for m in ["Es schleicht dir nach (32 m)", "-24 Gesundheit (Das Biest)", "Treffer: Brust (-30)", "Die Kreatur erreicht Phase 2", "Das Feuer ist erloschen"]:
+						G.runlog.add("enc" if m.begins_with("Es") else ("hurt" if m.begins_with("-") else ("hit" if m.begins_with("Tr") else ("phase" if m.begins_with("Die") else "fire"))), m, 20)
 					G.menu.show_end(false, "death")
 				_: G.menu.show_title()
 		return
@@ -168,16 +180,24 @@ func new_game(diff: String) -> void:
 	G.reset_state()
 	G.set_difficulty(diff)
 	G.skip_title = true
-	get_tree().reload_current_scene()
+	_reload()
 
 func load_game(d: Dictionary) -> void:
 	G.reset_state()
 	G.set_difficulty(d["g"]["diff"])
 	G.pending_load = d
-	get_tree().reload_current_scene()
+	_reload()
 
 func to_title() -> void:
 	G.reset_state()
+	_reload()
+
+## Szene neu laden; vorher „Lädt …“ zeigen (der Aufbau der Welt dauert ein paar Sekunden, sonst steht das Bild still)
+func _reload() -> void:
+	if G.menu:
+		G.menu.show_loading()
+	await get_tree().process_frame
+	await get_tree().process_frame
 	get_tree().reload_current_scene()
 
 func apply_quality(q: String) -> void:
@@ -185,6 +205,7 @@ func apply_quality(q: String) -> void:
 	sky.apply_quality(q)
 	grass.set_quality(q)
 	forest.set_quality(q)
+	forest.set_canopy_shadow(sky.light.directional_shadow_max_distance) # dort endet der echte Kronenschatten
 	var vp := get_viewport()
 	# harte Pixelkanten: Kantenglättung wäre verschwendet
 	vp.msaa_3d = Viewport.MSAA_DISABLED
@@ -221,6 +242,7 @@ func apply_paint() -> void:
 	_paint_mat.set_shader_parameter("pal", pal)
 	_paint_mat.set_shader_parameter("pal_n", Look.PALETTE.size())
 	_paint_mat.set_shader_parameter("pal_dither", float(lk["palette"]))
+	_paint_mat.set_shader_parameter("gamma", float(G.settings.get("brightness", 1.0)))
 
 ## 3D wirklich in 1/pixel Auflösung, scharf hochskaliert (grobe Pixel, HUD bleibt scharf; spart viel GPU)
 func apply_render_scale() -> void:
@@ -228,12 +250,42 @@ func apply_render_scale() -> void:
 	vp.scaling_3d_scale = 1.0 / maxf(1.0, float(G.look["pixel"]))
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
 
+## Oberfläche ganzzahlig skalieren (Pixelschrift bleibt scharf): Auto = 1× bis ~1340 px Fensterhöhe (1080p), 2× ab ~1340 (1440p), 3× ab ~2060 (4K).
+## Der Bildfilter rechnet mit echten Bildschirmpixeln (FRAGCOORD) und bleibt davon unberührt.
+func apply_vsync() -> void:
+	if args.has("bench"):
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if G.settings.get("vsync", true) else DisplayServer.VSYNC_DISABLED)
+
+func apply_ui_scale() -> void:
+	var f := int(G.settings.get("ui_scale", 0))
+	if f <= 0:
+		f = clampi(int(floor((get_window().size.y + 100.0) / 720.0)), 1, 3) # +100: Taskleiste/Titelleiste kürzen das Fenster
+	get_window().content_scale_factor = float(f)
+
 func apply_window() -> void:
 	if args.has("shot") or args.has("selftest"):
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if G.settings.get("fullscreen", false) else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func _apply_debug_args() -> void:
+	if args.has("pad"): # Tastennamen wie mit Gamepad
+		G.set_pad_active(true)
+	if args.has("canopypng"): # Kronendach-Karte als Bild speichern
+		forest.canopy_img.save_png(str(args["canopypng"]))
+	if args.has("nocanopy"): # Vergleich ohne Kronendach-Karte
+		RenderingServer.global_shader_parameter_set("canopy_set", Vector4(-G.HALF, 1.0 / G.SIZE, 0.0, 0.0))
+	if args.has("bright"): # Helligkeit testen
+		G.settings["brightness"] = float(args["bright"])
+		apply_paint()
+	if args.has("fps"):
+		G.settings["show_fps"] = true
+	if args.has("overlay"): # --overlay=map|journal
+		get_tree().create_timer(0.5).timeout.connect(func(): G.hud.open_overlay(str(args["overlay"])))
+	if args.has("say"): # Sprechblase + Geräusch-Untertitel testen
+		G.hud.say(G.L("Ich sollte Holz nachlegen [E], bevor es dunkel wird.", "I should add wood [E] before it gets dark."), "")
+		get_tree().create_timer(0.3).timeout.connect(func(): G.hud.caption("mimic_hallo", G.player.global_position + Vector3(-30, 0, -10)))
+		get_tree().create_timer(0.4).timeout.connect(func(): G.hud.caption("thunder", G.player.global_position, true))
 	if args.has("pos"):
 		var p: PackedStringArray = args["pos"].split(",")
 		G.player.spawn(Vector3(float(p[0]), 0, float(p[1])), float(p[2]) if p.size() > 2 else 0.0)
@@ -289,6 +341,19 @@ func _apply_debug_args() -> void:
 		var holder := Node3D.new()
 		world.add_child(holder)
 		G.rain_shelter(holder, Vector3(20, 6, 20), sp + Vector3.UP * 3.0)
+	if args.has("undertree"): # --undertree=<typ 0-6>: unter den nächsten Baum dieses Typs stellen, Blick nach oben (Kronen von unten prüfen)
+		var want := int(args["undertree"])
+		var pp: Vector3 = G.player.global_position
+		var best: Array = []
+		var bd := INF
+		for t in world.forest.trees:
+			var d := Vector2(t[0] - pp.x, t[2] - pp.z).length()
+			if int(t[5]) == want and d < bd:
+				bd = d
+				best = t
+		if not best.is_empty():
+			G.player.spawn(Vector3(best[0] + 1.6, 0, best[2] + 0.4), 80.0)
+			G.player.pitch = deg_to_rad(float(args.get("upitch", "62")))
 	if args.has("prints"): # --prints: Spur des Biests quer vor dem Spieler (Fußabdrücke im Gras prüfen)
 		var pl = G.player
 		var f := Vector3(-sin(pl.yaw), 0, -cos(pl.yaw))
@@ -381,15 +446,26 @@ func _process(dt: float) -> void:
 			G.player.global_position = np
 		if args.has("bench"):
 			var vp_rid := get_viewport().get_viewport_rid()
+			if _frames == 3:
+				var BC := preload("res://scripts/bench_clock.gd")
+				get_tree().root.add_child(BC.new(true))
+				get_tree().root.add_child(BC.new(false))
+				if args.has("benchprof"):
+					BC.setup_profile(get_tree().root)
+			if _frames == 40: # Physik der Anlaufbilder nicht mitzählen
+				preload("res://scripts/bench_clock.gd").phys_ms = 0.0
 			if _frames == 5:
 				G.perf_on = true
 				RenderingServer.viewport_set_measure_render_time(vp_rid, true)
 			elif _frames > 40:
 				_gpu_sum += RenderingServer.viewport_get_measured_render_time_gpu(vp_rid)
 				_cpu_sum += RenderingServer.viewport_get_measured_render_time_cpu(vp_rid) + RenderingServer.get_frame_setup_time_cpu()
-				_proc_sum += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0 + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
-				_proc_list.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
-				_phys_list.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+				var BCs := preload("res://scripts/bench_clock.gd")
+				# Skriptzeit des vorigen Bildes (main läuft vor „last“) und Physik seit dem vorigen Bild
+				_proc_sum += BCs.proc_ms + BCs.phys_ms
+				_proc_list.append(BCs.proc_ms)
+				_phys_list.append(BCs.phys_ms)
+				BCs.phys_ms = 0.0
 				var now := Time.get_ticks_usec()
 				if _last_us > 0: _dt_list.append((now - _last_us) / 1000.0)
 				_last_us = now
@@ -408,9 +484,18 @@ func _process(dt: float) -> void:
 				for k in G.perf: print("  %s: Schnitt %.2f ms, Max %.2f ms, %d Aufrufe, Spitzen %s" % [k, G.perf[k][0] / 1000.0 / G.perf[k][2], G.perf[k][1] / 1000.0, G.perf[k][2], str(G.perf[k][3])])
 				print("PHYSIK Median %.2f ms, Max %.2f ms" % [_phys_list[_phys_list.size() / 2], _phys_list[-1]])
 				print("SKRIPTE Median %.2f ms, 90%% %.2f ms, Max %.2f ms" % [_proc_list[_proc_list.size() / 2], _proc_list[int(_proc_list.size() * 0.9)], _proc_list[-1]])
+				if args.has("benchprof"):
+					preload("res://scripts/bench_clock.gd").report()
 				print("BENCH %s: GPU %.2f ms, CPU-Render %.2f ms, Skripte %.2f ms" % [quality, _gpu_sum / _bench_n, _cpu_sum / _bench_n, _proc_sum / _bench_n])
 			print("Bild gespeichert: ", args["shot"], "  fps=", Engine.get_frames_per_second(), "  draws=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), "  prims=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 			get_tree().quit()
+
+func _input(e: InputEvent) -> void:
+	# zuletzt benutztes Gerät merken (Tastennamen in Texten, Menü-Fokus)
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.5):
+		G.set_pad_active(true)
+	elif e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 4.0):
+		G.set_pad_active(false)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if args.has("selftest"): # echte Tasten/Klicks ins Testfenster öffneten das Pausemenü – danach hingen alle Biest-Prüfungen

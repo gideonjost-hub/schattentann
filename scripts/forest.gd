@@ -104,6 +104,7 @@ func _ready() -> void:
 	far_meshes.append(TreeGen.birch(1, 400))
 	far2_meshes.append(TreeGen.impostor(FAR_ASPECT[T_BIRCH]))
 	_scatter()
+	build_canopy()
 	_build_far()
 	_build_near()
 	_build_colliders()
@@ -364,3 +365,52 @@ func _process(_dt: float) -> void:
 		var t0 := Time.get_ticks_usec()
 		gather(G.player.global_position)
 		G.perf_add("wald", Time.get_ticks_usec() - t0)
+
+## Kronendach-Karte für die Shader (siehe LICHT.md): Kronenfläche aller Bäume je 3,1-m-Zelle über die ganze Welt,
+## weichgezeichnet. Wert = Anteil verdeckter Himmel (0..1).
+const CANOPY_RES := 256
+const CANOPY_AO := 0.5 # wie stark dichtes Kronendach das Himmelslicht dämpft
+var canopy_img: Image
+func build_canopy() -> void:
+	var n := CANOPY_RES
+	var cell := G.SIZE / n
+	var cover := PackedFloat32Array()
+	cover.resize(n * n)
+	for t in trees:
+		var r: float = maxf(1.2, float(t[6]) * 4.0 + 1.0) # Kronenradius grob aus Stammradius und Typ
+		if int(t[5]) <= 2:
+			r = 1.6 * float(t[3]) + 0.8 # Fichten: schmal
+		var area := PI * r * r / (cell * cell) # Kronenfläche in Zellen
+		var ix := int((float(t[0]) + G.HALF) / cell)
+		var iz := int((float(t[2]) + G.HALF) / cell)
+		if ix >= 0 and iz >= 0 and ix < n and iz < n:
+			cover[iz * n + ix] += area
+	canopy_img = Image.create(n, n, false, Image.FORMAT_L8)
+	for iz in n:
+		for ix in n:
+			# überlappende Kronen: Bedeckung 1 − e^(−Fläche)
+			canopy_img.set_pixel(ix, iz, Color(1.0 - exp(-cover[iz * n + ix]), 0, 0))
+	# weichzeichnen: verkleinern und wieder vergrößern (Kronen reichen über ihre Zelle hinaus)
+	var soft := canopy_img.duplicate() as Image
+	soft.resize(n / 4, n / 4, Image.INTERPOLATE_BILINEAR)
+	soft.resize(n, n, Image.INTERPOLATE_BILINEAR)
+	for iz in n:
+		for ix in n:
+			var v := maxf(soft.get_pixel(ix, iz).r * 1.15, canopy_img.get_pixel(ix, iz).r * 0.7)
+			canopy_img.set_pixel(ix, iz, Color(clampf(v, 0.0, 1.0), 0, 0))
+	RenderingServer.global_shader_parameter_set("canopy_tex", ImageTexture.create_from_image(canopy_img))
+	set_canopy_shadow(-1.0)
+
+## Sonnenschatten-Weite (sky.apply_quality): ab dort übernimmt die Karte den Kronenschatten; < 0 = Wert behalten
+var _canopy_far := 80.0
+func set_canopy_shadow(far: float) -> void:
+	if far > 0.0:
+		_canopy_far = far
+	RenderingServer.global_shader_parameter_set("canopy_set", Vector4(-G.HALF, 1.0 / G.SIZE, CANOPY_AO, _canopy_far))
+
+## Kronendach an einer Stelle (0..1), z. B. für Spiellogik
+func canopy_at(x: float, z: float) -> float:
+	if canopy_img == null:
+		return 0.0
+	var n := CANOPY_RES
+	return canopy_img.get_pixel(clampi(int((x + G.HALF) / G.SIZE * n), 0, n - 1), clampi(int((z + G.HALF) / G.SIZE * n), 0, n - 1)).r

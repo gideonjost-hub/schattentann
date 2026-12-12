@@ -3,6 +3,7 @@
 render_mode cull_disabled;
 
 #include "res://shaders/retro.gdshaderinc"
+#include "res://shaders/canopy.gdshaderinc"
 global uniform vec3 player_pos;
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
 uniform bool lum_alpha = false; // Alpha aus Helligkeit (Fotos auf schwarzem Grund)
@@ -19,11 +20,14 @@ uniform bool use_custom = true; // Tönung je Instanz (MultiMesh custom data)
 uniform float base_dark = 0.0; // Gras: Halmansatz abdunkeln (Tiefe zwischen den Halmen)
 uniform float light_gain = 0.9; // Stärke des gemalten Sonnenlichts (Gras etwas gedämpfter)
 uniform float flutter = 1.0; // Flattern der Kartenspitzen (geschlossene Kronen: 0, sonst reißen Flächen auf)
+uniform bool use_canopy = false; // Gras/Farn am Boden: Kronendach dämpft Himmelslicht (Kronen selbst nicht)
 
 varying float inst_fade;
 varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
 varying vec3 vcol;
 varying vec3 shade; // Abdunklung unten, hellere Spitzen
+varying float canopy;
+varying float canopy_sunk; // Sonnenfaktor aus der Kronendach-Karte (fragment -> light)
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -60,6 +64,11 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = t.rgb * tint * vcol * shade;
+	canopy = use_canopy ? canopy_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) : 0.0;
+	canopy_sunk = canopy_sun(canopy, length(VERTEX));
+	if (use_canopy) {
+		AO = canopy_ao(canopy);
+	}
 	ALPHA = a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 #ifdef ALPHA_AA
@@ -78,7 +87,8 @@ void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	float w = smoothstep(-0.45, 0.6, ndl);
 	vec3 warm = mix(vec3(0.78, 0.88, 1.0), vec3(1.08, 1.0, 0.84), w);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * w * light_gain * warm / PI;
+	float cs = (LIGHT_IS_DIRECTIONAL ? canopy_sunk : 1.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * cs * w * light_gain * warm / PI;
 	float back = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 3.0) * (1.0 - w * 0.5);
-	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * back * translucency * vec3(1.0, 1.1, 0.5) / PI;
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * cs * back * translucency * vec3(1.0, 1.1, 0.5) / PI;
 }
