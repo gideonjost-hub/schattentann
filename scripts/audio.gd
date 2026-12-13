@@ -12,7 +12,7 @@ const REC_LOOPS := ["wind", "wind_storm", "rain", "crickets", "birds_amb", "fire
 const REC_SHOTS := ["caw", "snap", "knock", "gunshot", "owl", "wings", "thunder", "wolf_howl", "wolves", "crash", "bolt", "squelch",
 	"scream", "deer_bark", "grunt", "squeal", "wood_bang", "whoosh", "impact", "reload", "clack", "dry", "shutter", "flare", "trap",
 	"place", "heart", "hurt", "click", "gen_start", "gen_stop", "door_open", "door_close", "door_bolt", "tire", "hooves",
-	"bullet_hit", "bodyfall", "whine", "bite", "wolf_growl"]
+	"bullet_hit", "bodyfall", "whine", "bite", "wolf_growl", "growl", "howl", "roar", "breath", "pain", "eat", "death"]
 var streams := {} # Name -> AudioStreamWAV (oder Array für Varianten)
 var rec := {} # Name -> true, wenn eine Aufnahme den Ton liefert
 ## Pegel je Ton in dB (Ton-Mischpult, scripts/mixer.gd): wirkt zusätzlich zu den Lautstärken im Code auf jedes Abspielen.
@@ -245,24 +245,26 @@ func _make_all() -> void:
 	if not _recorded("click"): streams["click"] = _wav(_env(_noise(0.04, 0.9), 0.001, 0.008))
 	if not _recorded("hurt"): streams["hurt"] = _wav(_thud(0.5, 70.0, 0.25))
 	var vs := []
-	for v in 3:
-		vs.append(_wav(_growl(1.6)))
-	streams["growl"] = vs
-	vs = []
-	for v in 2:
-		vs.append(_wav(_howl(3.4)))
-	streams["howl"] = vs
+	if not _recorded("growl"):
+		for v in 3:
+			vs.append(_wav(_growl(1.6)))
+		streams["growl"] = vs
+	if not _recorded("howl"):
+		vs = []
+		for v in 2:
+			vs.append(_wav(_howl(3.4)))
+		streams["howl"] = vs
 	if not _recorded("knock"): streams["knock"] = _wav(_knock())
 	if not _recorded("snap"):
 		vs = []
 		for v in 4:
 			vs.append(_wav(_snap()))
 		streams["snap"] = vs
-	streams["breath"] = _wav(_breath())
+	if not _recorded("breath"): streams["breath"] = _wav(_breath())
 	streams["thump"] = _wav(_thud(0.45, 48.0, 0.12))
-	streams["roar"] = _wav(_roar(2.2))
+	if not _recorded("roar"): streams["roar"] = _wav(_roar(2.2))
 	streams["sting"] = _wav(_sting(2.4))
-	streams["swipe"] = _wav(_env(_noise(0.35, 0.3, 0.9), 0.08, 0.1))
+	if not _recorded("whoosh"): streams["swipe"] = _wav(_env(_noise(0.35, 0.3, 0.9), 0.08, 0.1)) # sonst die Wurf-Aufnahme (_load_recordings)
 	if not _recorded("crash"): streams["crash"] = _wav(_env(_noise(0.9, 0.25), 0.005, 0.25))
 	if not _recorded("gunshot"): streams["gunshot"] = _wav(_gunshot())
 	if not _recorded("clack"): streams["clack"] = _wav(_env(_noise(0.12, 0.7), 0.001, 0.03))
@@ -298,6 +300,9 @@ func _load_recordings() -> void:
 		if not vs.is_empty():
 			streams[n] = vs[0] if vs.size() == 1 else vs
 			rec[n] = true
+	if rec.has("whoosh"): # Wurf des Biests: dieselben Luftzüge, tiefer abgespielt (swipe), eigener Pegel und Untertitel
+		streams["swipe"] = streams["whoosh"]
+		rec["swipe"] = true
 
 func _step(surf: String) -> PackedFloat32Array:
 	match surf:
@@ -490,11 +495,11 @@ func footstep(surf: String, pos: Vector3, crouch: bool, sprint: bool) -> void:
 func growl(pos: Vector3) -> void: play3d("growl", pos + Vector3.UP * 2.0, 0.0, rng.randf_range(0.85, 1.05), 160.0, 8.0)
 func howl(pos: Vector3, pitch := 1.0) -> void: play3d("howl", pos + Vector3.UP * 2.5, 2.0, pitch, 900.0, 40.0)
 func snap(pos: Vector3, vol := 1.0) -> void: play3d("snap", pos, linear_to_db(vol) - 4.0, rng.randf_range(0.8, 1.2), 120.0, 6.0)
-func breath(pos: Vector3) -> void: play3d("breath", pos + Vector3.UP * 2.4, -2.0, rng.randf_range(0.8, 0.95), 40.0, 3.0)
+func breath(pos: Vector3) -> void: play3d("breath", pos + Vector3.UP * 2.4, -2.0, rng.randf_range(0.92, 1.02) if rec.has("breath") else rng.randf_range(0.8, 0.95), 40.0, 3.0)
 func thump(pos: Vector3, vol := 1.0) -> void: play3d("thump", pos, linear_to_db(vol) - 4.0, rng.randf_range(0.85, 1.1), 90.0, 5.0)
 func roar(pos: Vector3) -> void: play3d("roar", pos + Vector3.UP * 2.5, 4.0, rng.randf_range(0.9, 1.05), 600.0, 25.0)
 func sting() -> void: play2d("sting", -8.0)
-func swipe(pos: Vector3) -> void: play3d("swipe", pos + Vector3.UP * 1.8, 0.0, 1.0, 40.0, 4.0)
+func swipe(pos: Vector3) -> void: play3d("swipe", pos + Vector3.UP * 1.8, 0.0, rng.randf_range(0.72, 0.82) if rec.has("swipe") else 1.0, 40.0, 4.0)
 func crash(pos: Vector3) -> void: play3d("crash", pos, 0.0, rng.randf_range(0.8, 1.1), 200.0, 10.0)
 
 ## Klopfen: n Schläge im Abstand
@@ -680,11 +685,12 @@ func _make_more() -> void:
 	if not _recorded("reload"): streams["reload"] = _wav(rl)
 	if not _recorded("dry"): streams["dry"] = _wav(_env(_noise(0.05, 0.95, 0.6), 0.001, 0.004))
 	# Kreatur: Schmerz, Fressen, Holzschlag, Wurf, Aufprall
-	streams["pain"] = _wav(_roar(0.9))
-	var eat := PackedFloat32Array()
-	for n in 6:
-		eat = _mix(eat, _env(_noise(0.12, 0.3, 0.2), 0.005, 0.04), n * 0.17 + rng.randf() * 0.05, rng.randf_range(0.5, 1.0))
-	streams["eat"] = _wav(eat)
+	if not _recorded("pain"): streams["pain"] = _wav(_roar(0.9))
+	if not _recorded("eat"):
+		var eat := PackedFloat32Array()
+		for n in 6:
+			eat = _mix(eat, _env(_noise(0.12, 0.3, 0.2), 0.005, 0.04), n * 0.17 + rng.randf() * 0.05, rng.randf_range(0.5, 1.0))
+		streams["eat"] = _wav(eat)
 	if not _recorded("wood_bang"): streams["wood_bang"] = _wav(_mix(_thud(0.6, 75.0, 0.12), _env(_noise(0.3, 0.6), 0.001, 0.05), 0.0, 0.8))
 	if not _recorded("whoosh"): streams["whoosh"] = _wav(_env(_noise(0.5, 0.2, 0.85), 0.15, 0.12))
 	if not _recorded("impact"): streams["impact"] = _wav(_mix(_thud(0.4, 60.0, 0.08), _env(_noise(0.4, 0.4), 0.001, 0.08), 0.0, 1.0))
@@ -730,8 +736,12 @@ func _make_more() -> void:
 func scream(pos: Vector3) -> void: play3d("scream", pos, 4.0, rng.randf_range(0.9, 1.1), 900.0, 50.0)
 func reload() -> void: play2d("reload", -6.0)
 func dry_fire() -> void: play2d("dry", -6.0)
-func creature_pain(pos: Vector3) -> void: play3d("pain", pos + Vector3.UP * 2.4, 2.0, rng.randf_range(1.2, 1.45), 400.0, 20.0)
+func creature_pain(pos: Vector3) -> void: play3d("pain", pos + Vector3.UP * 2.4, 2.0, rng.randf_range(0.92, 1.06) if rec.has("pain") else rng.randf_range(1.2, 1.45), 400.0, 20.0)
+## Todesschrei: Aufnahme (eigener Ton "death"), sonst tiefes Heulen und Knurren hinterher
 func death_howl(pos: Vector3) -> void:
+	if rec.has("death"):
+		play3d("death", pos + Vector3.UP * 2.5, 4.0, 1.0, 600.0, 25.0)
+		return
 	howl(pos, 0.75)
 	get_tree().create_timer(2.6).timeout.connect(func(): growl(pos))
 func eat_snd(pos: Vector3) -> void: play3d("eat", pos + Vector3.UP, -2.0, rng.randf_range(0.8, 1.1), 50.0, 3.0)

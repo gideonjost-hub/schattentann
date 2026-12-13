@@ -205,7 +205,7 @@ func hurt(dmg: float, _from: Vector3) -> void:
 
 ## Untertitel für Geräusche: „[Klopfen · vorne links · fern]“
 const CAP := {"growl": ["Knurren", "Growling"], "howl": ["Heulen", "Howling"], "wolves": ["Wolfsgeheul", "Wolves howling"], "wolf_howl": ["Wolfsgeheul", "Wolf howling"], "wolf_growl": ["Knurren", "Growling"], "hooves": ["Hufgetrappel", "Hooves"], "tire": ["Zischen am Pickup", "Hissing by the pickup"], "knock": ["Klopfen", "Knocking"], "snap": ["Äste knacken", "Branches snapping"],
-	"breath": ["Schweres Atmen", "Heavy breathing"], "thump": ["Schwere Schritte", "Heavy footsteps"], "roar": ["Brüllen", "Roaring"], "crash": ["Krachen", "Crashing"], "swipe": ["Etwas fliegt auf dich zu!", "Something is flying at you!"],
+	"breath": ["Schweres Atmen", "Heavy breathing"], "thump": ["Schwere Schritte", "Heavy footsteps"], "roar": ["Brüllen", "Roaring"], "death": ["Ein langer Todesschrei", "A long death cry"], "crash": ["Krachen", "Crashing"], "swipe": ["Etwas fliegt auf dich zu!", "Something is flying at you!"],
 	"scream": ["Ein Schrei", "A scream"], "wood_bang": ["Schläge gegen Holz", "Pounding on wood"], "ghost": ["Rauschen und eine Stimme im Funk", "Static and a voice on the radio"],
 	"mimic_": ["Eine Stimme ruft", "A voice calling"], "step_": ["Schritte", "Footsteps"], "thunder": ["Donner", "Thunder"]}
 func caption(sname: String, pos: Vector3, flat := false) -> void:

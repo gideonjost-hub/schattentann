@@ -93,6 +93,14 @@ Alle CC0 1.0. Freesound-Aufnahmen als Vorschau-MP3 (128 kbit/s) von der Seite ge
 | `thunder_2.wav`, `thunder_3.wav` | Donner | „sfx_thunder blast.wav“ von bajko, https://freesound.org/s/399656/; „Distant Thunder 4“ von Fission9, https://freesound.org/s/581125/ |
 | `whine_1..3.wav` | Wolf winselt | „Whining Dog“ von Breviceps, https://freesound.org/s/462660/ |
 | `bite_1..3.wav`, `wolf_growl_1..3.wav` | Wolf beißt / knurrt | „Malinois Dog Barking Growling in Play“ von qubodup, https://freesound.org/s/823544/ |
+| `howl_1..2.wav` | Biest ruft in der Ferne (Heulen) | „Deer rut - Brame Cerf .wav“ und „Deer rut - Brame Cerf 02.wav“ von L.Finck, https://freesound.org/s/653532/, https://freesound.org/s/653533/ (Hirschröhren, 0,7× tiefer, Tiefpass, leicht verzerrt, Waldecho) |
+| `roar_1.wav` | Biest brüllt (Angriff) | „Demonic Creature Bellowing Sound Effect #1“ von Mastersoundboy2005, https://freesound.org/s/769934/ (0,86× tiefer, leicht verzerrt) |
+| `roar_2.wav` | Biest brüllt (zweite Variante) | „Deer rut - Brame Cerf 02.wav“ von L.Finck, https://freesound.org/s/653533/ (0,62× tiefer, verzerrt) |
+| `growl_1..2.wav`, `growl_3.wav` | Biest knurrt | „Bear Angry Growl“ von celldroid, https://freesound.org/s/763026/; „Beast Snarling“ von Christopherderp, https://freesound.org/s/342204/ (je ~0,8× tiefer) |
+| `breath_1..3.wav` | Biest atmet | „MONSTER BREATH.wav“ von mchekic, https://freesound.org/s/321984/ (0,82× tiefer) |
+| `pain_1..3.wav` | Biest getroffen | „Creature Reeling From an Attack“ von LucasDuff, https://freesound.org/s/673811/ (0,8× tiefer) |
+| `death.wav` | Todesschrei des Biests | „dyingBeast“ von QuantumFellow, https://freesound.org/s/734841/ (0,72× tiefer) |
+| `eat_1..3.wav` | Biest frisst | „Eating Juicy Meat.wav“ von ProductionNow, https://freesound.org/s/234237/ (0,85× tiefer) |
 | `steps/grass_1..6.wav` | Schritte Gras | „Fantozzi’s Footsteps (Grass/Sand & Stone)“, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone (Aufnahmen von Fantozzi, Freesound-Paket 10338), Dateien `Fantozzi-Sand{L,R}{1..3}` |
 | `steps/gravel_1..6.wav` | Schritte Weg/Kies | „42 Snow and Gravel Footsteps“ von Corsica_S, ausgeschnitten von Iwan Gabovitch, https://opengameart.org/content/42-snow-and-gravel-footsteps, Dateien `…gravel_and_ice_05/07/09/11/13/22` |
 | `steps/leaves_1..8.wav` | Schritte Laub (Wald) | „Forest dry leaves walk.“ von rempen, https://freesound.org/s/274833/ |
