@@ -104,11 +104,11 @@ static func _rep(v, n: int) -> Array:
 	return a
 
 ## Bein aus zwei Gliedern: Pivot (Hüfte/Schulter) -> Oberteil -> Knie-Pivot -> Unterteil -> Huf/Pfote
-static func _leg(body: Node3D, at: Vector3, up_len: float, lo_len: float, r_top: float, r_mid: float, r_low: float, top: Color, bot: Color, foot: Color, hind: bool, key: String) -> Array:
+static func _leg(body: Node3D, at: Vector3, up_len: float, lo_len: float, r_top: float, r_mid: float, r_low: float, top: Color, bot: Color, foot: Color, hind: bool, key: String, hock := 0.06) -> Array:
 	var piv := Node3D.new()
 	body.add_child(piv)
 	piv.position = at
-	var bend := 0.06 if hind else 0.0
+	var bend := hock if hind else 0.0 # Sprunggelenk hinter der Hüfte
 	var mk := key + "_u"
 	if not _cache.has(mk):
 		_cache[mk] = loft([Vector3(0, 0.04, 0), Vector3(0, -up_len * 0.45, bend * 0.6), Vector3(0, -up_len, bend)],
@@ -136,69 +136,72 @@ static func build(a) -> void:
 		_: _wolf(a)
 
 # ---------------- Reh ----------------
-## Reh (Schulterhöhe ~0,85 m): tiefe Brust, eingezogener Bauch, rundes, etwas höheres Hinterteil mit weißem Spiegel,
-## langer, schräg getragener Hals, kurzer keilförmiger Kopf mit großen Ohren, schwarzem Windfang und hellem Kinn,
-## schlanke Läufe (hinten kräftige Keule, Sprunggelenk), kleine dunkle Schalen. Bock (Variante 1) mit kurzem Gehörn.
+## Reh (Schulter ~0,83 m, Kruppe etwas höher): kompakter Rumpf mit tiefer Brust, nach hinten aufgezogenem Bauch und
+## runder, hoher Keule; großer weißer Spiegel ohne sichtbaren Wedel. Kräftiger, aufrecht getragener Hals, keilförmiger
+## Kopf mit großen Lauschern, schwarzem Windfang, weißem Fleck darüber und hellem Kinn. Dünne Vorderläufe, hinten
+## Keule mit deutlich abgewinkeltem Sprunggelenk. Fell sommerrot (Variante 0/1) bzw. graubraun (2), Bock (1) mit Gehörn.
 static func _deer(a) -> void:
-	var top := Color(0.62, 0.37, 0.19) if a.variant != 2 else Color(0.56, 0.42, 0.28) # Sommerrot / grauer
-	var mid := top.lerp(Color(0.72, 0.56, 0.4), 0.45)
-	var bot := Color(0.8, 0.7, 0.56)
-	var rump := Color(0.92, 0.9, 0.84)
-	var dark := top.darkened(0.35)
+	var top := Color(0.88, 0.54, 0.27) if a.variant != 2 else Color(0.68, 0.53, 0.38) # Sommerrot / Winter-Graubraun
+	var mid := top.lerp(Color(0.8, 0.64, 0.46), 0.4)
+	var bot := Color(0.84, 0.74, 0.58) if a.variant != 2 else Color(0.74, 0.68, 0.6)
+	var rump := Color(0.94, 0.92, 0.86)
+	var dark := top.darkened(0.4)
 	var key := "deer%d" % a.variant
 	if not _cache.has(key):
-		# Rumpf: z von der Brust (vorn, −z) bis zum Spiegel; y = Mitte, rx = halbe Breite, ry = halbe Höhe
-		var zs := [-0.5, -0.43, -0.32, -0.16, 0.0, 0.16, 0.3, 0.42, 0.5, 0.55]
-		var ys := [0.84, 0.83, 0.82, 0.83, 0.85, 0.87, 0.88, 0.88, 0.87, 0.86]
-		var rx := [0.07, 0.115, 0.13, 0.13, 0.12, 0.12, 0.13, 0.125, 0.1, 0.04]
-		var ry := [0.09, 0.15, 0.18, 0.17, 0.145, 0.13, 0.15, 0.15, 0.12, 0.05]
+		# Rumpf: z von der Brust (vorn, −z) bis zum Spiegel; y = Mitte, rx = halbe Breite, ry = halbe Höhe.
+		# Oberkante: Widerrist 0,83, Kruppe 0,9; Unterkante: Brust 0,49, Flanke 0,6
+		var zs := [-0.44, -0.385, -0.295, -0.165, -0.035, 0.09, 0.2, 0.31, 0.405, 0.46]
+		var ys := [0.7, 0.68, 0.66, 0.67, 0.69, 0.72, 0.74, 0.75, 0.74, 0.73]
+		var rx := [0.07, 0.11, 0.125, 0.125, 0.12, 0.115, 0.12, 0.13, 0.11, 0.05]
+		var ry := [0.1, 0.15, 0.17, 0.165, 0.14, 0.12, 0.13, 0.15, 0.13, 0.06]
 		var pts := []
 		for i in zs.size():
 			pts.append(Vector3(0, ys[i], zs[i]))
-		var tops := [top, top, top, top, top, top, top, top.lerp(rump, 0.25), top.lerp(rump, 0.55), rump]
-		var bots := [mid, bot, bot, bot, bot, bot, mid, rump, rump, rump]
+		var tops := [top, top, top, top, top, top, top, top, top.lerp(rump, 0.45), rump]
+		var bots := [mid, bot, bot, bot, bot, bot, mid, rump.lerp(mid, 0.3), rump, rump]
 		_cache[key] = loft(pts, rx, ry, tops, bots, 14, 3)
-		# Hals: unten breit (aus der Brust), schräg nach vorn oben
-		_cache[key + "_neck"] = loft([Vector3(0, -0.12, 0.1), Vector3(0, 0.02, 0.0), Vector3(0, 0.18, -0.07), Vector3(0, 0.33, -0.12), Vector3(0, 0.42, -0.14)],
-			[0.085, 0.07, 0.055, 0.048, 0.05], [0.13, 0.1, 0.075, 0.062, 0.06], [top, top, top, top, top], [mid, mid, bot, bot, mid], 10, 4)
-		# Kopf: breite Stirn, zur Schnauze hin schmal und leicht nach unten
-		_cache[key + "_head"] = loft([Vector3(0, 0.45, -0.08), Vector3(0, 0.47, -0.15), Vector3(0, 0.45, -0.23), Vector3(0, 0.4, -0.31), Vector3(0, 0.37, -0.36)],
-			[0.05, 0.062, 0.05, 0.032, 0.024], [0.055, 0.064, 0.05, 0.034, 0.028], [top, top, top, top.darkened(0.15), dark], [mid, bot, mid, mid, bot], 10, 5)
+		# Hals: aus der Brust steil nach oben, unten breit (Drossel), oben schlank
+		_cache[key + "_neck"] = loft([Vector3(0, -0.13, 0.09), Vector3(0, 0.0, 0.0), Vector3(0, 0.12, -0.06), Vector3(0, 0.23, -0.1), Vector3(0, 0.31, -0.12)],
+			[0.085, 0.07, 0.057, 0.05, 0.048], [0.13, 0.105, 0.08, 0.068, 0.064], [top, top, top, top, top], [mid, mid, bot, bot, mid], 10, 4)
+		# Kopf: hohe Stirn mit breiten Wangen, zur Schnauze schmal und schräg nach unten
+		_cache[key + "_head"] = loft([Vector3(0, 0.335, -0.11), Vector3(0, 0.345, -0.17), Vector3(0, 0.33, -0.24), Vector3(0, 0.295, -0.32), Vector3(0, 0.268, -0.385)],
+			[0.056, 0.067, 0.053, 0.035, 0.027], [0.062, 0.069, 0.054, 0.038, 0.031], [top, top, top.darkened(0.08), top.darkened(0.18), dark], [mid, bot, mid, mid, bot], 10, 5)
 	_mi(a.body, _cache[key], _vc_mat())
-	# Spiegel und kurzer Wedel
-	_mi(a.body, _sphere(0.08), _mat(rump), Vector3(0, 0.86, 0.53), Vector3.ZERO, Vector3(1.05, 1.25, 0.45))
-	_mi(a.body, _sphere(0.025), _mat(top.lerp(rump, 0.5)), Vector3(0, 0.95, 0.57), Vector3(0.4, 0, 0), Vector3(0.9, 1.4, 0.7))
+	# Spiegel: großer weißer Fleck am Hinterteil (Wedel beim Reh unsichtbar)
+	_mi(a.body, _sphere(0.1), _mat(rump), Vector3(0, 0.8, 0.46), Vector3.ZERO, Vector3(1.05, 1.3, 0.42))
 	var hoof := Color(0.07, 0.06, 0.05)
 	for p in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
 		var hind: bool = p[1] > 0
 		var lg: Array
-		if hind: # kräftige Keule oben, langer dünner Lauf unter dem Sprunggelenk
-			lg = _leg(a.body, Vector3(p[0] * 0.08, 0.8, 0.38), 0.4, 0.4, 0.085, 0.034, 0.021, top, mid, hoof, true, key + "h")
+		if hind: # Keule oben, Sprunggelenk deutlich hinten, langer dünner Lauf darunter
+			lg = _leg(a.body, Vector3(p[0] * 0.08, 0.76, 0.3), 0.36, 0.4, 0.095, 0.038, 0.025, top, mid, hoof, true, key + "h", 0.1)
 		else:
-			lg = _leg(a.body, Vector3(p[0] * 0.075, 0.76, -0.35), 0.36, 0.42, 0.06, 0.032, 0.02, top, mid, hoof, false, key + "f")
+			lg = _leg(a.body, Vector3(p[0] * 0.075, 0.7, -0.28), 0.3, 0.4, 0.062, 0.035, 0.024, top, mid, hoof, false, key + "f")
 		a.legs.append(lg[0])
 		a.knees.append(lg[1])
 	a.head = Node3D.new()
 	a.body.add_child(a.head)
-	a.head.position = Vector3(0, 0.9, -0.44)
+	a.head.position = Vector3(0, 0.82, -0.37)
 	_mi(a.head, _cache[key + "_neck"], _vc_mat())
 	_mi(a.head, _cache[key + "_head"], _vc_mat())
-	# schwarzer Windfang, helles Kinn, große dunkle Augen
-	_mi(a.head, _sphere(0.026), _mat(Color(0.04, 0.04, 0.04), 0.3), Vector3(0, 0.375, -0.365), Vector3.ZERO, Vector3(1.0, 0.8, 0.7))
-	_mi(a.head, _sphere(0.024), _mat(Color(0.9, 0.88, 0.82)), Vector3(0, 0.345, -0.33), Vector3.ZERO, Vector3(1.0, 0.6, 1.2))
+	# schwarzer Windfang, weißer Fleck darüber, helles Kinn, große dunkle Augen
+	_mi(a.head, _sphere(0.027), _mat(Color(0.04, 0.04, 0.04), 0.3), Vector3(0, 0.265, -0.392), Vector3.ZERO, Vector3(1.0, 0.85, 0.7))
+	_mi(a.head, _sphere(0.026), _mat(Color(0.93, 0.91, 0.86)), Vector3(0, 0.29, -0.36), Vector3(0.6, 0, 0), Vector3(1.15, 0.45, 0.9))
+	_mi(a.head, _sphere(0.025), _mat(Color(0.92, 0.9, 0.84)), Vector3(0, 0.24, -0.35), Vector3.ZERO, Vector3(1.0, 0.6, 1.3))
 	for s in [-1, 1]:
-		_mi(a.head, _sphere(0.016), _mat(Color(0.03, 0.03, 0.03), 0.15), Vector3(s * 0.052, 0.47, -0.2))
-		# Lauscher: groß, oval, schräg nach außen
-		var ear := _mi(a.head, _sphere(0.06), _mat(top.darkened(0.08)), Vector3(s * 0.065, 0.55, -0.1), Vector3(0.25, s * 0.35, s * 0.6), Vector3(0.5, 1.25, 0.16))
-		_mi(ear, _sphere(0.05), _mat(Color(0.75, 0.66, 0.55)), Vector3(0, 0.0, -0.02), Vector3.ZERO, Vector3(0.8, 0.85, 0.5))
-	if a.variant == 1: # Bock: kurzes Gehörn mit drei Enden (Rosen am Ansatz)
+		_mi(a.head, _sphere(0.017), _mat(Color(0.03, 0.03, 0.03), 0.15), Vector3(s * 0.052, 0.34, -0.215))
+		# Lauscher: groß, oval, schräg nach oben-außen (V-Form)
+		var ear := _mi(a.head, _sphere(0.07), _mat(top.darkened(0.55), 0.95), Vector3(s * 0.065, 0.44, -0.12), Vector3(0.2, s * 0.65, s * 0.5), Vector3(0.6, 1.3, 0.18))
+		_mi(ear, _sphere(0.055), _mat(Color(0.42, 0.36, 0.3), 0.95), Vector3(0, 0.0, -0.02), Vector3.ZERO, Vector3(0.78, 0.85, 0.5))
+		_mi(ear, _sphere(0.03), _mat(dark), Vector3(0, 0.055, 0.0), Vector3.ZERO, Vector3(0.6, 0.5, 1.1)) # dunkler Rand oben
+	if a.variant == 1: # Bock: kurzes Gehörn mit drei Enden auf Rosenstöcken zwischen den Lauschern
 		var horn := _mat(Color(0.5, 0.42, 0.32), 0.85)
 		for s in [-1, 1]:
-			_mi(a.head, _sphere(0.017), horn, Vector3(s * 0.035, 0.52, -0.15))
+			_mi(a.head, _sphere(0.017), horn, Vector3(s * 0.03, 0.39, -0.16))
 			var beam := Node3D.new()
 			a.head.add_child(beam)
-			beam.position = Vector3(s * 0.035, 0.52, -0.15)
-			beam.rotation = Vector3(0.15, 0, s * 0.16)
+			beam.position = Vector3(s * 0.03, 0.39, -0.16)
+			beam.rotation = Vector3(0.15, 0, s * 0.14)
 			var c := CylinderMesh.new()
 			c.top_radius = 0.006
 			c.bottom_radius = 0.013

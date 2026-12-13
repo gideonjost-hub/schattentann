@@ -4,7 +4,7 @@ Stand: 9.12.2026. **Umgesetzt** ist alles außer den unten als offen markierten 
 
 ## 1. Tiere überarbeiten (Reh, Wildschwein, Wolf)
 
-- **Offen:** die Rehmodelle neu machen (Körperform).
+- **Umgesetzt (13.12.2026):** Rehmodell neu: kompakter Rumpf mit tiefer Brust, aufgezogenem Bauch und hoher, runder Keule (Kruppe höher als der Widerrist), großer weißer Spiegel ohne Wedel, kürzerer kräftiger Hals, größerer Kopf mit weißem Fleck über dem schwarzen Windfang, große Lauscher, Sprunggelenk deutlich abgewinkelt, kräftigere Läufe; Fell heller fuchsrot (im Raster vorher fast schokoladenbraun), Variante 2 winterlich graubraun.
 - **Umgesetzt:** Animationen für Reh, Wildschwein und Wolf:
   - Laufen (Schritt → Trab → Galopp mit paarweisem Beinschlag und Rumpfschaukeln)
   - Ruhen (Beine eingeklappt, Atmen, Umsehen; Wildschweine halten Mittagsruhe, Wölfe legen sich nach dem Fressen hin)
