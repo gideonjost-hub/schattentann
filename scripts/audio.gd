@@ -282,7 +282,10 @@ func _load_recordings() -> void:
 	for n in REC_LOOPS:
 		var path: String = SND + n + ".wav"
 		if ResourceLoader.exists(path):
-			var s: AudioStreamWAV = load(path)
+			var s := load(path) as AudioStreamWAV
+			if not s:
+				push_warning("Ton nicht importiert: " + path + " (Godot --headless --import)")
+				continue
 			if s.loop_mode == AudioStreamWAV.LOOP_DISABLED: # Import setzt die Schleife (edit/loop_mode), sonst hier
 				s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 				s.loop_begin = 0
@@ -296,7 +299,11 @@ func _load_recordings() -> void:
 			paths.append(SND + "%s_%d.wav" % [n, i])
 		for path in paths:
 			if ResourceLoader.exists(path):
-				vs.append(load(path))
+				var s := load(path) as AudioStream
+				if s: # nicht importiert (neuer Ton, Editor noch nicht geöffnet): auslassen statt stumm abspielen
+					vs.append(s)
+				else:
+					push_warning("Ton nicht importiert: " + path + " (Godot --headless --import)")
 		if not vs.is_empty():
 			streams[n] = vs[0] if vs.size() == 1 else vs
 			rec[n] = true
