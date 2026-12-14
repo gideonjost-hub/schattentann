@@ -37,6 +37,11 @@ class Animal extends Node3D:
 	var knees: Array = []
 	var head: Node3D
 	var body: Node3D
+	var rump: Node3D # Spiegel (Reh)
+	var ears: Array = []
+	var eyes: Array = [] # Augenleuchten im Lampenlicht
+	var lofts: Array = [] # Rumpf/Beine: Material mit Kontur in der Ferne
+	var outlined := false
 	# Animation (Überblendungen 0..1, Kopf, Tod)
 	var lie_k := 0.0
 	var sit_k := 0.0
@@ -260,6 +265,9 @@ func _process(dt: float) -> void:
 		return
 	for a in posed:
 		_pose(a, dt)
+		var ppd: float = a.global_position.distance_to(G.player.global_position)
+		_outline(a, ppd)
+		_eyes(a, ppd, G.night_factor())
 	var pp: Vector3 = G.player.global_position
 	var night := G.night_factor()
 	for a in animals.duplicate():
@@ -284,6 +292,8 @@ func _process(dt: float) -> void:
 			if pd < 70.0 or (Engine.get_process_frames() + a.get_instance_id()) % 3 == 0:
 				_animate(a, a.anim_skip, pd)
 				a.anim_skip = 0.0
+			_outline(a, pd)
+			_eyes(a, pd, night)
 	var deer := animals.filter(func(x): return x.kind == "deer" and x.alive and not x.young).size()
 	if deer < 9 and randf() < dt * 0.02:
 		spawn_deer_group()
@@ -296,6 +306,37 @@ func _process(dt: float) -> void:
 		var wolves := animals.filter(func(x): return x.kind == "wolf" and x.alive).size()
 		if night > 0.7 and wolves == 0 and not G.player.in_camp and G.nights >= 1 and randf() < 0.55 and not (G.flow and G.flow.scripted()):
 			spawn_pack()
+
+## Kontur (animal_outline.gdshader) nur für ferne Tiere: spart in der Nähe den zweiten Durchgang
+func _outline(a: Animal, pd: float) -> void:
+	var on: bool = pd > 30.0 and pd < 175.0 and a.alive and not (G.main and G.main.args.has("nooutline")) # --nooutline: Vergleichsbild
+	if on == a.outlined:
+		return
+	a.outlined = on
+	var m: Material = Fauna.vc_mat_outline(a.kind) if on else Fauna.vc_mat()
+	for mi in a.lofts:
+		(mi as MeshInstance3D).material_override = m
+
+## Augenleuchten: nachts im Lichtkegel der Lampe, wenn das Tier ungefähr zur Lampe schaut (Wild findet man nachts so)
+func _eyes(a: Animal, pd: float, night: float) -> void:
+	if a.eyes.is_empty():
+		return
+	var s := 0.0
+	var p = G.player
+	if a.alive and p.flash_on and night > 0.25 and pd < 150.0:
+		var cam: Camera3D = p.cam
+		var eye: Vector3 = (a.eyes[0] as Node3D).global_position
+		var to := eye - cam.global_position
+		var d := to.length()
+		var cone := (-cam.global_basis.z).dot(to / maxf(d, 0.01)) # Lampe zeigt mit der Kamera
+		var face := (-a.head.global_basis.z).dot(-to / maxf(d, 0.01))
+		s = smoothstep(0.88, 0.95, cone) * smoothstep(-0.1, 0.5, face) * night * clampf(1.3 - d / 150.0, 0.0, 1.0)
+		if a.state == "rest" and a.lie_k > 0.5:
+			s *= 0.7
+	for e in a.eyes:
+		(e as GeometryInstance3D).visible = s > 0.02
+		if s > 0.02:
+			(e as GeometryInstance3D).set_instance_shader_parameter("strength", s * (0.85 + 0.15 * sin(G.clock * 3.0 + a.back_off * 5.0)))
 
 ## Körpermaße für die Animation: Schrittlänge, Absenken beim Liegen, Kopfneigung beim Fressen/Trinken,
 ## Kopf-Verschiebung (Hals streckt sich nach unten), ab welcher Geschwindigkeit getrabt bzw. galoppiert wird
@@ -388,6 +429,9 @@ func _animate(a: Animal, dt: float, pd: float) -> void:
 		hx = float(R["graze"]) + sin(a.anim_t * 7.5) * 0.05
 		if a.kind == "boar":
 			hy = sin(a.anim_t * 5.0) * 0.18 # wühlen
+	elif a.state == "alert": # sichern: Kopf hoch, zum Spieler gedreht
+		hx = 0.3
+		hy = a.get_meta("look", 0.0)
 	elif a.state == "howl":
 		hx = 0.85 if a.kind == "wolf" else 0.0
 	elif a.lie_k > 0.5 or (still and a.alert > 0.0):
@@ -400,6 +444,30 @@ func _animate(a: Animal, dt: float, pd: float) -> void:
 	a.head.rotation.y = lerpf(a.head.rotation.y, hy, hk)
 	var stretch := clampf(maxf(down, drink_k), 0.0, 1.0)
 	a.head.position = a.head.position.lerp(a.head0 + Vector3(0, float(R["hdy"]) * stretch, float(R["hdz"]) * stretch), hk)
+	# Spiegel: bei Flucht und beim Sichern gespreizt (großer weißer Fleck, auf Distanz gut zu sehen)
+	if a.rump:
+		var rk: float = move_toward(a.get_meta("rump_k", 0.0), 1.0 if (a.state == "flee" or a.state == "alert") else 0.0, dt * 3.0)
+		a.set_meta("rump_k", rk)
+		a.rump.scale = Vector3(1.05, 1.3, 0.42).lerp(Vector3(1.5, 1.8, 0.5), rk)
+		a.rump.position.y = 0.8 + 0.03 * rk
+	# Lauscher: zucken ab und zu (Bewegung fällt im Raster auf), beim Sichern nach vorn gestellt
+	if not a.ears.is_empty():
+		var et: float = a.get_meta("ear_t", randf_range(1.0, 5.0)) - dt
+		var which: int = a.get_meta("ear_i", 0)
+		if et < -0.3:
+			et = randf_range(1.5, 6.0)
+			which = randi() % 3 # links, rechts, beide
+		a.set_meta("ear_t", et)
+		a.set_meta("ear_i", which)
+		var flick := sin(clampf(-et / 0.3, 0.0, 1.0) * PI) * 0.6 if et < 0.0 else 0.0
+		var fwd := -0.35 if a.state == "alert" else 0.0
+		for i in a.ears.size():
+			var ear: Node3D = a.ears[i]
+			if not ear.has_meta("rot0"):
+				ear.set_meta("rot0", ear.rotation)
+			var r0: Vector3 = ear.get_meta("rot0")
+			var f := flick if (which == 2 or which == i) else 0.0
+			ear.rotation = ear.rotation.lerp(r0 + Vector3(fwd - f, 0, 0), minf(1.0, dt * 14.0))
 
 ## Sterben: Beine knicken ein, das Tier kippt zur Seite, die Beine zucken nach und werden steif
 func _death_anim(a: Animal, dt: float) -> void:
@@ -441,12 +509,42 @@ func _deer(a: Animal, dt: float, pd: float) -> void:
 		if not a.young:
 			_snd("deer_bark", a.position)
 		_hooves(a)
+	# Sichern und Schrecken: hört es den Spieler etwas weiter weg, bleibt es stehen, starrt herüber und bellt
+	var wc: float = a.get_meta("wary_cool", 0.0) - dt
+	a.set_meta("wary_cool", wc)
+	if not a.young and wc <= 0.0 and pd >= hear and pd < hear * 1.9 and p.noise > 0.05 and a.state in ["idle", "walk", "rest", "drink", "to_water"]:
+		a.state = "alert"
+		a.t = randf_range(5.0, 9.0)
+		a.set_meta("barks", randi_range(1, 3))
+		a.set_meta("bark_t", randf_range(0.5, 1.2))
 	if cd < 35.0 and a.state != "flee":
 		a.state = "flee"
 		_hooves(a)
 		a.t = randf_range(5, 8)
 		a.from = cr.global_position
 	var hour := fmod(G.time, 24.0)
+	match a.state:
+		"alert":
+			a.speed = 0.0
+			a.graze = false
+			var pp: Vector3 = p.global_position
+			var want := atan2(-(pp.x - a.position.x), -(pp.z - a.position.z))
+			var diff := G.angle_diff(a.heading, want)
+			if absf(diff) > 0.8: # Körper halb herumdrehen, den Rest macht der Kopf
+				a.heading += clampf(diff, -1.5 * dt, 1.5 * dt)
+			a.set_meta("look", clampf(G.angle_diff(a.heading, want), -0.9, 0.9))
+			var bt: float = a.get_meta("bark_t", 1.0) - dt
+			var barks: int = a.get_meta("barks", 0)
+			if bt <= 0.0 and barks > 0:
+				_snd("deer_bark", a.position, -2.0, 220.0)
+				barks -= 1
+				bt = randf_range(1.0, 1.8)
+			a.set_meta("bark_t", bt)
+			a.set_meta("barks", barks)
+			if a.t <= 0.0:
+				a.state = "idle"
+				a.t = randf_range(2.0, 5.0)
+				a.set_meta("wary_cool", 25.0)
 	match a.state:
 		"flee":
 			flee_from(a, a.from, 7.5 if a.young else 8.5, dt)

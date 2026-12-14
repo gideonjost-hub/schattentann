@@ -4,26 +4,63 @@ extends RefCounted
 ## Vorne = −Z. Gebaute Meshes werden je Art/Variante zwischengespeichert.
 
 static var _cache := {}
-static var _mat_vc: StandardMaterial3D
+static var _mat_vc: ShaderMaterial
+static var _mat_vc_ol := {}
 static var _mats := {}
+static var _eye_mats := {}
+const SH := preload("res://shaders/animal.gdshader") # eigener, schwächerer Nebel (Tiere heben sich in der Ferne ab)
+const SH_OL := preload("res://shaders/animal_outline.gdshader")
+const SH_EYE := preload("res://shaders/animal_eyes.gdshader")
+## Konturfarbe je Art: beim Reh ein dunkles Rotbraun, sonst wirkt es in der Ferne grau statt rot
+const OUTLINE_COL := {"deer": Color(0.2, 0.085, 0.04), "wolf": Color(0.16, 0.15, 0.14), "boar": Color(0.08, 0.06, 0.05)}
+const EYE_COL := {"deer": Color(0.75, 1.0, 0.6), "wolf": Color(0.95, 0.95, 0.4), "boar": Color(1.0, 0.45, 0.25)}
 
-static func _vc_mat() -> StandardMaterial3D:
+## Rumpf, Hals, Kopf, Beine (Eckfarben). Die Variante mit Kontur schaltet wildlife._outline für ferne Tiere ein.
+static func _vc_mat() -> ShaderMaterial:
 	if _mat_vc == null:
-		_mat_vc = StandardMaterial3D.new()
-		_mat_vc.vertex_color_use_as_albedo = true
-		_mat_vc.vertex_color_is_srgb = true
-		_mat_vc.roughness = 0.92
-		_mat_vc.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mat_vc = ShaderMaterial.new()
+		_mat_vc.shader = SH
+		_mat_vc.set_shader_parameter("use_vc", true)
+		_mat_vc.set_shader_parameter("rough", 0.92)
 	return _mat_vc
 
-static func _mat(c: Color, rough := 0.6) -> StandardMaterial3D:
-	var k := c.to_html()
+static func vc_mat_outline(kind: String) -> ShaderMaterial:
+	if not _mat_vc_ol.has(kind):
+		var m: ShaderMaterial = _vc_mat().duplicate()
+		var ol := ShaderMaterial.new()
+		ol.shader = SH_OL
+		ol.set_shader_parameter("dark", OUTLINE_COL.get(kind, Color(0.08, 0.07, 0.06)))
+		m.next_pass = ol
+		_mat_vc_ol[kind] = m
+	return _mat_vc_ol[kind]
+
+static func vc_mat() -> ShaderMaterial:
+	return _vc_mat()
+
+static func _mat(c: Color, rough := 0.6) -> ShaderMaterial:
+	var k := c.to_html() + str(rough)
 	if not _mats.has(k):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = c
-		m.roughness = rough
+		var m := ShaderMaterial.new()
+		m.shader = SH
+		m.set_shader_parameter("albedo", c)
+		m.set_shader_parameter("rough", rough)
 		_mats[k] = m
 	return _mats[k]
+
+## Augenleuchten (zwei Billboards je Tier, Stärke setzt wildlife._eyes je Bild)
+static func _eye(a, pos: Vector3) -> void:
+	if not _eye_mats.has(a.kind):
+		var m := ShaderMaterial.new()
+		m.shader = SH_EYE
+		m.set_shader_parameter("col", EYE_COL[a.kind])
+		_eye_mats[a.kind] = m
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	var mi := _mi(a.head, q, _eye_mats[a.kind], pos)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	mi.set_meta("nostyle", true)
+	a.eyes.append(mi)
 
 ## Loft: Ringe um eine Mittellinie. pts = Mittelpunkte, rx/ry = Halbachsen, top/bot = Rücken-/Bauchfarbe je Schnitt
 static func loft(pts: Array, rx: Array, ry: Array, top: Array, bot: Array, seg := 12, seed_v := 1) -> ArrayMesh:
@@ -134,6 +171,7 @@ static func build(a) -> void:
 		"deer": _deer(a)
 		"boar": _boar(a)
 		_: _wolf(a)
+	a.lofts = a.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.material_override == _mat_vc)
 
 # ---------------- Reh ----------------
 ## Reh (Schulter ~0,83 m, Kruppe etwas höher): kompakter Rumpf mit tiefer Brust, nach hinten aufgezogenem Bauch und
@@ -168,7 +206,7 @@ static func _deer(a) -> void:
 			[0.056, 0.067, 0.053, 0.035, 0.027], [0.062, 0.069, 0.054, 0.038, 0.031], [top, top, top.darkened(0.08), top.darkened(0.18), dark], [mid, bot, mid, mid, bot], 10, 5)
 	_mi(a.body, _cache[key], _vc_mat())
 	# Spiegel: großer weißer Fleck am Hinterteil (Wedel beim Reh unsichtbar)
-	_mi(a.body, _sphere(0.1), _mat(rump), Vector3(0, 0.8, 0.46), Vector3.ZERO, Vector3(1.05, 1.3, 0.42))
+	a.rump = _mi(a.body, _sphere(0.1), _mat(rump), Vector3(0, 0.8, 0.46), Vector3.ZERO, Vector3(1.05, 1.3, 0.42)) # gespreizt beim Flüchten (wildlife._animate)
 	var hoof := Color(0.07, 0.06, 0.05)
 	for p in [[-1, -1], [1, -1], [-1, 1], [1, 1]]:
 		var hind: bool = p[1] > 0
@@ -190,10 +228,12 @@ static func _deer(a) -> void:
 	_mi(a.head, _sphere(0.025), _mat(Color(0.92, 0.9, 0.84)), Vector3(0, 0.24, -0.35), Vector3.ZERO, Vector3(1.0, 0.6, 1.3))
 	for s in [-1, 1]:
 		_mi(a.head, _sphere(0.017), _mat(Color(0.03, 0.03, 0.03), 0.15), Vector3(s * 0.052, 0.34, -0.215))
+		_eye(a, Vector3(s * 0.058, 0.342, -0.222))
 		# Lauscher: groß, oval, schräg nach oben-außen (V-Form)
 		var ear := _mi(a.head, _sphere(0.07), _mat(top.darkened(0.55), 0.95), Vector3(s * 0.065, 0.44, -0.12), Vector3(0.2, s * 0.65, s * 0.5), Vector3(0.6, 1.3, 0.18))
 		_mi(ear, _sphere(0.055), _mat(Color(0.42, 0.36, 0.3), 0.95), Vector3(0, 0.0, -0.02), Vector3.ZERO, Vector3(0.78, 0.85, 0.5))
 		_mi(ear, _sphere(0.03), _mat(dark), Vector3(0, 0.055, 0.0), Vector3.ZERO, Vector3(0.6, 0.5, 1.1)) # dunkler Rand oben
+		a.ears.append(ear)
 	if a.variant == 1: # Bock: kurzes Gehörn mit drei Enden auf Rosenstöcken zwischen den Lauschern
 		var horn := _mat(Color(0.5, 0.42, 0.32), 0.85)
 		for s in [-1, 1]:
@@ -251,7 +291,8 @@ static func _wolf(a) -> void:
 	ear.size = Vector3(0.065, 0.1, 0.025)
 	for s in [-1, 1]:
 		_mi(a.head, _sphere(0.011), _mat(Color(0.55, 0.45, 0.15), 0.2), Vector3(s * 0.045, 0.215, -0.2))
-		_mi(a.head, ear, _mat(top.darkened(0.1)), Vector3(s * 0.045, 0.29, -0.12), Vector3(0, 0, s * 0.25))
+		_eye(a, Vector3(s * 0.05, 0.218, -0.208))
+		a.ears.append(_mi(a.head, ear, _mat(top.darkened(0.1)), Vector3(s * 0.045, 0.29, -0.12), Vector3(0, 0, s * 0.25)))
 
 # ---------------- Wildschwein ----------------
 static func _boar(a) -> void:
@@ -291,7 +332,8 @@ static func _boar(a) -> void:
 	ear.size = Vector3(0.07, 0.1, 0.025)
 	for s in [-1, 1]:
 		_mi(a.head, _sphere(0.012), _mat(Color(0.03, 0.03, 0.03), 0.2), Vector3(s * 0.085, 0.03, -0.17))
-		_mi(a.head, ear, _mat(top.darkened(0.2)), Vector3(s * 0.09, 0.16, -0.02), Vector3(-0.3, 0, s * 0.5))
+		_eye(a, Vector3(s * 0.09, 0.035, -0.175))
+		a.ears.append(_mi(a.head, ear, _mat(top.darkened(0.2)), Vector3(s * 0.09, 0.16, -0.02), Vector3(-0.3, 0, s * 0.5)))
 		if a.variant == 1:
 			var tusk := CylinderMesh.new()
 			tusk.top_radius = 0.003

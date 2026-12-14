@@ -6,6 +6,7 @@ extends RefCounted
 const V := {
 	# Bildfilter (shaders/paint.gdshader)
 	"pixel": 4.0, # 3D in 1/pixel Auflösung, scharf hochskaliert
+	"glass_pixel": 2.0, # durch Fernglas und Zielfernrohr feinere Pixel (main._update_glass)
 	"palette": 0.12, # Stärke der Rasterpunkte zwischen den Palettenfarben (PALETTE)
 	"shadow_tint": Color(0.9, 1.0, 0.98), # dunkle Töne leicht kühl
 	"light_tint": Color(1.02, 1.0, 0.97), # helle Töne kaum warm (stärker zog Nebel und Himmel ins Beige)

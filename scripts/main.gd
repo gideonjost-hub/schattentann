@@ -20,6 +20,8 @@ func _ready() -> void:
 		# Kronendach-Karte (forest.build_canopy, shaders/canopy.gdshaderinc)
 		RenderingServer.global_shader_parameter_add("canopy_tex", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null)
 		RenderingServer.global_shader_parameter_add("canopy_set", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(-G.HALF, 1.0 / G.SIZE, 0.0, 0.0))
+		# Nebel der Wildtiere (sky.gd, shaders/animal*.gdshader)
+		RenderingServer.global_shader_parameter_add("animal_fog", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0.5, 0.5, 0.5, 0.01))
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
@@ -249,8 +251,23 @@ func apply_paint() -> void:
 	_paint_mat.set_shader_parameter("pal_dither", float(lk["palette"]))
 	_paint_mat.set_shader_parameter("gamma", float(G.settings.get("brightness", 1.0)))
 
+var _glass := false
+## Durch Fernglas und Zielfernrohr feinere Pixel (Look "glass_pixel"), damit man Wild in der Ferne erkennt.
+## Umgeschaltet erst ab halbem Zoom, dann fällt der Wechsel nicht auf.
+func _update_glass() -> void:
+	var p = G.player
+	var on: bool = p.fov_target > 0.0 and p.fov_target < 20.0 and p.cam.fov < 30.0
+	if on == _glass:
+		return
+	_glass = on
+	var px := float(G.look["glass_pixel"]) if on else float(G.look["pixel"])
+	get_viewport().scaling_3d_scale = 1.0 / maxf(1.0, px)
+	if _paint_mat:
+		_paint_mat.set_shader_parameter("pixel", px)
+
 ## 3D wirklich in 1/pixel Auflösung, scharf hochskaliert (grobe Pixel, HUD bleibt scharf; spart viel GPU)
 func apply_render_scale() -> void:
+	_glass = false # Fernglas-Pixel prüft _update_glass im nächsten Bild neu
 	var vp := get_viewport()
 	vp.scaling_3d_scale = 1.0 / maxf(1.0, float(G.look["pixel"]))
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
@@ -426,6 +443,7 @@ func _apply_debug_args() -> void:
 
 func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("player_pos", G.player.global_position)
+	_update_glass()
 	if _paint_mat:
 		var nf := G.night_factor()
 		_paint_mat.set_shader_parameter("night", nf)

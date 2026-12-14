@@ -172,12 +172,20 @@ func _process(dt: float) -> void:
 	# Wetternebel: kühles Grau statt Beige – Himmel mit eingenebelt, keine warme Himmelsfarbe in der Ferne
 	env.fog_sky_affect = 0.25 + fog_k * 0.6
 	env.fog_aerial_perspective = float(G.look["aerial"]) * (1.0 - fog_k * 0.85)
-	env.fog_density = Look.dn(G.look["fog"], nf) + fog_k * 0.025
+	# durchs Glas (Fernglas, Zielfernrohr) weniger Dunst: die Optik holt Kontrast zurück, sonst hilft der Zoom kaum
+	var glass := 1.0
+	if G.player and G.player.cam:
+		var zoom := float(G.settings["fov"]) / maxf(G.player.cam.fov, 1.0)
+		glass = lerpf(1.0, 0.6, clampf((zoom - 1.0) / 3.0, 0.0, 1.0))
+	env.fog_density = (Look.dn(G.look["fog"], nf) + fog_k * 0.025) * glass
+	# Wildtiere (animal.gdshader) rechnen ihren schwächeren Nebel selbst, mit derselben Farbe und Dichte
+	var fc := env.fog_light_color.srgb_to_linear() * env.fog_light_energy
+	RenderingServer.global_shader_parameter_set("animal_fog", Vector4(fc.r, fc.g, fc.b, env.fog_density))
 	env.fog_height = -10.0
 	env.fog_height_density = 0.0
 	# Lichtstrahlen durch die Kronen; tagsüber dünn
 	var haze := lerpf(0.0009, 0.006, dusk) * float(G.look["haze"]) * (1.0 - nf) * (1.0 - cloud_k * 0.6)
-	env.volumetric_fog_density = haze + lerpf(0.0, 0.004, nf) + fog_k * 0.012
+	env.volumetric_fog_density = (haze + lerpf(0.0, 0.004, nf) + fog_k * 0.012) * glass
 	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92).lerp(Color(0.95, 0.88, 0.75), dusk).lerp(Color(0.86, 0.88, 0.9), cloud_k).lerp(Color(0.85, 0.88, 0.92), nf).lerp(Color(0.78, 0.84, 0.9), fog_k)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_ambient_inject = lerpf(0.0, 0.12, nf)

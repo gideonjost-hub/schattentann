@@ -246,7 +246,7 @@ func _process(dt: float) -> void:
 			if lmb_hit and cool <= 0.0:
 				take_photo()
 		"binoculars":
-			if rmb or lmb_held:
+			if rmb or lmb_held or (G.main and G.main.args.has("glass")): # --glass: Testbild durchs Fernglas
 				p.fov_target = 13.0
 				bino = true
 		"knocker":
