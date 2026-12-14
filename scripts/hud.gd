@@ -7,8 +7,12 @@ var ev_label: Label
 var notes_box: VBoxContainer
 var prompt: Label
 var bars := {}
-var hurt_rect: ColorRect
-var hurt_a := 0.0
+var hurt_a := 0.0 # Treffer-Blitz (roter Rand im Bildfilter)
+var bars_card: PanelContainer # Balken nur mit „Klassische Anzeige“ (Einstellungen)
+var clock_card: PanelContainer
+var compass_card: PanelContainer
+var _peek := {} # Anzeige -> Restsekunden: Uhr, Aufgabe, Leiste tauchen nur kurz auf, wenn sich etwas ändert
+var _seen := {} # letzter Stand je Anzeige (Tag, Beweise, Wetter, Aufgabe, Leiste)
 var fade: ColorRect
 var cap_box: VBoxContainer
 var obj_label: Label
@@ -32,17 +36,9 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	hurt_rect = ColorRect.new()
-	hurt_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sh := Shader.new()
-	sh.code = "shader_type canvas_item; uniform float a = 0.0; void fragment(){ vec2 d = UV - 0.5; float v = smoothstep(0.25, 0.75, length(d * vec2(1.3, 1.0))); COLOR = vec4(0.45, 0.0, 0.0, v * a); }"
-	var sm := ShaderMaterial.new()
-	sm.shader = sh
-	hurt_rect.material = sm
-	root.add_child(hurt_rect)
 	# Uhr + Beweise: Karte oben links
 	var tl := _card(UI.CARD)
+	clock_card = tl
 	_at(tl, 0.0, 0.0, 18, 16, 0, 0)
 	var tlv := VBoxContainer.new()
 	tlv.add_theme_constant_override("separation", 0)
@@ -52,6 +48,7 @@ func _ready() -> void:
 	ev_label.label_settings.font_color = UI.ACCENT
 	# Kompass: Pille oben Mitte
 	var cpill := _card(UI.CARD, 20)
+	compass_card = cpill
 	_at(cpill, 0.5, 0.0, -90, 14, 180, 0)
 	compass = _label(Vector2.ZERO, 17, cpill)
 	compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -80,6 +77,7 @@ func _ready() -> void:
 	root.add_child(cap_box)
 	# Leben/Ausdauer/Lampe: dicke runde Balken auf einer Karte unten links
 	var bc := _card(UI.CARD)
+	bars_card = bc
 	_at(bc, 0.0, 1.0, 18, -146, 0, 0)
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 3)
@@ -290,10 +288,9 @@ func _process(dt: float) -> void:
 		bars[k[0]].size.x = maxf(w, 10.0) # runde Ecken brauchen etwas Breite
 		bars[k[0]].visible = w > 1.0
 	compass.text = "%s  %d°" % [G.compass_name(rad_to_deg(-p.yaw)), int(fposmod(rad_to_deg(-p.yaw), 360.0))]
-	hurt_a = maxf(0.0, hurt_a - dt * 0.5)
-	var low := clampf((35.0 - p.hp) / 35.0, 0.0, 1.0) * (0.35 + 0.15 * sin(Time.get_ticks_msec() / 300.0))
-	(hurt_rect.material as ShaderMaterial).set_shader_parameter("a", maxf(hurt_a, low))
+	_update_body(dt, p)
 	_update_m2()
+	var has_obj := false
 	if G.progress and G.progress.has_method("objective_text"):
 		var ot: String = G.progress.objective_text()
 		var head := ""
@@ -305,7 +302,53 @@ func _process(dt: float) -> void:
 		if obj_label.text != ot:
 			obj_label.text = ot
 			obj_card.reset_size() # schrumpft wieder, wenn der Text kürzer wird
-		obj_card.visible = ot != "" or head != ""
+		has_obj = ot != "" or head != ""
+		_changed("obj", ot, 9.0)
+	# Wenig Text: Uhr, Kompass, Aufgabe und Leiste erscheinen nur kurz, wenn sich etwas ändert, und auf der Karte
+	_changed("clock", "%d|%d|%s" % [G.day, G.evidence, wx], 5.0)
+	var classic: bool = G.settings.get("hud_classic", false)
+	var on_map := G.overlay == "map"
+	var bino: bool = G.items != null and G.items.slot_id() == "binoculars" and p.fov_target > 0.0
+	for k in _peek:
+		_peek[k] = maxf(0.0, float(_peek[k]) - dt)
+	_show(clock_card, classic or on_map or G.overlay == "journal" or _peek.get("clock", 0.0) > 0.0, dt)
+	_show(compass_card, classic or on_map or bino, dt)
+	_show(obj_card, has_obj and (classic or on_map or _peek.get("obj", 0.0) > 0.0), dt)
+	_show(bars_card, classic, dt)
+	if G.items:
+		_show(hotbar, G.items.has_gear and (classic or on_map or _peek.get("bar", 0.0) > 0.0), dt)
+
+## Anzeige `what` kurz einblenden (Sekunden)
+func peek(what: String, secs := 3.0) -> void:
+	_peek[what] = maxf(float(_peek.get(what, 0.0)), secs)
+
+## Wert `what` beobachten: ändert er sich, taucht die Anzeige `secs` lang auf (nicht beim allerersten Wert, außer bei der Aufgabe)
+func _changed(what: String, v: String, secs: float) -> void:
+	if _seen.get(what) == v:
+		return
+	if _seen.has(what) or what == "obj":
+		peek(what, secs)
+	_seen[what] = v
+
+## weich ein-/ausblenden
+func _show(c: CanvasItem, on: bool, dt: float) -> void:
+	c.modulate.a = move_toward(c.modulate.a, 1.0 if on else 0.0, dt * (5.0 if on else 2.0))
+	c.visible = c.modulate.a > 0.01
+
+## Körperzustand ohne Balken, über den Bildfilter: Treffer und wenig Leben = roter Rand (pulsiert mit dem Herzschlag),
+## blasse Farben; außer Atem = Schwärze von außen (pulsiert mit dem Atem), dazu Herzschlag und Schnaufen (audio.gd)
+func _update_body(dt: float, p) -> void:
+	hurt_a = maxf(0.0, hurt_a - dt * 0.6)
+	var alive: bool = p.hp > 0.0 and not G.over
+	var low := clampf((45.0 - p.hp) / 45.0, 0.0, 1.0) if alive else 0.0
+	Sfx.heart_hp = clampf((40.0 - p.hp) / 40.0, 0.0, 1.0) * 0.9 if alive else 0.0
+	var beat := exp(-maxf(0.0, G.clock - Sfx.beat_at) * 6.0)
+	var tired: float = float(p.exhaust) * (0.88 + 0.12 * sin(G.clock * 6.5)) if alive else 0.0
+	if G.main and G.main._paint_mat:
+		var m: ShaderMaterial = G.main._paint_mat
+		m.set_shader_parameter("hurt", maxf(hurt_a, low * (0.45 + 0.45 * beat)))
+		m.set_shader_parameter("pale", clampf((55.0 - p.hp) / 55.0, 0.0, 1.0) * 0.6 if alive else 0.0)
+		m.set_shader_parameter("tired", tired)
 
 # ======================= M2: Ausrüstung, Fenster, Karte =======================
 var item_labels: Array = []
@@ -621,18 +664,20 @@ func _draw_map() -> void:
 
 func _update_m2() -> void:
 	if G.items:
-		hotbar.visible = G.items.has_gear
+		var all := "%d%s" % [G.items.sel, G.items.has_gear]
 		for i in 9:
 			var id: String = G.items.SLOTS[i][0]
 			var l: Label = item_labels[i]
 			var cnt: String = G.items.count_label(id)
 			l.text = "%d %s%s" % [i + 1, G.items.slot_name(i), (" " + cnt) if cnt != "" else ""]
+			all += "|" + cnt
 			var on: bool = i == G.items.sel
 			l.label_settings.font_color = UI.INK if on else UI.PAPER
 			l.label_settings.outline_size = 0 if on else 4
 			l.label_settings.font_size = UI.fs(14 if on else 13)
 			item_tiles[i].add_theme_stylebox_override("panel", _tile_on if on else _tile_off)
 			item_tiles[i].modulate.a = 1.0 if on else 0.85
+		_changed("bar", all, 3.0) # Auswahl oder Vorrat geändert (Schuss, Nachladen, Aufheben): Leiste kurz zeigen
 	if G.overlay == "map":
 		map_draw.queue_redraw()
 

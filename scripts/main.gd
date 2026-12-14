@@ -102,6 +102,11 @@ func _ready() -> void:
 				"half": get_viewport().scaling_3d_scale = 0.5
 	if args.has("slot"):
 		G.items.select(int(args["slot"]))
+	if args.has("pixel"): # --pixel=<n>: Pixelgröße fürs Testbild (1 = feine Details prüfen)
+		G.look = G.look.duplicate()
+		G.look["pixel"] = float(args["pixel"])
+		apply_paint()
+		apply_render_scale()
 	G.time = float(args.get("time", G.START_TIME))
 	if args.has("loadslot"):
 		SaveGame.apply(SaveGame.read(int(args["loadslot"])))
@@ -324,6 +329,13 @@ func _apply_debug_args() -> void:
 		fk["c"] = fw
 	if args.has("flash"):
 		G.player.flash_on = true
+	if args.has("hp"): # --hp=<n>: roter Rand, blasse Farben, Herzschlag
+		G.player.hp = float(args["hp"])
+	if args.has("battery"): # --battery=<n>: LEDs an der Lampe
+		G.player.battery = float(args["battery"])
+	if args.has("tired"): # außer Atem: Schwärze am Rand, Schnaufen
+		G.player.stamina = 0.0
+		G.player.winded = true
 	if args.has("weather"): # --weather=regen|nebel|gewitter: sofort voll
 		G.weather.set_kind(str(args["weather"]), 99.0)
 		for k in ["fog", "rain", "cloud", "dark"]:
@@ -439,6 +451,11 @@ func _process(dt: float) -> void:
 			if is_instance_valid(G.dev): # Entwicklermodus nur für dieses Bild aus (Einstellung bleibt)
 				G.dev.on = false
 				G.dev._apply()
+		if args.has("tired"): # Ausdauer bleibt leer
+			G.player.stamina = 0.0
+		if args.has("reload") and _frames == int(args.get("frames", "90")) - maxi(int(args["reload"]), 24): # --reload[=<bilder vor dem Foto>]: Magazinwechsel, altes Magazin fällt
+			G.items.mag = 3
+			G.items._start_reload()
 		if args.has("walk") and _frames > 40:
 			var f := Vector3(-sin(G.player.yaw), 0, -cos(G.player.yaw))
 			var np := G.player.global_position + f * dt * 6.0

@@ -38,6 +38,18 @@ var vm: Node3D # Ego-Modelle an der Kamera
 var vm_fill: OmniLight3D # weiches Streulicht der Lampe auf Hände/Gewehr
 var models := {}
 var muzzle_light: OmniLight3D
+const MAG_POS := Vector3(0, -0.05, -0.1)
+const RELOAD_S := 2.0
+var _mag_out := false # altes Magazin ist bei diesem Nachladen schon herausgefallen
+var _told_waste := false
+var dropped: Array = [] # herausgefallene Magazine {node, vel, spin, life, rest}
+var lamp: Node3D # Taschenlampe mit Batterieanzeige
+var lamp_hand: Node3D
+var lamp_lens: StandardMaterial3D
+var lamp_tail: StandardMaterial3D
+var lamp_leds: Array = []
+var _gauge_t := 0.0
+var _flash_was := false
 var _capturing := false
 var _mats := {}
 
@@ -59,6 +71,8 @@ func _ready() -> void:
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	models["trap"].rotation.x = 0.9
 	_add_hands()
+	lamp = _lamp_model()
+	vm.add_child(lamp)
 	for mi in vm.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).layers = 2
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -210,12 +224,15 @@ func _process(dt: float) -> void:
 			if reloading > 0.0:
 				reloading -= dt
 				if reloading <= 0.0:
-					var n := mini(5 - mag, reserve)
-					mag += n
+					var n := mini(5, reserve) # volles Magazin aus dem Vorrat
+					mag = n
 					reserve -= n
-					Sfx.clack()
-			elif gact and Input.is_action_just_pressed("reload") and mag < 5 and reserve > 0:
-				_start_reload()
+					Sfx.bolt()
+			elif gact and Input.is_action_just_pressed("reload"):
+				if mag < 5 and reserve > 0:
+					_start_reload()
+				elif G.hud:
+					G.hud.peek("bar", 2.5) # Magazin voll oder nichts mehr da: Munition kurz zeigen
 			elif lmb_hit and cool <= 0.0:
 				if mag > 0:
 					fire()
@@ -256,13 +273,22 @@ func _process(dt: float) -> void:
 	muzzle_light.light_energy = maxf(0.0, muzzle_light.light_energy - dt * 60.0)
 	_update_interact(act)
 	_update_placed(dt)
+	_update_dropped(dt)
 	_update_flares(dt)
 	_update_viewmodel(dt)
 
+## Magazin wechseln: das alte fällt heraus – mit allen Patronen, die noch darin sind (frühes Nachladen verschwendet Munition)
 func _start_reload() -> void:
-	reloading = 2.0
-	for i in mini(5 - mag, reserve):
-		get_tree().create_timer(0.35 + i * 0.3).timeout.connect(Sfx.clack)
+	reloading = RELOAD_S
+	_mag_out = false
+	if mag > 0:
+		G.stats["wasted"] = int(G.stats.get("wasted", 0)) + mag
+		if not _told_waste and G.hud:
+			_told_waste = true
+			G.hud.say(G.L("Das Magazin war noch nicht leer. Die Patronen darin sind weg.", "That magazine wasn't empty. The rounds in it are gone."))
+	mag = 0
+	get_tree().create_timer(0.2).timeout.connect(Sfx.clack) # Magazin raus
+	get_tree().create_timer(1.35).timeout.connect(Sfx.clack) # neues rein
 
 # ---------------- Gewehr ----------------
 func fire() -> void:
@@ -724,12 +750,30 @@ func _update_viewmodel(dt: float) -> void:
 	if id == "rifle":
 		var rl := 1.0 if reloading > 0.0 else 0.0
 		m.rotation = m.rotation.lerp(Vector3(recoil * 0.12 + rl * 0.15, rl * 0.25, rl * 0.7), minf(1.0, dt * 10.0))
+		# Magazinwechsel: altes rutscht heraus und fällt (_drop_mag), neues kommt von unten
+		var mg: Node3D = m.get_meta("mag")
+		if reloading > 0.0:
+			var ph := RELOAD_S - reloading
+			var y := -0.3
+			if ph < 0.3:
+				y = -ph / 0.3 * 0.08
+			elif ph >= 1.1:
+				y = -0.08 * (1.0 - clampf((ph - 1.1) / 0.3, 0.0, 1.0))
+			mg.position = MAG_POS + Vector3(0, y, 0)
+			mg.visible = ph < 0.3 or ph >= 1.1
+			if ph >= 0.3 and not _mag_out:
+				_mag_out = true
+				_drop_mag()
+		else:
+			mg.position = MAG_POS
+			mg.visible = true
 	elif id == "knocker":
 		m.rotation.x = -0.4 - use_anim * 1.2
 	elif id == "flare":
 		m.rotation.x = 1.1 - use_anim * 1.5
 	_update_arms()
 	vm_fill.light_energy = lerpf(vm_fill.light_energy, 0.45 if G.player.flash_on else 0.0, minf(1.0, dt * 10.0))
+	_update_lamp(dt)
 
 
 # ---------------- Hände ----------------
@@ -771,6 +815,8 @@ func _add_hands() -> void:
 ## Unterarme vom Handgelenk schräg nach hinten unten zum (unsichtbaren) Ellbogen ausrichten
 func _update_arms() -> void:
 	var pair: Array = _hands.get(slot_id(), [null, null])
+	if pair[1] == null and lamp and lamp.visible and lamp_hand.visible: # linke Hand hält die Lampe
+		pair = [pair[0], lamp_hand]
 	for i in 2:
 		var h: Node3D = pair[i]
 		var a := _arms[i]
@@ -864,10 +910,15 @@ func _rifle_model() -> Node3D:
 	_vmi(g, Fauna.loft([Vector3(0, -0.02, 0.03), Vector3(0, -0.06, 0.05), Vector3(0, -0.095, 0.075)], [0.019, 0.018, 0.017], [0.024, 0.022, 0.02], [W2, W2, Wd], [W2, Wd, Wd], 10, 6), wood)
 	_vmi(g, Fauna.loft([Vector3(0, 0.012, 0.22), Vector3(0, 0.02, 0.17), Vector3(0, 0.012, 0.12)], [0.019, 0.02, 0.016], [0.012, 0.016, 0.008], [W1, W1, W1], [W1, W1, W1], 10, 7), wood)
 	_bx(g, Vector3(0.048, 0.12, 0.018), rubber, Vector3(0, -0.035, 0.31))
-	# Systemhülse, Magazinboden, Abzug
+	# Systemhülse, Wechselmagazin (fällt beim Nachladen heraus, Meta "mag"), Abzug
 	_tube(g, 0.019, 0.019, 0.3, metal, Vector3(0, 0.018, -0.17), 14)
 	_tube(g, 0.016, 0.019, 0.03, metal, Vector3(0, 0.018, -0.005), 14)
-	_bx(g, Vector3(0.034, 0.008, 0.075), metal, Vector3(0, -0.055, -0.1))
+	var magn := Node3D.new()
+	magn.position = MAG_POS
+	g.add_child(magn)
+	_bx(magn, Vector3(0.03, 0.034, 0.07), _mat(Color(0.07, 0.07, 0.075)), Vector3(0, 0.003, 0))
+	_bx(magn, Vector3(0.034, 0.008, 0.075), metal, Vector3(0, -0.016, 0))
+	g.set_meta("mag", magn)
 	var guard := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.019
@@ -1028,3 +1079,133 @@ func _knocker_model() -> Node3D:
 	var g := Node3D.new()
 	_tube(g, 0.025, 0.035, 0.55, _mat(Color(0.42, 0.29, 0.17)), Vector3.ZERO, 7)
 	return g
+
+# ---------------- Taschenlampe (Batterieanzeige am Gerät statt Balken) ----------------
+## Stablampe mit vier LEDs oben am Griff. Am Gewehr sitzt sie links am Vorderschaft, bei einhändigen Dingen
+## hält sie die linke Hand; bei Kamera, Wildkamera und Fernglas (beide Hände belegt) ist sie nicht zu sehen.
+func _lamp_model() -> Node3D:
+	var g := Node3D.new()
+	var body := _mat(Color(0.2, 0.2, 0.22))
+	var rubber := _mat(Color(0.05, 0.05, 0.05))
+	_tube(g, 0.016, 0.016, 0.13, body, Vector3(0, 0, 0.02), 10)
+	_tube(g, 0.017, 0.025, 0.04, body, Vector3(0, 0, -0.065), 12) # Kopf, vorn breit
+	_tube(g, 0.018, 0.018, 0.014, rubber, Vector3(0, 0, 0.09), 10)
+	lamp_tail = StandardMaterial3D.new() # Ladeanzeige hinten (zeigt zur Kamera): grün, gelb, rot, blinkt fast leer
+	lamp_tail.albedo_color = Color(0.04, 0.05, 0.04)
+	lamp_tail.emission_enabled = true
+	_tube(g, 0.013, 0.013, 0.004, lamp_tail, Vector3(0, 0, 0.0985), 12)
+	lamp_lens = StandardMaterial3D.new()
+	lamp_lens.albedo_color = Color(0.55, 0.55, 0.5)
+	lamp_lens.emission_enabled = true
+	lamp_lens.emission = Color(1.0, 0.95, 0.8)
+	_tube(g, 0.022, 0.022, 0.004, lamp_lens, Vector3(0, 0, -0.087), 12)
+	_bx(g, Vector3(0.014, 0.006, 0.07), rubber, Vector3(0, 0.016, 0.04)) # Leiste für die LEDs
+	for i in 4:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.04, 0.05, 0.04)
+		m.emission_enabled = true
+		lamp_leds.append(m)
+		_bx(g, Vector3(0.01, 0.006, 0.012), m, Vector3(0, 0.0185, 0.066 - i * 0.017))
+	lamp_hand = Hands.make(-1.0, 1.5, 0.8)
+	lamp_hand.position = Vector3(-0.028, 0.035, -0.035) # greift vorn am Kopf, die LEDs hinten bleiben frei
+	lamp_hand.rotation = Vector3(-PI / 2, 0, 0)
+	g.add_child(lamp_hand)
+	return g
+
+## Halterung je Gegenstand, LEDs nach Batteriestand (grün/gelb/rot, unter 10 % blinkt die letzte), Lichtkegel kommt aus der Lampe
+func _update_lamp(dt: float) -> void:
+	var p = G.player
+	var id := slot_id()
+	if p.flash_on != _flash_was:
+		_flash_was = p.flash_on
+		_gauge_t = 2.5 # nach dem Schalten zeigt die Lampe kurz den Stand, auch beim Ausschalten
+	_gauge_t = maxf(0.0, _gauge_t - dt)
+	var on_rifle := id == "rifle"
+	var held := id in ["flare", "knocker", "bait", "trap", "lure"]
+	lamp.visible = vm.visible and (on_rifle or held)
+	if on_rifle:
+		var rm: Node3D = models["rifle"]
+		if lamp.get_parent() != rm:
+			lamp.reparent(rm, false)
+		lamp.position = Vector3(-0.047, 0.05, -0.19) # links an der Zielfernrohr-Montage
+		lamp.rotation = Vector3(0, 0, 0.6) # LEDs zur Kamera gedreht
+		lamp.scale = Vector3.ONE / rm.scale.x
+		lamp_hand.visible = false
+	else:
+		if lamp.get_parent() != vm:
+			lamp.reparent(vm, false)
+		var t := Vector3(-0.15, -0.2, -0.4) + Vector3(0, -swap * 0.3, 0)
+		lamp.position = lamp.position.lerp(t, minf(1.0, dt * 14.0)) if lamp.position.distance_to(t) < 0.3 else t
+		lamp.rotation = Vector3(0.12, 0.18, -0.45) # leicht zur Mitte, LEDs zur Kamera
+		lamp.scale = Vector3.ONE
+		lamp_hand.visible = true
+	var lit: bool = p.flash_on or _gauge_t > 0.0
+	var b: float = p.battery
+	var n := int(ceil(b / 25.0)) if lit else 0
+	var c := Color(0.08, 0.55, 0.1) if b > 50.0 else (Color(0.85, 0.6, 0.04) if b > 25.0 else Color(0.8, 0.05, 0.03))
+	if b < 10.0 and fmod(G.clock, 0.8) < 0.4:
+		n = 0
+	for i in 4:
+		var m: StandardMaterial3D = lamp_leds[i]
+		var on := i < n
+		m.albedo_color = c if on else Color(0.04, 0.05, 0.04)
+		m.emission = c if on else Color.BLACK
+		m.emission_energy_multiplier = 0.55 if on else 0.0 # mehr überstrahlt zu Weiß, dann ist die Farbe weg
+	lamp_lens.emission_energy_multiplier = 3.0 if p.flash_on else 0.0
+	var any := n > 0
+	lamp_tail.albedo_color = c if any else Color(0.04, 0.05, 0.04)
+	lamp_tail.emission = c if any else Color.BLACK
+	lamp_tail.emission_energy_multiplier = 0.55 if any else 0.0
+	# Lichtkegel aus der Lampe (Ego-Modelle sind vom Licht ausgenommen, Ebene 2)
+	var fl: SpotLight3D = p.flash
+	if lamp.visible:
+		fl.global_position = lamp.to_global(Vector3(0, 0, -0.1))
+	else:
+		fl.position = Vector3(0.18, -0.22, -0.2)
+
+# ---------------- herausgefallene Magazine ----------------
+func _drop_mag() -> void:
+	var src: Node3D = models["rifle"].get_meta("mag")
+	var m := Node3D.new()
+	for c in src.get_children():
+		var mi := (c as MeshInstance3D).duplicate() as MeshInstance3D
+		mi.layers = 1
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		m.add_child(mi)
+	G.world.add_child(m)
+	m.global_transform = src.global_transform
+	m.scale = Vector3.ONE * 0.85
+	var p = G.player
+	var side: Vector3 = p.global_transform.basis.x
+	var fwd: Vector3 = -p.global_transform.basis.z # weggeworfen: die linke Hand wirft es nach vorn links
+	dropped.append({"node": m, "vel": p.velocity * 0.6 + fwd * 1.9 + Vector3.UP * 0.8 - side * 1.1, "spin": Vector3(randf_range(-6, 6), randf_range(-4, 4), randf_range(-6, 6)), "life": 120.0, "rest": false})
+	while dropped.size() > 8:
+		var o: Dictionary = dropped.pop_front()
+		o["node"].queue_free()
+
+func _update_dropped(dt: float) -> void:
+	for o in dropped.duplicate():
+		var n: Node3D = o["node"]
+		o["life"] -= dt
+		if o["life"] <= 0.0 or not is_instance_valid(n):
+			if is_instance_valid(n):
+				n.queue_free()
+			dropped.erase(o)
+			continue
+		if o["rest"]:
+			continue
+		var v: Vector3 = o["vel"]
+		v.y -= 9.8 * dt
+		o["vel"] = v
+		var to := n.global_position + v * dt
+		var q := PhysicsRayQueryParameters3D.create(n.global_position + Vector3.UP * 0.05, to - Vector3.UP * 0.02, 1, [G.player.get_rid()])
+		var hit := n.get_world_3d().direct_space_state.intersect_ray(q)
+		var gy := Terrain.height_at(to.x, to.z)
+		if hit or to.y <= gy + 0.015:
+			to = (hit["position"] if hit else Vector3(to.x, gy, to.z)) + Vector3.UP * 0.015
+			o["rest"] = true
+			n.rotation = Vector3(0, n.rotation.y, PI * 0.5 * (1.0 if randf() < 0.5 else -1.0)) # liegt auf der Seite
+			Sfx.play3d("place", to, -6.0, randf_range(0.75, 0.9), 25.0, 2.0)
+		else:
+			n.rotation += o["spin"] * dt
+		n.global_position = to

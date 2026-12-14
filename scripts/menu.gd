@@ -300,6 +300,11 @@ func show_settings(back: String) -> void:
 	cap.button_pressed = G.settings["captions"]
 	cap.toggled.connect(func(on): G.settings["captions"] = on)
 	box.add_child(cap)
+	var hc := CheckButton.new()
+	hc.text = G.L("Klassische Anzeige (Balken, Uhr, Aufgabe immer sichtbar)", "Classic HUD (bars, clock, task always visible)")
+	hc.button_pressed = bool(G.settings.get("hud_classic", false))
+	hc.toggled.connect(func(on): G.settings["hud_classic"] = on)
+	box.add_child(hc)
 	if G.dev_allowed(): # im Release-Export gesperrt
 		var dv := CheckButton.new()
 		dv.text = G.L("Entwicklermodus (F9)", "Developer mode (F9)")

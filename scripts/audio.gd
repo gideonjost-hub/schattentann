@@ -8,7 +8,7 @@ const RATE := 22050
 ## assets/sounds/<name>.wav (Schleifen) bzw. <name>_<n>.wav (Varianten), Schritte in assets/sounds/steps/.
 ## Fehlt eine Datei, bleibt der synthetische Ton.
 const SND := "res://assets/sounds/"
-const REC_LOOPS := ["wind", "wind_storm", "rain", "crickets", "birds_amb", "fire", "lake", "engine", "generator", "rain_roof"]
+const REC_LOOPS := ["wind", "wind_storm", "rain", "crickets", "birds_amb", "fire", "lake", "engine", "generator", "rain_roof", "pant"]
 const REC_SHOTS := ["caw", "snap", "knock", "gunshot", "owl", "wings", "thunder", "wolf_howl", "wolves", "crash", "bolt", "squelch",
 	"scream", "deer_bark", "grunt", "squeal", "wood_bang", "whoosh", "impact", "reload", "clack", "dry", "shutter", "flare", "trap",
 	"place", "heart", "hurt", "click", "gen_start", "gen_stop", "door_open", "door_close", "door_bolt", "tire", "hooves",
@@ -549,6 +549,12 @@ func update_ambience(night: float, in_cabin: bool) -> void:
 	var c := loop("crickets", -60.0)
 	var cdb := -18.0 if rec.has("crickets") else -24.0
 	c.volume_db = lerpf(-60.0, cdb, smoothstep(0.3, 0.8, night) * (1.0 - 0.6 * wet)) + hush + inside * 0.5 + trim("crickets")
+	# Spieler außer Atem (player.exhaust): Schnaufen, schneller und lauter je erschöpfter; trocken über den Schritte-Bus
+	if rec.has("pant") and G.player:
+		var k: float = 0.0 if G.paused or G.over else float(G.player.exhaust)
+		var ps := loop("pant", -60.0, "Steps")
+		ps.volume_db = linear_to_db(maxf(smoothstep(0.05, 0.7, k), 0.001)) - 9.0 + trim("pant")
+		ps.pitch_scale = lerpf(0.86, 1.06, k)
 
 func _fade(sname: String, k: float, db: float) -> void:
 	loop(sname, -60.0).volume_db = db + linear_to_db(maxf(k, 0.001)) + trim(sname)
@@ -781,15 +787,19 @@ var _hush_t := 0.0
 func hush(sec := 8.0) -> void: _hush_t = sec
 
 ## Herzschlag 0..1 (aus der Nähe der Kreatur), Vögel bei Tag, Eulen bei Nacht
-var heart := 0.0
+var heart := 0.0 # Anspannung (creature.gd setzt sie jedes Bild)
+var heart_hp := 0.0 # wenig Leben (hud.gd)
 var _heart_t := 0.0
+var beat_at := -99.0 # Zeitpunkt des letzten Herzschlags (Bildfilter pulsiert mit)
 func _process(dt: float) -> void:
 	_hush_t = maxf(0.0, _hush_t - dt)
-	if heart > 0.05 and G.running and not G.paused:
+	var hk := maxf(heart, heart_hp)
+	if hk > 0.05 and G.running and not G.paused:
 		_heart_t -= dt
 		if _heart_t <= 0.0:
-			_heart_t = lerpf(1.0, 0.42, heart)
-			play2d("heart", lerpf(-22.0, -8.0, heart), 1.0, "Master")
+			_heart_t = lerpf(1.0, 0.42, hk)
+			play2d("heart", lerpf(-22.0, -8.0, hk), 1.0, "Master")
+			beat_at = G.clock
 	if not G.running or G.paused or G.player == null or _hush_t > 0.0:
 		return
 	var night: float = G.night_factor()

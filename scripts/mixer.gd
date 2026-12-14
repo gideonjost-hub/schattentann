@@ -17,7 +17,7 @@ const GROUPS := [
 	["Welt", ["snap", "crash", "knock", "wood_bang", "whoosh", "impact", "tire"]],
 	["Camp", ["generator", "gen_start", "gen_stop", "door_open", "door_close", "door_bolt"]],
 	["Schritte", ["step_grass", "step_leaves", "step_gravel", "step_wood", "step_water"]],
-	["Spieler und Ausrüstung", ["gunshot", "bullet_hit", "bodyfall", "bolt", "reload", "clack", "dry", "shutter", "flare", "trap", "place", "heart", "hurt", "sting"]],
+	["Spieler und Ausrüstung", ["pant", "gunshot", "bullet_hit", "bodyfall", "bolt", "reload", "clack", "dry", "shutter", "flare", "trap", "place", "heart", "hurt", "sting"]],
 	["Funk und Oberfläche", ["squelch", "voice", "beep", "click"]],
 ]
 const NAMES := {
@@ -34,7 +34,7 @@ const NAMES := {
 	"wood_bang": "Holzschlag", "whoosh": "Luftzug", "impact": "Aufprall", "step_grass": "Gras", "step_leaves": "Laub (Wald)",
 	"step_gravel": "Weg/Kies", "step_wood": "Holz (Bauwagen, Hochsitz)", "step_water": "Wasser", "gunshot": "Schuss", "bolt": "Repetieren",
 	"reload": "Nachladen", "clack": "Patrone/Klacken", "dry": "Leerklick", "shutter": "Kamera-Auslöser", "flare": "Leuchtfackel",
-	"trap": "Falle schnappt", "place": "Ablegen", "heart": "Herzschlag", "hurt": "Verletzt", "sting": "Schreck-Akzent",
+	"trap": "Falle schnappt", "place": "Ablegen", "heart": "Herzschlag", "pant": "Schnaufen (außer Atem)", "hurt": "Verletzt", "sting": "Schreck-Akzent",
 	"squelch": "Funkrauschen", "voice": "Funkstimme", "beep": "Piepen", "click": "Klick (Menü)",
 }
 ## Lautstärke, mit der das Spiel den Ton etwa spielt (aus der Nähe), fürs Probehören
@@ -45,7 +45,7 @@ const BASE := {
 	"bullet_hit": 0.0, "bodyfall": -2.0, "scream": 4.0, "deer_bark": -4.0, "grunt": -8.0, "squeal": -4.0, "owl": -6.0, "caw": -2.0, "wings": -4.0, "wolves": -2.0, "wolf_howl": 0.0, "growl": 0.0, "howl": 2.0,
 	"roar": 4.0, "breath": -2.0, "thump": -4.0, "pain": 2.0, "death": 4.0, "eat": -2.0, "swipe": 0.0, "ghost": -4.0, "snap": -4.0, "crash": 0.0,
 	"knock": 0.0, "wood_bang": 4.0, "gunshot": 2.0, "bolt": -6.0, "reload": -6.0, "clack": -6.0, "dry": -6.0, "shutter": -6.0,
-	"flare": -6.0, "place": -8.0, "heart": -12.0, "hurt": -6.0, "sting": -8.0, "squelch": -12.0, "voice": -10.0, "beep": -14.0,
+	"flare": -6.0, "place": -8.0, "heart": -12.0, "pant": -9.0, "hurt": -6.0, "sting": -8.0, "squelch": -12.0, "voice": -10.0, "beep": -14.0,
 	"click": -8.0, "step_grass": -14.0, "step_leaves": -14.0, "step_gravel": -14.0, "step_wood": -14.0, "step_water": -14.0,
 }
 

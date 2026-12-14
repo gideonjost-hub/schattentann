@@ -14,6 +14,10 @@ uniform vec3 pal[48]; // feste Farbpalette (sRGB)
 uniform int pal_n = 0;
 uniform float pal_dither = 0.12; // Stärke der Rasterpunkte zwischen den Palettenfarben
 uniform float gamma = 1.0; // Helligkeit aus den Einstellungen (1 = wie gedacht, größer = hellere Schatten)
+// Zustand des Spielers statt Balken (hud.gd): Erschöpfung = Schwärze von außen, Blut = roter Rand, wenig Leben = blasse Farben
+uniform float tired = 0.0;
+uniform float hurt = 0.0;
+uniform float pale = 0.0;
 
 void fragment() {
 	vec2 cell = floor(FRAGCOORD.xy / max(pixel, 1.0));
@@ -27,6 +31,20 @@ void fragment() {
 	// Vignette (oval, weich)
 	vec2 d = (uv - 0.5) * vec2(1.0, 0.82);
 	col *= mix(1.0, smoothstep(0.85, 0.2, length(d) * 1.25), vignette);
+	// Spielerzustand: läuft vor der Palette, damit Ränder als grobe Pixel mit Raster erscheinen
+	float rr = length(d) * 1.25; // 0 Mitte .. ~0.8 Ecken
+	if (pale > 0.0) {
+		col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), pale);
+	}
+	if (hurt > 0.0) {
+		float e = smoothstep(0.6 - 0.32 * hurt, 0.86 - 0.16 * hurt, rr);
+		col = mix(col, vec3(0.55, 0.07, 0.05) * (0.7 + 0.3 * l), e * min(1.0, hurt * 1.6));
+	}
+	if (tired > 0.0) {
+		float e = smoothstep(0.78 - 0.52 * tired, 0.98 - 0.3 * tired, rr);
+		col *= 1.0 - e * min(1.0, tired * 1.5);
+		col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), tired * 0.35);
+	}
 	// Filmkorn
 	if (grain > 0.0) {
 		float h = fract(sin(dot(floor(FRAGCOORD.xy) + fract(time) * 91.7, vec2(12.9898, 78.233))) * 43758.5453);

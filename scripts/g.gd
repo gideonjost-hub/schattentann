@@ -44,7 +44,8 @@ const SETTINGS_PATH := "user://settings.cfg"
 ## Grafikwerte (scripts/look.gd, Look.V), gesetzt in main._ready
 var look := {}
 var settings := {"sens": 1.0, "fov": 72.0, "invert_y": false, "captions": true, "quality": "mittel", "lang": "de", "fullscreen": false,
-	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7, "dev": false, "keys": {}, "ui_scale": 0, "brightness": 1.0, "vsync": true, "show_fps": false, "cap_default_on": true}
+	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7, "dev": false, "keys": {}, "ui_scale": 0, "brightness": 1.0, "vsync": true, "show_fps": false, "cap_default_on": true,
+	"hud_classic": false}
 
 # ---------- Systeme (werden von main.gd gesetzt) ----------
 var main: Node3D

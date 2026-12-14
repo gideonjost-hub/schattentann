@@ -101,6 +101,7 @@ Alle CC0 1.0. Freesound-Aufnahmen als Vorschau-MP3 (128 kbit/s) von der Seite ge
 | `pain_1..3.wav` | Biest getroffen | „Creature Reeling From an Attack“ von LucasDuff, https://freesound.org/s/673811/ (0,8× tiefer) |
 | `death.wav` | Todesschrei des Biests | „dyingBeast“ von QuantumFellow, https://freesound.org/s/734841/ (0,72× tiefer) |
 | `eat_1..3.wav` | Biest frisst | „Eating Juicy Meat.wav“ von ProductionNow, https://freesound.org/s/234237/ (0,85× tiefer) |
+| `pant.wav` | Schnaufen außer Atem (Schleife) | „Male_Breath_Fast_Loop_Stereo.wav“ von Nox_Sound, https://freesound.org/s/554907/ (Schleife 4,15 s geschnitten) |
 | `steps/grass_1..6.wav` | Schritte Gras | „Fantozzi’s Footsteps (Grass/Sand & Stone)“, https://opengameart.org/content/fantozzis-footsteps-grasssand-stone (Aufnahmen von Fantozzi, Freesound-Paket 10338), Dateien `Fantozzi-Sand{L,R}{1..3}` |
 | `steps/gravel_1..6.wav` | Schritte Weg/Kies | „42 Snow and Gravel Footsteps“ von Corsica_S, ausgeschnitten von Iwan Gabovitch, https://opengameart.org/content/42-snow-and-gravel-footsteps, Dateien `…gravel_and_ice_05/07/09/11/13/22` |
 | `steps/leaves_1..8.wav` | Schritte Laub (Wald) | „Forest dry leaves walk.“ von rempen, https://freesound.org/s/274833/ |

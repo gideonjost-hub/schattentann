@@ -15,6 +15,7 @@ var pitch := 0.0
 var hp := 100.0
 var stamina := 100.0
 var winded := false # leer gerannt, Sprint gesperrt bis 25 %
+var exhaust := 0.0 # 0..1 außer Atem: schweres Atmen (audio.gd) und Schwärze am Blickrand (hud.gd), statt Ausdauer-Balken
 var battery := 100.0
 var flash_on := false
 var crouching := false
@@ -224,6 +225,11 @@ func _process(dt: float) -> void:
 	# Erholung: im Bauwagen oder am brennenden Lagerfeuer langsam bis 60 (~20 Gesundheit pro Minute), nicht direkt nach Treffern
 	if not G.paused and hp > 0.0 and hp < REGEN_MAX and G.clock - last_hurt > 20.0 and (in_cabin or (in_camp and G.camp and G.camp.fuel > 0.0)):
 		hp = minf(REGEN_MAX, hp + dt * 0.35)
+	# außer Atem: steigt schnell, klingt nach dem Rennen langsam ab (man schnauft noch eine Weile)
+	var ex_t := clampf((45.0 - stamina) / 45.0, 0.0, 1.0)
+	if winded:
+		ex_t = maxf(ex_t, 0.8)
+	exhaust = lerpf(exhaust, ex_t, minf(1.0, dt * (2.5 if ex_t > exhaust else 0.3)))
 	eye = lerpf(eye, EYE_CROUCH if crouching else EYE, minf(1.0, dt * 8.0))
 	shake = maxf(0.0, shake - dt * 1.6)
 	flinch = flinch.lerp(Vector2.ZERO, minf(1.0, dt * 5.0))
@@ -239,12 +245,7 @@ func _process(dt: float) -> void:
 
 	# Taschenlampe: Batterie, Flackern bei wenig Strom, Abdunkeln bei nahen Flächen
 	if flash_on:
-		var before := battery
 		battery = maxf(0.0, battery - dt * 0.12)
-		if before >= 20.0 and battery < 20.0:
-			G.note(G.L("Batterie bei 20 %. Neue gibt es an der Kiste im Camp.", "Battery at 20 %. New ones are in the crate at camp."), 5)
-		if before >= 5.0 and battery < 5.0:
-			G.note(G.L("Batterie fast leer – die Lampe flackert gleich.", "Battery almost empty – the lamp is about to flicker."), 5, true)
 		if battery <= 0.0:
 			flash_on = false
 			G.note(G.L("Die Batterie ist leer.", "The battery is dead."))
