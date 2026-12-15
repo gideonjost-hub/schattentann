@@ -29,6 +29,8 @@ func _ready() -> void:
 		args = {"mute": "1"} if args.has("mute") else {}
 	# Testläufe (Bilder, Selbsttest) ohne Ton
 	AudioServer.set_bus_mute(0, args.has("mute") or args.has("shot") or args.has("selftest"))
+	if args.has("title"): # --title=<0-4>: Titel-Variante (footage.gd), nur für diesen Start
+		G.settings["title_style"] = int(args["title"])
 	G.main = self
 	G.look = Look.V # Grafikwerte (Retro-Stil), vor allem anderen
 	var style: Node = preload("res://scripts/style.gd").new() # vor allem anderen: sieht jeden neuen Mesh-Knoten
@@ -141,7 +143,9 @@ func _ready() -> void:
 					for m in ["Es schleicht dir nach (32 m)", "-24 Gesundheit (Das Biest)", "Treffer: Brust (-30)", "Die Kreatur erreicht Phase 2", "Das Feuer ist erloschen"]:
 						G.runlog.add("enc" if m.begins_with("Es") else ("hurt" if m.begins_with("-") else ("hit" if m.begins_with("Tr") else ("phase" if m.begins_with("Die") else "fire"))), m, 20)
 					G.menu.show_end(false, "death")
-				_: G.menu.show_title()
+				_:
+					_title_scene(G.menu.title_style())
+					G.menu.show_title()
 		return
 	if not G.pending_load.is_empty():
 		var d: Dictionary = G.pending_load
@@ -155,11 +159,61 @@ func _ready() -> void:
 		start_game(false)
 		G.menu.show_mixer("pause")
 	else:
-		# Titelbild: Abenddämmerung am Lagerfeuer, Spiel steht still
-		G.time = 19.6
-		player.spawn(Vector3(G.CAMP.x + 6.0, 0, G.CAMP.y + 7.0), 40.0)
-		player.pitch = -0.08
+		_title_scene(G.menu.title_style())
 		G.menu.show_title()
+
+## Titelszene je Variante (footage.gd): Uhrzeit, Standort beim Camp, Blickrichtung; bei den Found-Footage-Varianten
+## steht das Biest irgendwo im Bild (Entfernung, seitlicher Versatz, Haltung). Das Spiel steht still.
+const TITLE_SCENES := [
+	{"time": 19.6, "at": Vector2(6, 7), "yaw": 0.0, "pitch": 0.0}, # klassisch: Abenddämmerung am Lagerfeuer
+	{"time": 19.0, "at": Vector2(0, 0), "yaw": 180.0, "pitch": 0.02, "cr": 15.0, "side": 4.5, "pose": "watch"}, # VHS: Abend, Biest am Waldrand
+	{"time": 1.5, "at": Vector2(0, 0), "yaw": 185.0, "pitch": 0.0, "cr": 12.0, "side": 3.0, "pose": "peer", "flash": true}, # Nachtsicht: Lampe als Infrarotstrahler
+	{"time": 2.5, "at": Vector2(0, 8), "yaw": 180.0, "pitch": 0.06, "cr": 7.0, "side": 2.5, "pose": "walk", "cyaw": 80.0, "low": 0.9, "flash": true}, # Wildkamera: tief, Blitz, läuft quer durchs Bild
+	{"time": 15.5, "at": Vector2(0, 0), "yaw": 240.0, "pitch": 0.0, "cr": 18.0, "side": 16.0, "pose": "watch"}, # 16 mm: vor den dunklen Fichten (hell vor Nebel verschwindet es): Tag, Waldrand
+]
+
+func _title_scene(st: int) -> void:
+	var player = G.player
+	var sc: Dictionary = TITLE_SCENES[clampi(st, 0, TITLE_SCENES.size() - 1)]
+	sc = sc.duplicate()
+	for k in ["time", "yaw", "pitch", "cr", "side", "cyaw"]: # Testbilder: --t<name>=<wert> überschreibt die Szene
+		if args.has("t" + k):
+			sc[k] = float(args["t" + k])
+	if args.has("tat"):
+		var ta := str(args["tat"]).split(",")
+		sc["at"] = Vector2(float(ta[0]), float(ta[1]))
+	if args.has("tpose"):
+		sc["pose"] = str(args["tpose"])
+	G.time = float(sc["time"])
+	var at: Vector2 = sc["at"]
+	player.spawn(Vector3(G.CAMP.x + at.x, 0, G.CAMP.y + at.y), float(sc["yaw"]))
+	player.pitch = float(sc["pitch"])
+	player.rotation = Vector3(0, player.yaw, 0) # der Spieler dreht sich sonst erst, wenn das Spiel läuft
+	player.head.rotation = Vector3(player.pitch, 0, 0)
+	if sc.has("low"): # Wildkamera: tief am Stamm
+		player.global_position.y -= float(sc["low"])
+	if sc.get("flash", false):
+		player.flash_on = true
+	if not sc.has("cr"):
+		return
+	var cr = G.creature
+	var yw: float = player.yaw
+	var fwd := Vector3(-sin(yw), 0, -cos(yw))
+	var right := Vector3(cos(yw), 0, -sin(yw))
+	var cp: Vector3 = (player.global_position as Vector3) + fwd * float(sc["cr"]) + right * float(sc.get("side", 0.0))
+	cr.global_position = Vector3(cp.x, Terrain.height_at(cp.x, cp.z), cp.z)
+	var to: Vector3 = player.global_position - cr.global_position
+	cr.heading = atan2(-to.x, -to.z) + deg_to_rad(float(sc.get("cyaw", 0.0)))
+	cr.rotation.y = cr.heading
+	cr.set_state("script", {"tense": true})
+	match str(sc["pose"]):
+		"walk": cr.hunch = 0.1
+		"peer": cr.peer = 1.0
+		"watch":
+			cr.hunch = 0.32
+			cr.peer = 0.5
+	for i in 8: # Haltung sofort einnehmen (das Spiel läuft auf dem Titel nicht)
+		cr.animate(0.25, true)
 
 var _last_day := 1
 var _gpu_sum := 0.0

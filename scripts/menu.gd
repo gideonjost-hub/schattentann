@@ -19,7 +19,9 @@ func _ready() -> void:
 	bg.color = Color(0.02, 0.025, 0.02, 0.72)
 	bg.theme = theme_ui
 	add_child(bg)
-	var center := CenterContainer.new()
+	footage = Footage.new()
+	add_child(footage)
+	center = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.add_child(center)
 	# Karte um den Inhalt
@@ -41,6 +43,9 @@ func _ready() -> void:
 	bg.visible = false
 
 var scroll: ScrollContainer
+var center: CenterContainer
+const Footage := preload("res://scripts/footage.gd")
+var footage: Footage # Found-Footage-Titel (Varianten)
 
 var card: PanelContainer
 var card_sb: StyleBoxFlat
@@ -119,6 +124,11 @@ func _open(sname: String) -> void:
 		_mixer = null
 		Sfx.stop_preview()
 	card_sb.bg_color.a = 0.9
+	# Titel-Variante zurücksetzen (nur der Titel selbst ist umgestaltet)
+	card.add_theme_stylebox_override("panel", card_sb)
+	bg.theme = theme_ui
+	center.anchor_right = 1.0
+	center.offset_right = 0.0
 
 func close() -> void:
 	bg.visible = false
@@ -128,13 +138,29 @@ func close() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # ---------------- Titel ----------------
+func title_style() -> int:
+	return clampi(int(G.settings.get("title_style", 0)), 0, Footage.COUNT - 1)
+
 func show_title() -> void:
 	_open("title")
-	bg.color = Color(0.01, 0.015, 0.01, 0.45)
-	card_sb.bg_color.a = 0.55 # Titel: Lagerfeuer-Szene soll durchscheinen
-	_gap(6)
-	_title("SCHATTENTANN" + (" – DEMO" if Platform.demo else ""), 64)
-	_text(G.L("Ein Wald. Eine Hütte. Etwas, das nachts näher kommt.", "A forest. A hut. Something that comes closer at night."), 18)
+	var st := title_style()
+	var first := box.get_child_count()
+	if st == 0:
+		footage.show_style(0)
+		bg.color = Color(0.01, 0.015, 0.01, 0.45)
+		card_sb.bg_color.a = 0.55 # Titel: Lagerfeuer-Szene soll durchscheinen
+		_gap(6)
+		_title("SCHATTENTANN" + (" – DEMO" if Platform.demo else ""), 64)
+		_text(G.L("Ein Wald. Eine Hütte. Etwas, das nachts näher kommt.", "A forest. A hut. Something that comes closer at night."), 18)
+	else: # Found-Footage: kein Kasten, Kamera-Einblendungen, Menü wie die Bedienung der Kamera
+		footage.show_style(st)
+		bg.color = Color(0, 0, 0, 0)
+		card.add_theme_stylebox_override("panel", footage.card_box())
+		bg.theme = footage.menu_theme()
+		if st != 4: # linke Bildhälfte
+			center.anchor_right = 0.55
+		footage.title_labels(box, Platform.demo)
+		first = box.get_child_count()
 	_gap(20)
 	var cont := _latest_slot()
 	if cont >= 0:
@@ -146,8 +172,18 @@ func show_title() -> void:
 		_set_lang("en" if G.lang == "de" else "de")
 		show_title())
 	_btn(G.L("Beenden", "Quit"), func(): get_tree().quit())
-	_gap(20)
-	_text(_key_help(), 14, Color(0.6, 0.58, 0.52))
+	if G.dev_allowed(): # Varianten vergleichen (lädt die Titelszene der nächsten Variante)
+		_btn(G.L("Titel-Variante: ", "Title style: ") + Footage.style_name(st) + "  ▸", func():
+			G.settings["title_style"] = (st + 1) % Footage.COUNT
+			G.save_settings()
+			G.main.to_title())
+	if st > 0:
+		for c in box.get_children().slice(first):
+			if c is Button:
+				footage.decorate(c)
+	if st == 0: # Found-Footage-Varianten: weniger Text
+		_gap(20)
+		_text(_key_help(), 14, Color(0.6, 0.58, 0.52))
 
 func _latest_slot() -> int:
 	var best := -1
@@ -520,6 +556,8 @@ func _process(_dt: float) -> void:
 		scroll.custom_minimum_size.y = minf(box.get_combined_minimum_size().y, avail)
 		# Rollbalken neben den Inhalt, nicht darüber
 		scroll.custom_minimum_size.x = box.get_combined_minimum_size().x + (18.0 if box.get_combined_minimum_size().y > avail else 0.0)
+	# Found-Footage-Ebene nur vor dem Spiel (Titel und die Seiten dahinter)
+	footage.visible = bg.visible and not G.running and footage.style > 0
 	# Titel/Ende: kein HUD, keine Ausrüstung im Bild
 	var show_hud: bool = G.running and not G.over and not (G.flow and G.flow.cine)
 	if G.hud and G.hud.root:
