@@ -1,6 +1,7 @@
 extends Node3D
 const SaveGame := preload("res://scripts/save.gd")
 const Look := preload("res://scripts/look.gd")
+const UI := preload("res://scripts/ui_style.gd")
 ## Einstieg: baut Welt, Camp, Spieler, Kreatur, HUD; Spielschleife (Zeit, Umgebung), Grafikstufen, Spielende.
 ## Testbilder per Kommandozeile:  Godot --path . -- --shot=C:/pfad/bild.png --time=22 --pos=x,z,yaw,pitch --frames=120 [--flash] [--creature=25]
 
@@ -31,6 +32,9 @@ func _ready() -> void:
 	AudioServer.set_bus_mute(0, args.has("mute") or args.has("shot") or args.has("selftest"))
 	if args.has("title"): # --title=<0-4>: Titel-Variante (footage.gd), nur für diesen Start
 		G.settings["title_style"] = int(args["title"])
+	if args.has("ui"): # --ui=<0-4>: Oberflächen-Stil (ui_style.gd), nur für diesen Start
+		G.settings["ui_style"] = int(args["ui"])
+	UI.apply(int(G.settings.get("ui_style", 0))) # vor HUD und Menü
 	G.main = self
 	G.look = Look.V # Grafikwerte (Retro-Stil), vor allem anderen
 	var style: Node = preload("res://scripts/style.gd").new() # vor allem anderen: sieht jeden neuen Mesh-Knoten

@@ -116,7 +116,7 @@ func _ready() -> void:
 	ph.alignment = BoxContainer.ALIGNMENT_CENTER
 	prompt_box.add_child(ph)
 	prompt_key = PanelContainer.new()
-	var ks := UI.box(UI.ACCENT, UI.INK, 7, 2, 3, 2.0)
+	var ks := UI.box(UI.SEL, UI.INK if UI.style == 0 else Color(0, 0, 0, 0), 7, 2, 3, 2.0)
 	ks.content_margin_left = 8
 	ks.content_margin_right = 8
 	prompt_key.add_theme_stylebox_override("panel", ks)
@@ -124,7 +124,7 @@ func _ready() -> void:
 	var kl := _label(Vector2.ZERO, 15, prompt_key)
 	prompt_key_label = kl
 	kl.text = "E"
-	kl.label_settings = UI.label_settings(15, UI.INK, 0, 0.8)
+	kl.label_settings = UI.label_settings(15, UI.SEL_TEXT, 0, 0.8)
 	kl.label_settings.shadow_color = Color(0, 0, 0, 0)
 	prompt = _label(Vector2.ZERO, 17, ph)
 	prompt_box.visible = false
@@ -165,7 +165,7 @@ func _label(pos: Vector2, size: int, parent: Node = null) -> Label:
 ## Halbtransparente Karte (wächst mit dem Inhalt)
 func _card(bg: Color, radius := 14) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UI.box(bg, Color(0.03, 0.03, 0.05, 0.9), radius, 3, 3, 8.0))
+	p.add_theme_stylebox_override("panel", UI.box(bg, UI.EDGE, radius, 3, 3, 8.0))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(p)
 	return p
@@ -176,14 +176,14 @@ func note(text: String, secs := 5.0, important := false) -> void:
 		note_log.pop_back()
 	# Meldung als Karte; wichtige mit orangem Rand
 	var l := PanelContainer.new()
-	var sb := UI.box(UI.CARD, UI.ORANGE if important else Color(0.03, 0.03, 0.05, 0.9), 12, 3, 3, 8.0)
+	var sb := UI.box(UI.CARD, UI.ORANGE if important else UI.EDGE, 12, 3, 3, 8.0)
 	if important:
 		sb.border_width_left = 8
 	l.add_theme_stylebox_override("panel", sb)
 	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tx := Label.new()
-	tx.label_settings = UI.label_settings(16, Color(1.0, 0.86, 0.55) if important else UI.PAPER, 4)
+	tx.label_settings = UI.label_settings(16, UI.WARN if important else UI.PAPER, 4)
 	tx.text = text
 	tx.autowrap_mode = TextServer.AUTOWRAP_WORD
 	tx.custom_minimum_size = Vector2(minf(560.0, 14.0 + text.length() * 8.6), 0)
@@ -224,7 +224,7 @@ func caption(sname: String, pos: Vector3, flat := false) -> void:
 	var dir := "" if flat else G.L("vorne", "front") if absf(ang) < 30.0 else (G.L("hinten", "behind") if absf(ang) > 150.0 else (G.L("links", "left") if ang > 0.0 else G.L("rechts", "right")))
 	var dist := "" if flat else G.L("nah", "near") if d.length() < 25.0 else ("" if d.length() < 90.0 else G.L("fern", "far"))
 	var l := PanelContainer.new()
-	l.add_theme_stylebox_override("panel", UI.box(Color(0.05, 0.05, 0.08, 0.7), Color(0, 0, 0, 0.0), 14, 0, 0, 6.0))
+	l.add_theme_stylebox_override("panel", UI.box(Color(UI.CARD.r, UI.CARD.g, UI.CARD.b, UI.CARD.a * 0.85), Color(0, 0, 0, 0.0), 14, 0, 0, 6.0))
 	l.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tx := Label.new()
@@ -246,7 +246,7 @@ func _update_fps() -> void:
 		if not on:
 			return
 		_fps_label = Label.new()
-		_fps_label.label_settings = UI.label_settings(16, UI.PAPER, 4)
+		_fps_label.label_settings = UI.over_settings(16)
 		_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_fps_label.text = "000 FPS"
 		root.add_child(_fps_label)
@@ -376,8 +376,8 @@ func _build_m2() -> void:
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 6)
 	root.add_child(bar)
-	_tile_off = UI.box(UI.CARD, Color(0.03, 0.03, 0.05, 0.9), 10, 3, 3, 4.0)
-	_tile_on = UI.box(UI.ACCENT, UI.INK, 10, 3, 5, 4.0)
+	_tile_off = UI.box(UI.CARD, UI.EDGE, 10, 3, 3, 4.0)
+	_tile_on = UI.box(UI.SEL, UI.INK if UI.style == 0 else UI.EDGE, 10, 3, 5, 4.0)
 	_tile_on.expand_margin_top = 6
 	for i in 9:
 		var tile := PanelContainer.new()
@@ -412,9 +412,9 @@ func _build_m2() -> void:
 	# Fenster (Funkgerät, Tagebuch, Notizbuch)
 	panel = PanelContainer.new()
 	_at(panel, 0.5, 0.5, -420, -320, 840, 640)
-	var sb := UI.box(Color(0.1, 0.11, 0.15, 0.96), UI.INK, 20, 4, 6, 22.0)
+	var sb := UI.box(UI.JOURNAL, UI.PANEL_EDGE, 20, 4, 6, 22.0)
 	sb.set_content_margin_all(26)
-	sb.shadow_color = Color(0, 0, 0, 0.4)
+	sb.shadow_color = Color(0, 0, 0, 0.4 if UI.SHADOW else 0.0)
 	sb.shadow_size = 12
 	sb.shadow_offset = Vector2(0, 6)
 	panel.add_theme_stylebox_override("panel", sb)
@@ -424,7 +424,7 @@ func _build_m2() -> void:
 	panel_text.add_theme_font_override("bold_font", UI.font(0.9))
 	panel_text.add_theme_font_size_override("normal_font_size", UI.fs(16))
 	panel_text.add_theme_font_size_override("bold_font_size", UI.fs(16))
-	panel_text.add_theme_color_override("default_color", Color(0.9, 0.87, 0.78))
+	panel_text.add_theme_color_override("default_color", UI.JTEXT)
 	panel.add_child(panel_text)
 	panel.visible = false
 	root.add_child(panel)
@@ -525,7 +525,7 @@ func close_overlay() -> void:
 
 func set_panel_text(bb: String) -> void:
 	panel_text.clear()
-	panel_text.append_text(bb.replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
+	panel_text.append_text(UI.bb(bb).replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not G.running or G.paused:
@@ -557,26 +557,26 @@ func _render_journal() -> void:
 	t += "[b]%s[/b] (%d)\n" % [G.L("Beweise", "Evidence"), G.evidence]
 	for e in G.evidence_log:
 		t += "+%d  %s  [color=#888]%s[/color]\n" % [e["points"], e["text"], G.fmt_time(e["time"])]
-	panel_text.append_text(t.replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
+	panel_text.append_text(UI.bb(t).replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
 	var shots: Array = []
 	if G.items:
 		shots = G.items.cam_shots + G.items.photos
 	if shots.size() > 0:
-		panel_text.append_text("\n[b]%s[/b]\n" % G.L("Fotos & Wildkamera-Aufnahmen", "Photos & trail camera pictures"))
+		panel_text.append_text(UI.bb("\n[b]%s[/b]\n" % G.L("Fotos & Wildkamera-Aufnahmen", "Photos & trail camera pictures")))
 		for s in shots.slice(0, 12):
 			panel_text.add_image(s["tex"], 240, 135)
-			panel_text.append_text("  [color=#aaa]%s[/color]\n" % s["label"])
+			panel_text.append_text(UI.bb("  [color=#aaa]%s[/color]\n" % s["label"]))
 	if say_log.size() > 0:
-		panel_text.append_text("\n[b]%s[/b]\n" % G.L("Gespräche und Gedanken", "Conversations and thoughts"))
+		panel_text.append_text(UI.bb("\n[b]%s[/b]\n" % G.L("Gespräche und Gedanken", "Conversations and thoughts")))
 		for s in say_log.slice(0, 30):
 			var w: String = s["who"]
 			var head := "George" if w in ["george", "fake"] else (G.L("Ich", "Me") if w == "me" else "")
 			var line: String = ("[b]%s:[/b] %s" % [head, s["text"]]) if head != "" else "[i]%s[/i]" % s["text"]
-			panel_text.append_text("[color=#999]%s[/color]  %s\n" % [G.fmt_time(s["time"]), line])
-	panel_text.append_text("\n[b]%s[/b]\n" % G.L("Meldungen", "Messages"))
+			panel_text.append_text(UI.bb("[color=#999]%s[/color]  %s\n" % [G.fmt_time(s["time"]), line]))
+	panel_text.append_text(UI.bb("\n[b]%s[/b]\n" % G.L("Meldungen", "Messages")))
 	for n in note_log.slice(0, 20):
-		panel_text.append_text("[color=#999]%s[/color]  %s\n" % [G.fmt_time(n["time"]), n["text"]])
-	panel_text.append_text("\n[color=#888]%s[/color]" % G.L("[Tab] oder [E] schließen", "[Tab] or [E] close"))
+		panel_text.append_text(UI.bb("[color=#999]%s[/color]  %s\n" % [G.fmt_time(n["time"]), n["text"]]))
+	panel_text.append_text(UI.bb("\n[color=#888]%s[/color]" % G.L("[Tab] oder [E] schließen", "[Tab] or [E] close")))
 
 # ---------------- Karte ----------------
 func _make_map_texture() -> ImageTexture:
@@ -672,8 +672,8 @@ func _update_m2() -> void:
 			l.text = "%d %s%s" % [i + 1, G.items.slot_name(i), (" " + cnt) if cnt != "" else ""]
 			all += "|" + cnt
 			var on: bool = i == G.items.sel
-			l.label_settings.font_color = UI.INK if on else UI.PAPER
-			l.label_settings.outline_size = 0 if on else 4
+			l.label_settings.font_color = UI.SEL_TEXT if on else UI.PAPER
+			l.label_settings.outline_size = 0 if on or not UI.OUTLINE else 4
 			l.label_settings.font_size = UI.fs(14 if on else 13)
 			item_tiles[i].add_theme_stylebox_override("panel", _tile_on if on else _tile_off)
 			item_tiles[i].modulate.a = 1.0 if on else 0.85
@@ -726,7 +726,7 @@ func _build_speech() -> void:
 	v.add_child(_say_text)
 	_say_box.visible = false
 	_stamp = Label.new()
-	_stamp.label_settings = UI.label_settings(34, UI.PAPER, 8, 0.8)
+	_stamp.label_settings = UI.over_settings(34, 0.8)
 	_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_at(_stamp, 0.5, 0.5, -400, -120, 800, 60)
 	_stamp.modulate.a = 0.0
@@ -759,15 +759,18 @@ func stamp(text: String, secs := 3.0) -> void:
 func _show_line(l: Dictionary) -> void:
 	var who: String = l["who"]
 	var radio := who in ["george", "fake"]
-	var bg := UI.PAPER if who == "" else (UI.TEAL.darkened(0.25) if radio else UI.CARD)
-	var sb := UI.box(Color(bg.r, bg.g, bg.b, 0.93 if who == "" else 0.9), UI.INK, 16 if who == "" else 12, 3, 3, 10.0)
+	var bg := UI.NOTE if who == "" else (UI.RADIO if radio else UI.CARD)
+	var a := (0.93 if who == "" else 0.9) if UI.style == 0 else bg.a
+	var sb := UI.box(Color(bg.r, bg.g, bg.b, a), UI.INK if UI.style == 0 else UI.EDGE, 16 if who == "" else 12, 3, 3, 10.0)
 	_say_box.add_theme_stylebox_override("panel", sb)
 	_say_head.visible = who != ""
 	_say_head.text = (G.L("GEORGE · FUNK", "GEORGE · RADIO") if radio else G.L("DU", "YOU"))
 	if who == "":
-		var ls := UI.label_settings(19, UI.INK, 0)
+		var free := UI.NOTE.a < 0.3 # Gedanke ohne Blase (Camcorder): Schrift braucht Kontur
+		var ls := UI.label_settings(19, UI.NOTE_TEXT, 2 if free else 0)
 		ls.font = UI.font_italic()
-		ls.shadow_color = Color(0, 0, 0, 0)
+		if not free:
+			ls.shadow_color = Color(0, 0, 0, 0)
 		_say_text.label_settings = ls
 		_say_text.text = l["text"]
 	else:

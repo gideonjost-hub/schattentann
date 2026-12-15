@@ -8,15 +8,17 @@ var box: VBoxContainer
 var screen := ""
 var _back := ""
 var theme_ui: Theme
+var _style_at_load := 0 # Oberflächen-Stil, mit dem das HUD gebaut wurde
 
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	G.menu = self
+	_style_at_load = UI.style
 	theme_ui = _make_theme()
 	bg = ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.02, 0.025, 0.02, 0.72)
+	bg.color = UI.scrim(0.72)
 	bg.theme = theme_ui
 	add_child(bg)
 	footage = Footage.new()
@@ -26,11 +28,7 @@ func _ready() -> void:
 	bg.add_child(center)
 	# Karte um den Inhalt
 	card = PanelContainer.new()
-	card_sb = UI.box(Color(0.09, 0.1, 0.14, 0.9), UI.INK, 24, 4, 7, 22.0)
-	card_sb.shadow_color = Color(0, 0, 0, 0.45)
-	card_sb.shadow_size = 18
-	card_sb.shadow_offset = Vector2(0, 8)
-	card.add_theme_stylebox_override("panel", card_sb)
+	_make_card_box()
 	center.add_child(card)
 	# lange Seiten (Einstellungen bei 720p) scrollen innerhalb der Karte
 	scroll = ScrollContainer.new()
@@ -56,6 +54,23 @@ var _mixer: Mixer
 func _make_theme() -> Theme:
 	return UI.menu_theme()
 
+## Menükarte im aktuellen Oberflächen-Stil
+func _make_card_box() -> void:
+	card_sb = UI.box(UI.PANEL, UI.PANEL_EDGE, 24, 4, 7, 22.0)
+	card_sb.shadow_color = Color(0, 0, 0, 0.45 if UI.SHADOW else 0.0)
+	card_sb.shadow_size = 18
+	card_sb.shadow_offset = Vector2(0, 8)
+	card.add_theme_stylebox_override("panel", card_sb)
+
+## Oberflächen-Stil wechseln (Menü sofort, HUD beim nächsten Laden)
+func set_ui_style(n: int) -> void:
+	G.settings["ui_style"] = n
+	G.save_settings()
+	UI.apply(n)
+	theme_ui = _make_theme()
+	bg.theme = theme_ui
+	_make_card_box()
+
 func is_open() -> bool:
 	return bg.visible
 
@@ -66,13 +81,14 @@ func _clear() -> void:
 
 func _title(text: String, size := 44) -> void:
 	var l := Label.new()
-	l.text = text
+	l.text = UI.cap(text)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Überschrift in Ocker mit dunklem Rand und Schlagschatten
-	var ls := UI.label_settings(size, UI.ACCENT, maxi(8, size / 5), 1.0)
-	ls.shadow_offset = Vector2(0, maxf(3.0, size / 12.0))
-	ls.shadow_color = Color(0, 0, 0, 0.6)
-	ls.shadow_size = 2
+	# Überschrift in der Titelfarbe des Stils, mit dunklem Rand und Schlagschatten (wo der Stil Kontur hat)
+	var ls := UI.label_settings(size, UI.TITLE, maxi(8, size / 5), 1.0)
+	if UI.OUTLINE:
+		ls.shadow_offset = Vector2(0, maxf(3.0, size / 12.0)) if UI.style != 1 else Vector2(3, 3)
+		ls.shadow_color = Color(0, 0, 0, 0.6) if UI.style != 1 else UI.INK
+		ls.shadow_size = 2 if UI.style != 1 else 0
 	l.label_settings = ls
 	box.add_child(l)
 
@@ -88,8 +104,10 @@ func _text(text: String, size := 17, col := UI.DIM) -> Label:
 
 func _btn(text: String, cb: Callable, enabled := true) -> Button:
 	var b := Button.new()
-	b.text = text
+	b.text = UI.cap(text)
 	b.disabled = not enabled
+	if not (screen == "title" and title_style() > 0): # Found-Footage-Titel schmückt selbst
+		UI.decorate(b)
 	b.pressed.connect(func():
 		Sfx.clack()
 		cb.call())
@@ -123,7 +141,7 @@ func _open(sname: String) -> void:
 	if sname != "mixer":
 		_mixer = null
 		Sfx.stop_preview()
-	card_sb.bg_color.a = 0.9
+	card_sb.bg_color.a = UI.PANEL.a
 	# Titel-Variante zurücksetzen (nur der Titel selbst ist umgestaltet)
 	card.add_theme_stylebox_override("panel", card_sb)
 	bg.theme = theme_ui
@@ -147,8 +165,9 @@ func show_title() -> void:
 	var first := box.get_child_count()
 	if st == 0:
 		footage.show_style(0)
-		bg.color = Color(0.01, 0.015, 0.01, 0.45)
-		card_sb.bg_color.a = 0.55 # Titel: Lagerfeuer-Szene soll durchscheinen
+		bg.color = UI.scrim(0.45)
+		if UI.style == 0:
+			card_sb.bg_color.a = 0.55 # Titel: Lagerfeuer-Szene soll durchscheinen
 		_gap(6)
 		_title("SCHATTENTANN" + (" – DEMO" if Platform.demo else ""), 64)
 		_text(G.L("Ein Wald. Eine Hütte. Etwas, das nachts näher kommt.", "A forest. A hut. Something that comes closer at night."), 18)
@@ -177,13 +196,16 @@ func show_title() -> void:
 			G.settings["title_style"] = (st + 1) % Footage.COUNT
 			G.save_settings()
 			G.main.to_title())
+		_btn(G.L("Oberfläche: ", "Interface: ") + UI.style_name(UI.style) + "  ▸", func():
+			set_ui_style((UI.style + 1) % UI.COUNT)
+			show_title())
 	if st > 0:
 		for c in box.get_children().slice(first):
 			if c is Button:
 				footage.decorate(c)
 	if st == 0: # Found-Footage-Varianten: weniger Text
 		_gap(20)
-		_text(_key_help(), 14, Color(0.6, 0.58, 0.52))
+		_text(_key_help(), 14, UI.DIM)
 
 func _latest_slot() -> int:
 	var best := -1
@@ -215,7 +237,7 @@ func show_slots(saving: bool, back: String) -> void:
 	for s in 5:
 		if saving and s == 0:
 			continue
-		var sl_name := G.L("Automatisch", "Autosave") if s == 0 else G.L("Platz %d", "Slot %d") % s
+		var sl_name := UI.slot_name(s)
 		var info: String = SaveGame.info(s)
 		var empty: bool = SaveGame.read(s).is_empty()
 		if saving:
@@ -307,6 +329,16 @@ func show_settings(back: String) -> void:
 		G.settings["ui_scale"] = i
 		G.main.apply_ui_scale())
 	box.add_child(us)
+	var ust := OptionButton.new() # Oberflächen-Stil (Menü sofort, Anzeige im Spiel ab dem nächsten Laden)
+	for i in UI.COUNT:
+		ust.add_item(G.L("Stil: ", "Style: ") + UI.style_name(i), i)
+	ust.selected = UI.style
+	ust.item_selected.connect(func(i):
+		set_ui_style(i)
+		show_settings(_back))
+	box.add_child(ust)
+	if G.running and UI.style != _style_at_load:
+		_text(G.L("Ein neuer Stil gilt für die Anzeige im Spiel erst nach dem nächsten Laden.", "A new style applies to the in-game display after the next load."), 14)
 	var fs := CheckButton.new()
 	fs.text = G.L("Vollbild (F11)", "Fullscreen (F11)")
 	fs.button_pressed = G.settings.get("fullscreen", false)
@@ -391,10 +423,13 @@ func show_controls(back: String) -> void:
 		b.text = G.key_name(a, false)
 		b.custom_minimum_size = Vector2(200, 0)
 		b.add_theme_font_size_override("font_size", UI.fs(16))
+		if UI.style != 0:
+			b.text = "[ " + b.text + " ]"
 		var kb := UI.box(Color(0.15, 0.18, 0.24, 0.95), UI.INK, 8, 2, 3, 4.0)
-		b.add_theme_stylebox_override("normal", kb)
-		b.add_theme_stylebox_override("hover", UI.box(UI.ACCENT, UI.INK, 8, 2, 3, 4.0))
-		b.add_theme_stylebox_override("pressed", UI.box(UI.ORANGE, UI.INK, 8, 2, 3, 4.0))
+		if UI.style == 0: # Tastenkappen; andere Stile nehmen das Menü-Thema
+			b.add_theme_stylebox_override("normal", kb)
+			b.add_theme_stylebox_override("hover", UI.box(UI.ACCENT, UI.INK, 8, 2, 3, 4.0))
+			b.add_theme_stylebox_override("pressed", UI.box(UI.ORANGE, UI.INK, 8, 2, 3, 4.0))
 		b.pressed.connect(func():
 			Sfx.clack()
 			_wait_action = a
@@ -441,16 +476,16 @@ func _key_help() -> String:
 
 func show_loading() -> void:
 	_open("loading")
-	bg.color = Color(0.01, 0.012, 0.01, 0.92)
+	bg.color = UI.scrim(0.92)
 	_gap(20)
-	_title(G.L("Lädt …", "Loading …"), 36)
+	_title(UI.word("loading"), 36)
 	_gap(20)
 
 # ---------------- Pause ----------------
 func show_pause() -> void:
 	_open("pause")
-	bg.color = Color(0.02, 0.025, 0.02, 0.72)
-	_title(G.L("Pause", "Paused"), 40)
+	bg.color = UI.scrim(0.72)
+	_title(UI.word("pause"), 40)
 	_text(G.L("Tag %d, %s · %d Beweise", "Day %d, %s · %d evidence") % [G.day, G.fmt_time(fmod(G.time, 24.0)), G.evidence], 17)
 	_gap()
 	_btn(G.L("Weiter", "Resume"), close)
@@ -483,7 +518,7 @@ func show_end(win: bool, kind: String) -> void:
 	_open("end")
 	bg.color = Color(0.0, 0.0, 0.0, 0.0)
 	var tw := create_tween()
-	tw.tween_property(bg, "color", Color(0.01, 0.01, 0.01, 0.9), 3.0)
+	tw.tween_property(bg, "color", UI.scrim(0.9), 3.0)
 	var T := {
 		"kill": [G.L("Das Biest ist tot.", "The Beast is dead."), G.L("%s liegt es zwischen den Tannen, größer als jedes Tier, das du je gesehen hast. Niemand im Tal wird dir glauben. Aber du hast die Beweise.", "%s it lies between the firs, bigger than any animal you have ever seen. No one in the valley will believe you. But you have the evidence.")],
 		"escape": [G.L("Entkommen – mit den Beweisen.", "Escaped – with the evidence."), G.L("Der Hubschrauber hebt ab. Unter dir versinkt der Schattentann im Nebel, und für einen Moment glaubst du, zwischen den Stämmen zwei helle Augen zu sehen. In deinem Rucksack: %d Beweispunkte, Fotos, Abdrücke, Haare. Es lebt noch. Aber jetzt weiß die Welt davon." % G.evidence, "The helicopter lifts off. Below you the Schattentann sinks into the fog, and for a moment you think you see two pale eyes between the trunks. In your backpack: %d evidence points, photos, casts, hair. It is still alive. But now the world knows." % G.evidence)],
@@ -509,7 +544,7 @@ func show_end(win: bool, kind: String) -> void:
 	_gap(40)
 	_title(t[0], 42)
 	_gap()
-	_text(body, 19, Color(0.85, 0.82, 0.74)).custom_minimum_size = Vector2(700, 0)
+	_text(body, 19, UI.JTEXT).custom_minimum_size = Vector2(700, 0)
 	_gap()
 	var s: Dictionary = G.stats
 	var nest := G.L(" · Nest verbrannt", " · nest burned") if G.hunt and G.hunt.nest_burned else ""

@@ -46,7 +46,8 @@ var look := {}
 var settings := {"sens": 1.0, "fov": 72.0, "invert_y": false, "captions": true, "quality": "mittel", "lang": "de", "fullscreen": false,
 	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7, "dev": false, "keys": {}, "ui_scale": 0, "brightness": 1.0, "vsync": true, "show_fps": false, "cap_default_on": true,
 	"hud_classic": false,
-	"title_style": 0} # Titelbildschirm: 0 klassisch, 1–4 Found-Footage-Varianten (footage.gd)
+	"title_style": 0, # Titelbildschirm: 0 klassisch, 1–4 Found-Footage-Varianten (footage.gd)
+	"ui_style": 0} # Oberflächen-Stil: 0 klassisch, 1 Camcorder, 2 Videorekorder, 3 Beweisakte, 4 Kameradisplay (ui_style.gd)
 
 # ---------- Systeme (werden von main.gd gesetzt) ----------
 var main: Node3D
