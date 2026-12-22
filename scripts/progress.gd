@@ -54,8 +54,12 @@ func tiers() -> Array:
 		{"at": 5, "name": G.L("Wildkamera-Paket", "Trail camera kit"), "desc": G.L("2 zusätzliche Wildkameras, 15 Patronen, 2 Leuchtfackeln", "2 extra trail cameras, 15 rounds, 2 flares")},
 		{"at": 12, "name": G.L("Nachtsicht & Lockruf", "Night vision & lure call"), "desc": G.L("Nachtsichtgerät [N], 2 Lockruf-Lautsprecher [9], 2 Leuchtfackeln", "Night vision goggles [N], 2 lure-call speakers [9], 2 flares")},
 		{"at": 20, "name": G.L("Großkaliber & Fangeisen", "Big calibre & leg-hold traps"), "desc": G.L("Großkaliber-Munition (+70 % Schaden), schwere Fangeisen (halten 2,5× länger), +1 Falle", "Big-calibre ammo (+70 % damage), heavy leg-hold traps (hold 2.5× longer), +1 trap")},
-		{"at": 35, "name": G.L("Abholung", "Extraction"), "desc": G.L("Hubschrauber fliegt dich bei Morgengrauen mit allen Beweisen aus – im Funkgerät [H] anfordern", "A helicopter flies you out at dawn with all the evidence – request it on the radio [H]"), "instant": true},
+		{"at": 35, "name": G.L("Abholung", "Extraction"), "desc": G.L("Hubschrauber fliegt dich bei Morgengrauen mit allen Beweisen aus – im Funkgerät [H] anfordern. Dafür braucht George ein Bild vom Biest selbst", "A helicopter flies you out at dawn with all the evidence – request it on the radio [H]. For that George needs a picture of the Beast itself"), "instant": true},
 	]
+
+## Für den Hubschrauber reichen Spuren und Haare nicht: das Biest muss auf einem Bild sein (Kamera oder Wildkamera)
+func has_proof() -> bool:
+	return cam_creature or G.items.creature_photos > 0
 
 func _give(g: Dictionary) -> void:
 	if g.has("pelts"):
@@ -127,7 +131,10 @@ func render_radio() -> void:
 	t += "%s: [b]%d[/b] %s · %s: [b]%d[/b] · %s: [b]%d[/b]\n" % [G.L("Gemeldet", "Reported"), reported, G.L("Punkte", "points"), G.L("Neu", "New"), unreported(), G.L("Wolfsfelle", "Wolf pelts"), G.items.pelts]
 	for tr in tiers():
 		if not claimed.has(tr["at"]):
-			t += G.L("Nächste Stufe: %s (noch %d Punkte)\n" % [tr["name"], maxi(0, tr["at"] - reported)], "Next tier: %s (%d points to go)\n" % [tr["name"], maxi(0, tr["at"] - reported)])
+			if reported >= int(tr["at"]):
+				t += G.L("Nächste Stufe: %s – es fehlt ein Bild vom Biest\n" % tr["name"], "Next tier: %s – a picture of the Beast is missing\n" % tr["name"])
+			else:
+				t += G.L("Nächste Stufe: %s (noch %d Punkte)\n" % [tr["name"], tr["at"] - reported], "Next tier: %s (%d points to go)\n" % [tr["name"], tr["at"] - reported])
 			break
 	t += "\n"
 	for tr in tiers():
@@ -161,7 +168,7 @@ func report() -> void:
 	G.items.pelts = 0
 	var goods: Array = []
 	for tr in tiers():
-		if reported < tr["at"] or claimed.has(tr["at"]):
+		if reported < tr["at"] or claimed.has(tr["at"]) or (int(tr["at"]) == 35 and not has_proof()):
 			continue
 		claimed[tr["at"]] = true
 		if tr.get("instant", false):
@@ -184,7 +191,7 @@ func report() -> void:
 			if not claimed.has(tr["at"]):
 				nxt = str(tr["at"])
 				break
-		radio_msg = G.L("»%s Bei %s Punkten schicke ich Ihnen mehr. Ende.«" % [belief(), nxt], "“%s At %s points I'll send you more. Over.”" % [belief(), nxt])
+		radio_msg = G.L("»%s Ende.«" % belief(), "“%s Over.”" % belief()) if reported >= 35 else G.L("»%s Bei %s Punkten schicke ich Ihnen mehr. Ende.«" % [belief(), nxt], "“%s At %s points I'll send you more. Over.”" % [belief(), nxt])
 	Sfx.squelch()
 	Sfx.radio_voice(minf(4.0, 1.2 + radio_msg.length() / 45.0))
 	render_radio()
@@ -360,7 +367,10 @@ func objectives() -> Array:
 	elif extract_ready:
 		last = G.L("Erlege das Biest – oder fordere per Funkgerät [H] die Abholung an.", "Bring down the Beast – or request extraction on the radio [H].")
 	else:
-		last = G.L("Stell ihm eine Falle mit Köder und erlege das Biest – oder melde 35 Beweispunkte für die Abholung. Tipp: Verbrennst du sein Nest (Fackel), heilt es nicht mehr.", "Set a baited trap and bring down the Beast – or report 35 evidence points for extraction. Tip: if you burn its nest (flare), it can't heal anymore.")
+		if reported >= 35 and not has_proof():
+			last = G.L("George braucht ein Bild vom Biest selbst: fotografiere es [2] oder locke es vor eine Wildkamera [3].", "George needs a picture of the Beast itself: photograph it [2] or lure it in front of a trail camera [3].")
+		else:
+			last = G.L("Stell ihm eine Falle mit Köder und erlege das Biest – oder melde 35 Beweispunkte für die Abholung. Tipp: Verbrennst du sein Nest (Fackel), heilt es nicht mehr.", "Set a baited trap and bring down the Beast – or report 35 evidence points for extraction. Tip: if you burn its nest (flare), it can't heal anymore.")
 	var lair_found: bool = G.clues != null and G.clues.lair.get("discovered", false)
 	return [
 		{"text": G.L("Folge der Straße zu Edwins Hütte und lies das Notizbuch.", "Follow the road to Edwin's hut and read the notebook."), "done": G.read_hut},
@@ -442,4 +452,6 @@ func belief() -> String:
 		return G.L("Ich glaube Ihnen. Die Polizei lacht mich aus, aber ich glaube Ihnen.", "I believe you. The police laugh at me, but I believe you.")
 	if reported < 35:
 		return G.L("Das ist echt, oder? … Passen Sie auf sich auf. Noch ein paar Beweise, dann hole ich Sie da raus.", "It's real, isn't it? … Take care of yourself. A few more pieces of evidence and I'll get you out.")
+	if not extract_ready and not has_proof():
+		return G.L("Haare, Abdrücke, Kratzer – damit komme ich in die Zeitung, aber nicht an einen Hubschrauber. Ich brauche das Tier selbst. Ein einziges Bild, egal ob aus Ihrer Kamera oder einer Wildkamera.", "Hair, prints, scratches – that gets me into the newspaper, but not a helicopter. I need the animal itself. One single picture, from your camera or a trail camera, I don't care which.")
 	return G.L("Das reicht. Ich habe einen Hubschrauber organisiert – fordern Sie ihn an, wenn Sie bereit sind [H].", "That's enough. I've arranged a helicopter – request it when you're ready [H].")

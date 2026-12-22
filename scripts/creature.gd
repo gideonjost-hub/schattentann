@@ -1,6 +1,8 @@
 extends "res://scripts/creature_body.gd"
 ## KI des Biests (aus creature.js): Zustände rest, roam, stalk, freeze, charge, throw, leave, flee, investigate,
-## bait, hunt, feed, sabotage, trapped, scare, dead. Eskalationsphasen 0–3 über Beweise und Nächte.
+## bait, hunt, feed, sabotage, lurk (unter dem Hochsitz), roof (auf dem Bauwagen), window (am Fenster), dayhunt (tags, nach einem Beweis), trapped, scare, search, stagger, recover, bluff, dead.
+## Aufmerksamkeit (aware, lkp): es weiß nur, was es sieht, hört und riecht (senses.gd); verliert es den Spieler, sucht es die Gegend ab.
+##  Eskalationsphasen 0–3 über Beweise und Nächte.
 
 const BAL := {
 	"evidence_phase": [8, 18, 30],
@@ -41,6 +43,13 @@ var bleed := 0.0
 var frenzy_left := 0 # Raserei (Hinterhalt): weitere Angriffe ohne Pause, bis aufgebraucht, Camp, Fackel oder Flucht
 var frenzy_on := false
 var wound := 0
+var aware := 0.0 # 0 = ahnungslos … 1 = weiß genau, wo der Spieler ist
+var lkp := Vector3.INF # letzte bekannte Stelle des Spielers
+var stag := 0.0 # aufgestauter Trefferschock
+var stag_cool := 0.0
+var limbs := {"legs": 0.0, "arm": 0.0, "head": 0.0} # Schaden je Körperteil
+var last_stand := false # an der Höhle in die Enge getrieben: flieht nicht mehr
+var _told := {} # einmalige Gedanken zum Kampf
 var _ray: PhysicsRayQueryParameters3D
 
 func _ready() -> void:
@@ -50,6 +59,7 @@ func _ready() -> void:
 	_ray = PhysicsRayQueryParameters3D.new()
 	_ray.collision_mask = 2
 	G.creature = self
+	G.evidence_added.connect(func(_t: String, _p: int): _provoke())
 
 func pos() -> Vector3:
 	return global_position
@@ -59,6 +69,10 @@ func distance_to_player() -> float:
 	return Vector2(p.x - global_position.x, p.z - global_position.z).length()
 
 func set_state(s: String, d := {}) -> void:
+	if s in ["stalk", "charge"] and not state in ["search", "stalk"]: # wer angeschlichen oder angegriffen wird, wurde bemerkt
+		aware = maxf(aware, 0.7)
+		if G.player:
+			lkp = G.player.global_position
 	if s in ["leave", "flee", "trapped", "dead", "rest", "roam", "script"]:
 		frenzy_on = false
 		frenzy_left = 0
@@ -67,7 +81,7 @@ func set_state(s: String, d := {}) -> void:
 	data = d
 	if s != "watch" and s != "script":
 		peer = 0.0
-	if s in ["roam", "stalk", "leave", "flee", "charge", "investigate", "watch"] and G.clues:
+	if s in ["roam", "stalk", "leave", "flee", "charge", "investigate", "watch", "search"] and G.clues:
 		track_id = G.clues.new_track()
 	if is_instance_valid(G.runlog):
 		G.runlog.on_state(s, distance_to_player())
@@ -76,6 +90,21 @@ func set_state(s: String, d := {}) -> void:
 func line_blocked(a: Vector3, b: Vector3) -> bool:
 	_ray.from = a
 	_ray.to = b
+	if get_world_3d().direct_space_state.intersect_ray(_ray).is_empty():
+		return false
+	# durch die Fenster des Bauwagens sieht man hindurch – in beide Richtungen
+	var cb = G.camp.cabin if G.camp else null
+	if cb == null:
+		return true
+	var inside := a if cb.in_cabin(a) else (b if cb.in_cabin(b) else Vector3.INF)
+	if inside == Vector3.INF:
+		return true
+	var other := b if inside == a else a
+	var gap: Vector3 = cb.through_window(inside, other)
+	if gap == Vector3.INF:
+		return true
+	_ray.from = gap
+	_ray.to = other
 	return not get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
 
 ## Ist es von origin aus in Blickrichtung dir sichtbar (Licht nötig, nachts genügen die Augen)?
@@ -137,7 +166,7 @@ func lamp_pull(pd: float) -> float:
 	if not lamp_shows():
 		return 0.0
 	var wk: float = G.weather.sight_k() if G.weather and G.weather.has_method("sight_k") else 1.0
-	var r := LAMP_SEEN_R * wk
+	var r := LAMP_SEEN_R * wk * (1.0 + 0.3 * _lv("lamp"))
 	if pd > r:
 		return 0.0
 	var to := (global_position - G.player.global_position)
@@ -214,6 +243,8 @@ func detour_point(tx: float, tz: float) -> Dictionary:
 	return {"x": p.x - sin(h) * 18.0, "z": p.z - cos(h) * 18.0, "t": G.clock + 12.0}
 
 func move_to(tx: float, tz: float, speed: float, dt: float, avoid_camp := true) -> float:
+	if limbs["legs"] >= LIMB["legs"]:
+		speed *= 0.76 # lahmes Bein
 	var p := global_position
 	var dist := Vector2(tx - p.x, tz - p.z).length()
 	if dist < 0.3:
@@ -301,12 +332,21 @@ func move_to(tx: float, tz: float, speed: float, dt: float, avoid_camp := true) 
 	return dist
 
 func on_seen() -> void:
+	# Es hat den Spieler noch nicht bemerkt: man sieht es, es sieht einen nicht. Versteckt bleiben und beobachten.
+	if not seen_by_lamp and not frenzy_on and aware < 0.25 and distance_to_player() > 9.0 and state in ["roam", "investigate", "bait", "hunt"] and G.senses and G.senses.visib < 0.45:
+		last_seen = G.clock
+		if G.clock - _spied > 60.0:
+			G.stats["sightings"] += 1
+			Sfx.hush(6.0)
+			_think("spied", G.L("Da ist es. Es hat mich nicht bemerkt. Unten bleiben, Lampe aus.", "There it is. It hasn't noticed me. Stay low, lamp off."))
+		_spied = G.clock
+		return
 	last_seen = G.clock
 	Sfx.sting()
 	G.stats["sightings"] += 1
 	var nxt := ""
 	var lamp := seen_by_lamp and not frenzy_on
-	if lamp and phase <= 1:
+	if lamp and phase <= 1 and _lv("lamp") < 2:
 		# geblendet: zuckt weg und verschwindet
 		Sfx.growl(global_position)
 		_lamp_say("flinch", G.L("Es ist vor dem Licht zurückgewichen. Die Lampe hält es auf Abstand. Noch.", "It flinched away from the light. The lamp keeps it at bay. For now."))
@@ -314,8 +354,8 @@ func on_seen() -> void:
 		return
 	match phase:
 		0: nxt = "leave"
-		1: nxt = "leave" if randf() < 0.6 else "throw"
-		2: nxt = "charge" if randf() < 0.55 else ("throw" if randf() < 0.5 else "leave")
+		1: nxt = "leave" if randf() < 0.45 else ("bluff" if randf() < 0.6 else "throw")
+		2: nxt = ("charge" if randf() < 0.75 else "bluff") if randf() < 0.6 else ("throw" if randf() < 0.5 else "leave")
 		_: nxt = "charge" if randf() < 0.8 else "throw"
 	if lamp and phase >= 2 and nxt != "charge" and randf() < 0.5:
 		nxt = "charge" # das Licht reizt es nur noch
@@ -324,8 +364,12 @@ func on_seen() -> void:
 		nxt = "throw"
 	if frenzy_on:
 		nxt = "charge"
+	if nxt == "bluff" and (G.player.in_camp and camp_safe() or G.player.in_cabin or G.player.elevated):
+		nxt = "leave"
 	if nxt == "charge" and not can_charge():
 		nxt = "throw" if randf() < 0.5 else "leave"
+	if nxt == "throw" and not can_throw():
+		nxt = "leave"
 	set_state("freeze", {"t": 0.7 if phase >= 2 else 1.3, "next": nxt})
 
 func on_photographed(dist: float) -> void:
@@ -338,7 +382,7 @@ func on_photographed(dist: float) -> void:
 
 ## Geräusch gehört (Schuss, Klopfen, Lockruf)
 func hear_noise(p: Vector3, radius: float, kind := "") -> void:
-	if not alive or state in ["charge", "flee", "trapped", "freeze", "dead", "rest"]:
+	if not alive or state in ["charge", "flee", "trapped", "freeze", "dead", "rest", "bluff", "stagger", "recover", "script"]:
 		return
 	if Vector2(p.x - global_position.x, p.z - global_position.z).length() > radius:
 		return
@@ -351,6 +395,12 @@ func hear_noise(p: Vector3, radius: float, kind := "") -> void:
 func take_damage(dmg: float, part := "chest", _point := Vector3.ZERO) -> void:
 	if not alive:
 		return
+	if state in ["recover", "stagger"]:
+		dmg *= 1.5 # aus dem Tritt: jetzt sitzt jeder Schuss
+	aware = 1.0
+	lkp = G.player.global_position
+	_hurt_limb(part, dmg)
+	stag += dmg
 	hp -= dmg
 	if is_instance_valid(G.runlog):
 		G.runlog.on_hit(part, dmg)
@@ -367,10 +417,14 @@ func take_damage(dmg: float, part := "chest", _point := Vector3.ZERO) -> void:
 		if randf() < 0.5:
 			roar()
 		return
+	if _lair_fight():
+		return
 	if encounter_dmg > max_hp * 0.3 and Vector2(global_position.x - G.lair["x"], global_position.z - G.lair["z"]).length() > 40.0:
 		G.note(G.L("Es flieht! Es blutet... die Spur führt zurück zu seinem Versteck.", "It's fleeing! It's bleeding... the trail leads back to its hiding place."), 7, true)
 		set_state("flee")
-	elif state != "charge" and can_charge():
+	elif stag >= STAGGER and stag_cool <= 0.0:
+		_stagger()
+	elif not state in ["charge", "stagger", "recover"] and can_charge():
 		roar()
 		set_state("charge")
 
@@ -389,10 +443,12 @@ func _process(dt: float) -> void:
 		return
 	compute_phase()
 	state_time += dt
+	stag = maxf(0.0, stag - dt * 14.0)
+	stag_cool = maxf(0.0, stag_cool - dt)
 	if alive:
 		think(dt)
 	rotation.y = heading
-	look_target = G.player.eye_pos() if state in ["stalk", "freeze", "charge", "throw", "scare", "watch"] or (state == "script" and data.get("tense", false)) else Vector3.INF
+	look_target = G.player.eye_pos() if state in ["stalk", "freeze", "charge", "bluff", "throw", "scare", "watch", "recover", "lurk", "roof"] or (state == "script" and data.get("tense", false)) else Vector3.INF
 	animate(dt, alive)
 	_update_rocks(dt)
 	_ambience(dt)
@@ -409,8 +465,11 @@ func think(dt: float) -> void:
 	var pd := distance_to_player()
 	var night := G.night_factor()
 	var pp := G.player.global_position
+	_sense(dt, pd)
 	# Leuchtfackeln meidet es
-	if not state in ["flee", "trapped", "rest", "leave", "dead", "script"] and G.items and G.items.has_method("near_flare") and G.items.near_flare(global_position, 7.0 if phase >= 3 else 13.0):
+	if not state in ["flee", "trapped", "rest", "leave", "dead", "script", "stagger", "recover", "roof", "window"] and G.items and G.items.has_method("near_flare") and G.items.near_flare(global_position, _flare_r()):
+		if G.habits:
+			G.habits.learn("flare", 0.7)
 		set_state("leave", {"from_flare": true})
 		Sfx.growl(global_position)
 	# gesehen werden?
@@ -435,6 +494,10 @@ func think(dt: float) -> void:
 					roar()
 				set_state(data["next"])
 		"charge": _s_charge(dt, pd)
+		"bluff": _s_bluff(dt, pd)
+		"search": _s_search(dt, pd)
+		"recover": _s_recover(dt)
+		"stagger": _s_stagger(dt)
 		"throw": _s_throw(dt, pd)
 		"leave":
 			if not data.has("tx"):
@@ -463,8 +526,11 @@ func think(dt: float) -> void:
 				set_state("rest")
 		"investigate":
 			var d := move_to(data["x"], data["z"], 4.2, dt)
-			if night > 0.5 and pd < 50.0:
+			if night > 0.5 and pd < 50.0 and aware > 0.35:
 				set_state("stalk", {"timer": randf_range(20, 40), "offset": randf_range(-0.9, 0.9), "dist": 40.0})
+			elif d < 3.0 and night > 0.5: # am Ort des Geräuschs: absuchen
+				lkp = Vector3(data["x"], 0, data["z"])
+				set_state("search")
 			elif d < 3.0 or state_time > 50.0:
 				cur_speed = 0.0
 				if state_time > 8.0 or d >= 3.0:
@@ -473,6 +539,10 @@ func think(dt: float) -> void:
 		"sabotage": _s_sabotage(dt)
 		"watch": _s_watch(dt, pd)
 		"trapped": _s_trapped(dt)
+		"lurk": _s_lurk(dt, pd)
+		"roof": _s_roof(dt)
+		"window": _s_window(dt)
+		"dayhunt": _s_dayhunt(dt, pd)
 		"scare":
 			if get_parent().has_node("Scares"):
 				get_parent().get_node("Scares").update_scare(self, dt)
@@ -484,7 +554,13 @@ func _s_rest(dt: float, pd: float, night: float) -> void:
 	var burned: bool = G.hunt != null and G.hunt.get("nest_burned") == true
 	if not burned:
 		hp = minf(max_hp, hp + dt * BAL["rest_regen"])
+		for l in limbs: # im Nest heilen auch die Glieder (ein gebrochenes Geweih nicht)
+			if l != "head" and limbs[l] > 0.0:
+				limbs[l] = maxf(0.0, limbs[l] - dt * 0.25)
+		apply_limbs()
 	if pd < 28.0:
+		if _lair_fight():
+			return
 		roar()
 		set_state("charge" if phase >= 1 else "leave")
 		return
@@ -501,7 +577,7 @@ func _s_roam(dt: float, pd: float, night: float) -> void:
 			t = random_point_around(pp.x, pp.z, 60.0, 140.0)
 		else:
 			t = random_point_around(global_position.x, global_position.z, 60.0, 160.0)
-			if Vector2(t.x - pp.x, t.z - pp.z).length() < 150.0:
+			if Vector2(t.x - pp.x, t.z - pp.z).length() < (150.0 if phase < 2 else 90.0): # ab Phase 2 bleibt es auch tags in der Nähe
 				t = random_point_around(G.lair["x"], G.lair["z"], 20.0, 120.0)
 		data["target"] = t
 		state_time = 0.0
@@ -516,10 +592,12 @@ func _s_roam(dt: float, pd: float, night: float) -> void:
 				set_state("bait", {"bait": o})
 				return
 	if night <= 0.4:
-		if pd < 90.0:
+		if pd < (90.0 if phase < 2 else 50.0):
 			set_state("leave")
 		elif fmod(G.time, 24.0) > 7.0 and fmod(G.time, 24.0) < 16.0 and state_time > 50.0 and randf() < dt * 0.05:
 			set_state("flee")
+		return
+	if G.player.in_cabin and G.clock - last_siege < 170.0:
 		return
 	if G.clock - last_ate > 120.0:
 		for o in G.placed:
@@ -536,6 +614,11 @@ func _s_roam(dt: float, pd: float, night: float) -> void:
 	if lp > 0.0 and randf() < dt * LAMP_DRAW * lp:
 		set_state("investigate", {"x": pl.global_position.x + randf_range(-12, 12), "z": pl.global_position.z + randf_range(-12, 12), "lamp": true})
 		return
+	# Geruch: in der Fahne des Spielers folgt es ihr
+	if G.senses and randf() < dt * 0.4 * float(G.senses.smell(global_position)):
+		_think("scent", G.L("Der Wind weht von mir weg, genau dorthin. Es kann mich riechen.", "The wind is blowing away from me, right that way. It can smell me."))
+		set_state("investigate", {"x": pl.global_position.x + randf_range(-8, 8), "z": pl.global_position.z + randf_range(-8, 8)})
+		return
 	event_timer -= dt
 	if event_timer <= 0.0:
 		event_timer = [75.0, 55.0, 40.0, 30.0][phase] * randf_range(0.7, 1.3) * (1.6 if pl.crouching else 1.0) * (1.0 if lamp_shows() else 1.25) # geduckt und im Dunkeln seltener
@@ -550,6 +633,8 @@ func _s_roam(dt: float, pd: float, night: float) -> void:
 			Sfx.knock(global_position + Vector3.UP * 2.0, 2 + randi() % 3)
 		elif phase >= 2 and r < 0.47:
 			mimic(pd)
+		elif _habit_event():
+			return
 		elif r < 0.62 and _can_sabotage():
 			set_state("sabotage")
 		elif r < 0.75 and pd < 220.0 and not G.player.in_cabin and _start_watch(false):
@@ -566,6 +651,10 @@ func _s_stalk(dt: float, pd: float) -> void:
 		data["dist"] = 40.0
 	if not data.has("offset"):
 		data["offset"] = randf_range(-0.9, 0.9)
+	if not data.get("frenzy", false) and _lost(4.0):
+		hunch = 0.1
+		set_state("search")
+		return
 	var k := clampf(state_time / data["timer"], 0.0, 1.0)
 	var want := lerpf(data["dist"], 18.0, k)
 	if randf() < dt * 0.3:
@@ -606,7 +695,7 @@ func _s_stalk(dt: float, pd: float) -> void:
 		return
 	if state_time > data["timer"] and data.get("frenzy", false):
 		hunch = 0.1
-		if pd < 40.0 and randf() < 0.25:
+		if pd < 40.0 and randf() < 0.25 and can_throw():
 			set_state("throw")
 		else:
 			roar()
@@ -618,11 +707,15 @@ func _s_stalk(dt: float, pd: float) -> void:
 		var nxt := ""
 		match phase:
 			0: nxt = "leave"
-			1: nxt = "throw" if randf() < 0.5 else "leave"
-			2: nxt = "charge" if randf() < 0.4 else ("throw" if randf() < 0.6 else "leave")
+			1: nxt = "throw" if randf() < 0.4 else ("bluff" if randf() < 0.55 else "leave")
+			2: nxt = "charge" if randf() < 0.45 else ("throw" if randf() < 0.6 else "leave")
 			_: nxt = "charge" if randf() < 0.65 else ("throw" if randf() < 0.7 else "stalk")
 		if in_camp and nxt == "charge":
 			nxt = "throw"
+		if nxt == "bluff" and (in_camp or p.in_cabin or p.elevated):
+			nxt = "leave"
+		if nxt == "throw" and not can_throw():
+			nxt = "charge" if phase >= 2 else "leave"
 		if nxt == "throw" and pd > 45.0:
 			nxt = "charge" if phase >= 2 else "leave"
 		if in_camp and nxt == "charge":
@@ -656,7 +749,10 @@ func _s_charge(dt: float, pd: float) -> void:
 			attack_t = 0.0
 			Sfx.swipe(global_position)
 			if pd < 3.6 and G.camp.cabin.door_open:
-				p.damage([24.0, 30.0, 36.0, 44.0][phase] * (1.25 if frenzy_on else 1.0), global_position)
+				p.damage(_strike(), global_position)
+				last_siege = G.clock # es hat ihn erwischt: Ruhe für ein paar Stunden, statt die ganze Nacht im Minutentakt
+				set_state("leave")
+				return
 			else:
 				Sfx.wood_bang(global_position)
 				p.shake = maxf(p.shake, 0.9)
@@ -695,28 +791,283 @@ func _s_charge(dt: float, pd: float) -> void:
 			if state_time > 16.0:
 				set_state("leave")
 			return
-	move_to(pp.x, pp.z, sp, dt)
-	if not data.has("hit"):
-		windup = maxf(windup, clampf((7.0 - pd) / 4.0, 0.0, 1.0))
-	if pd < 2.4 and not data.has("hit"):
-		data["hit"] = true
-		p.damage([24.0, 30.0, 36.0, 44.0][phase] * (1.25 if frenzy_on else 1.0), global_position)
-		Sfx.swipe(global_position)
-		attack_t = 0.0
-		last_strike = G.clock
+	if not frenzy_on and _lost(2.0): # aus den Augen verloren
 		hunch = 0.1
-		if _frenzy_next():
-			return
-		if randf() < 0.7:
-			set_state("leave")
-		else:
-			set_state("stalk", {"timer": randf_range(18, 28), "offset": randf_range(-1, 1), "dist": 40.0})
+		set_state("search")
 		return
+	match str(data.get("step", "run")):
+		"run":
+			# im Zickzack heran (schwerer zu treffen), auf den letzten Metern gerade
+			var to := Vector2(pp.x - global_position.x, pp.z - global_position.z)
+			var perp := Vector2(-to.y, to.x).normalized()
+			var zz := sin(state_time * 2.3 + float(track_id)) * clampf((pd - 9.0) * 0.35, 0.0, 6.0)
+			move_to(pp.x + perp.x * zz, pp.z + perp.y * zz, sp, dt)
+			if pd < 7.0:
+				data["step"] = "crouch"
+				data["t0"] = state_time
+				Sfx.growl(global_position)
+		"crouch": # kurzes Ducken vor dem Sprung: das ist der Moment zum Ausweichen
+			hunch = 1.0
+			windup = 1.0
+			move_to(pp.x, pp.z, 2.5, dt)
+			if state_time - float(data["t0"]) > (0.34 if frenzy_on else 0.44):
+				var aim: Vector3 = pp + Vector3(p.velocity.x, 0, p.velocity.z) * 0.22
+				var dv := Vector2(aim.x - global_position.x, aim.z - global_position.z).normalized()
+				heading = atan2(-dv.x, -dv.y)
+				data["step"] = "leap"
+				data["t0"] = state_time
+				data["dir"] = dv
+				Sfx.swipe(global_position)
+				_think("dodge", G.L("Es duckt sich vor dem Sprung. Zur Seite springen: [Leertaste] mit links oder rechts.", "It crouches before it leaps. Jump aside: [Space] with left or right."))
+		"leap":
+			hunch = 0.75
+			attack_t = minf(attack_t, 0.1)
+			var dv: Vector2 = data["dir"]
+			move_to(global_position.x + dv.x * 6.0, global_position.z + dv.y * 6.0, 15.0, dt)
+			if pd < 2.2 and p.dodge_t <= 0.0:
+				p.damage(_strike(), global_position)
+				attack_t = 0.0
+				last_strike = G.clock
+				hunch = 0.1
+				if _frenzy_next():
+					return
+				if last_stand or randf() < 0.3:
+					set_state("stalk", {"timer": randf_range(4, 8) if last_stand else randf_range(18, 28), "offset": randf_range(-1, 1), "dist": 18.0 if last_stand else 40.0})
+				else:
+					set_state("leave")
+				return
+			if state_time - float(data["t0"]) > 0.62: # daneben: rutscht weiter und muss sich fangen
+				last_strike = G.clock - 4.0
+				G.stats["dodged"] = int(G.stats.get("dodged", 0)) + 1
+				set_state("recover", {"t": 1.1 if frenzy_on else 1.7})
+				return
 	if state_time > 12.0:
 		hunch = 0.1
 		if _frenzy_next():
 			return
 		set_state("leave")
+
+## Schaden eines Hiebs: Phase, Raserei, verletzter Arm
+func _strike() -> float:
+	return float([24.0, 30.0, 36.0, 44.0][phase]) * (1.25 if frenzy_on else 1.0) * (0.7 if limbs["arm"] >= LIMB["arm"] else 1.0)
+
+func can_throw() -> bool:
+	return limbs["arm"] < LIMB["arm"]
+
+# ---------------- Aufmerksamkeit: sehen, hören, riechen ----------------
+var _spied := -999.0
+var _los_t := 0.0
+var _los := false
+
+## Einmaliger Gedanke des Jägers
+func _think(key: String, text: String) -> void:
+	if _told.has(key) or G.hud == null:
+		return
+	_told[key] = true
+	G.hud.say(text)
+
+func _sense(dt: float, pd: float) -> void:
+	if G.senses == null:
+		aware = 1.0
+		return
+	var p = G.player
+	_los_t -= dt
+	if _los_t <= 0.0:
+		_los_t = 0.15
+		_los = pd < 130.0 and not line_blocked(head_marker.global_position, p.eye_pos() - Vector3.UP * (0.0 if p.crouching else 0.3))
+	var wk: float = G.weather.sight_k() if G.weather else 1.0
+	var gain := 0.0
+	var see := maxf(75.0 * float(G.senses.visib) * wk, 5.0)
+	if _los and pd < see:
+		gain += (1.0 - pd / see) * 2.2 + 0.15
+	var hear: float = G.senses.loud()
+	if pd < hear:
+		gain += (1.0 - pd / hear) * 1.4 + 0.1
+	gain += float(G.senses.smell(global_position)) * 0.7
+	if p.in_cabin and pd < 60.0: # im Wagen: Licht, Ofen, Geräusche – es weiß, dass jemand drin ist
+		gain = maxf(gain, 0.4)
+	if gain > 0.05:
+		aware = minf(1.0, aware + gain * dt)
+		if aware > 0.3:
+			lkp = p.global_position
+	else:
+		aware = maxf(0.0, aware - dt * (0.2 if state in ["stalk", "charge"] else 0.09))
+
+## Hat es den Spieler verloren? (frühestens nach t Sekunden im Zustand)
+func _lost(t: float) -> bool:
+	return aware < 0.1 and state_time > t and not G.player.in_cabin and not G.player.elevated and G.senses != null
+
+## Suchen: zur letzten bekannten Stelle, dann schnüffelnd ein paar Punkte ringsum ab (der Geruch zieht es in die richtige Richtung)
+func _s_search(dt: float, pd: float) -> void:
+	var p = G.player
+	if not data.has("pts"):
+		var c := lkp if lkp != Vector3.INF else global_position
+		var pts: Array = [Vector2(c.x, c.z)]
+		for i in 4 + mini(phase, 2):
+			var q := Vector2(c.x, c.z) + Vector2.from_angle(randf() * TAU) * randf_range(6.0, 19.0)
+			if Terrain.water_depth(q.x, q.y) < 0.3:
+				pts.append(q)
+		data["pts"] = pts
+		data["i"] = 0
+		data["wait"] = 0.0
+	hunch = 0.62
+	if aware > 0.55:
+		hunch = 0.1
+		_think("found", G.L("Es hat mich!", "It's got me!"))
+		if phase >= 2 and can_charge() and not (p.in_camp and camp_safe()):
+			roar()
+			set_state("charge")
+		elif phase >= 1 and not (p.in_camp and camp_safe()):
+			set_state("bluff")
+		else:
+			roar()
+			set_state("leave")
+		return
+	if pd < 40.0 and p.crouching and G.senses.hidden:
+		_think("search", G.L("Es hat mich verloren. Es sucht. Nicht bewegen, [Shift] halten: Luft anhalten.", "It lost me. It's searching. Don't move, hold [Shift]: hold your breath."))
+	if float(data["wait"]) > 0.0: # wittern: Kopf hin und her
+		cur_speed = 0.0
+		data["wait"] = float(data["wait"]) - dt
+		heading += sin(state_time * 1.9) * 0.7 * dt
+		if randf() < dt * 0.5 and pd < 45.0:
+			Sfx.breath(global_position)
+		if float(data["wait"]) <= 0.0:
+			var sm: float = G.senses.smell(global_position)
+			if sm > 0.05: # Witterung: nächster Punkt näher am Spieler
+				var g := global_position.lerp(p.global_position, clampf(sm + 0.25, 0.0, 0.7))
+				data["pts"].insert(data["i"], Vector2(g.x, g.z))
+			elif int(data["i"]) >= (data["pts"] as Array).size():
+				G.stats["evaded"] = int(G.stats.get("evaded", 0)) + 1
+				hunch = 0.1
+				_think("evaded", G.L("Es zieht weiter.", "It's moving on."))
+				event_timer = randf_range(30.0, 50.0)
+				set_state("leave" if pd < 60.0 else "roam")
+		return
+	if int(data["i"]) >= (data["pts"] as Array).size() or state_time > 75.0:
+		data["wait"] = 0.1
+		data["i"] = 99
+		return
+	var t: Vector2 = data["pts"][data["i"]]
+	if move_to(t.x, t.y, 4.6 if int(data["i"]) == 0 else 2.4, dt) < 1.6:
+		data["i"] = int(data["i"]) + 1
+		data["wait"] = randf_range(1.4, 3.0)
+
+# ---------------- Kampf: Finte, Straucheln, Verletzungen, letztes Gefecht ----------------
+const LIMB := {"legs": 54.0, "arm": 40.0, "head": 130.0} # Schaden, ab dem das Körperteil verletzt ist
+const STAGGER := 48.0 # Trefferschock: zwei schnelle Brusttreffer oder ein Kopftreffer
+
+## Scheinangriff: rast heran, bremst wenige Meter davor, brüllt. Wer stehen bleibt, sieht es abdrehen; wer rennt, wird gejagt.
+func _s_bluff(dt: float, pd: float) -> void:
+	var p = G.player
+	if p.in_camp and camp_safe():
+		set_state("leave")
+		return
+	if not data.has("stop"):
+		if state_time < 0.05:
+			roar()
+		hunch = 0.55
+		move_to(p.global_position.x, p.global_position.z, minf(9.5, 4.0 + state_time * 6.0), dt)
+		if pd < 6.0:
+			data["stop"] = state_time
+			roar()
+			p.shake = maxf(p.shake, 0.7)
+		elif state_time > 12.0:
+			set_state("leave")
+		return
+	hunch = 0.3
+	face_player(dt)
+	var ran: bool = Vector2(p.velocity.x, p.velocity.z).length() > 4.5
+	if ran:
+		_think("bluff_ran", G.L("Nicht rennen! Rennen macht mich zur Beute.", "Don't run! Running makes me prey."))
+		aware = 1.0
+		set_state("charge")
+	elif state_time - float(data["stop"]) > 2.3:
+		hunch = 0.1
+		_think("bluff", G.L("Es wollte nur sehen, ob ich renne.", "It only wanted to see whether I'd run."))
+		G.stats["bluffs"] = int(G.stats.get("bluffs", 0)) + 1
+		Sfx.growl(global_position)
+		set_state("leave")
+
+## Sprung ging daneben: es fängt sich, der Rücken ist offen (Treffer ×1,5)
+func _s_recover(dt: float) -> void:
+	hunch = 1.0
+	cur_speed = 0.0
+	if state_time < 0.35: # rutscht aus
+		global_position.x -= sin(heading) * 5.0 * dt
+		global_position.z -= cos(heading) * 5.0 * dt
+		global_position.y = Terrain.height_at(global_position.x, global_position.z)
+	elif state_time > float(data["t"]) * 0.6:
+		face_player(dt)
+	if state_time > float(data["t"]):
+		hunch = 0.1
+		if _frenzy_next():
+			return
+		if last_stand or phase >= 2 and randf() < 0.55:
+			set_state("stalk", {"timer": randf_range(3, 6), "offset": randf_range(-1.6, 1.6), "dist": 14.0, "frenzy": last_stand})
+		else:
+			set_state("leave")
+
+func _stagger() -> void:
+	stag = 0.0
+	stag_cool = 6.0
+	Sfx.creature_pain(global_position)
+	_think("stagger", G.L("Es taumelt! Nachsetzen!", "It's staggering! Keep firing!"))
+	set_state("stagger", {"t": 1.5})
+
+func _s_stagger(dt: float) -> void:
+	cur_speed = 0.0
+	stagger_k = sin(clampf(state_time / float(data["t"]), 0.0, 1.0) * PI)
+	if state_time < 0.4: # nach hinten geworfen
+		global_position.x += sin(heading) * 2.6 * dt
+		global_position.z += cos(heading) * 2.6 * dt
+		global_position.y = Terrain.height_at(global_position.x, global_position.z)
+	if state_time > float(data["t"]):
+		stagger_k = 0.0
+		if frenzy_on or last_stand or (can_charge() and phase >= 1):
+			roar()
+			set_state("charge")
+		else:
+			set_state("leave")
+
+func _hurt_limb(part: String, dmg: float) -> void:
+	if not limbs.has(part):
+		return
+	var before: float = limbs[part]
+	limbs[part] = before + dmg
+	if before >= LIMB[part] or limbs[part] < LIMB[part]:
+		return
+	apply_limbs()
+	stag = STAGGER
+	match part:
+		"legs": G.note(G.L("Das Bein knickt weg. Es hinkt – jetzt ist es langsamer als du.", "Its leg buckles. It's limping – now it's slower than you."), 6, true)
+		"arm": G.note(G.L("Der rechte Arm hängt schlaff herab. Steine wirft es keine mehr.", "Its right arm hangs limp. No more throwing rocks."), 6, true)
+		"head":
+			G.note(G.L("Ein Krachen – ein Stück Geweih bricht ab und fällt ins Laub.", "A crack – a piece of antler breaks off and falls into the leaves."), 6, true)
+			if G.hunt:
+				G.hunt.drop_antler(global_position)
+
+## Sichtbare Folgen am Körper (auch nach dem Laden)
+func apply_limbs() -> void:
+	limp = 1.0 if limbs["legs"] >= LIMB["legs"] else 0.0
+	arm_hurt = limbs["arm"] >= LIMB["arm"]
+	if antler:
+		antler.visible = limbs["head"] < LIMB["head"]
+
+## An der Höhle gestellt und schwer verletzt (oder das Nest brennt): es flieht nicht mehr, es kämpft
+func _lair_fight() -> bool:
+	if last_stand:
+		return false
+	var burned: bool = G.hunt != null and G.hunt.nest_burned
+	if Vector2(global_position.x - G.lair["x"], global_position.z - G.lair["z"]).length() > 45.0 or distance_to_player() > 60.0:
+		return false
+	if hp > max_hp * (0.7 if burned else 0.4):
+		return false
+	last_stand = true
+	roar()
+	G.note(G.L("Es kann nirgendwo mehr hin. Und du auch nicht.", "It has nowhere left to go. And neither do you."), 7, true)
+	set_state("charge")
+	start_frenzy(5)
+	return true
 
 func _s_throw(dt: float, pd: float) -> void:
 	face_player(dt)
@@ -790,11 +1141,20 @@ func _s_bait(dt: float) -> void:
 	if b == null or b.get("eaten") or not G.placed.has(b):
 		set_state("roam")
 		return
+	if data.has("spring"):
+		_spring_trap(dt)
+		return
 	var d := move_to(b["pos"].x, b["pos"].z, 3.6, dt)
 	if d > 3.0 and state_time > 70.0:
 		last_ate = G.clock
 		set_state("roam")
 		return
+	if d < 6.5 and not data.has("looked"):
+		data["looked"] = true
+		var tp := _trap_near(b["pos"])
+		if not tp.is_empty() and randf() < [0.0, 0.6, 0.92][_lv("trap")]:
+			data["spring"] = tp
+			data["spring_t"] = 2.6
 	if d < 0.7: # direkt über dem Köder (eine Falle daneben schnappt so sicher zu)
 		cur_speed = 0.0
 		eat += dt
@@ -829,13 +1189,15 @@ func trapped(trap: Dictionary) -> void:
 	trap["armed"] = false
 	if G.items and G.items.has_method("snap_trap"):
 		G.items.snap_trap(trap)
+	if G.habits:
+		G.habits.learn("trap", 1.0)
 	set_state("trapped", {"trap": trap})
 	G.note(G.L("Ein metallisches Schnappen... dann ein Brüllen, das durch den ganzen Wald hallt.", "A metallic snap... then a roar that echoes through the whole forest."), 7, true)
 	roar()
 
 func _ambience(dt: float) -> void:
 	var pd := distance_to_player()
-	var tense: bool = alive and (state in ["stalk", "freeze", "charge", "throw", "watch"] or (state == "script" and data.get("tense", false))) and pd < 40.0
+	var tense: bool = alive and (state in ["stalk", "freeze", "charge", "bluff", "throw", "watch", "search", "recover", "stagger"] or (state == "script" and data.get("tense", false))) and pd < 40.0
 	Sfx.heart = clampf(1.0 - pd / 40.0, 0.2, 1.0) if tense else 0.0
 	_ghost_radio(dt)
 
@@ -906,7 +1268,9 @@ const DMG := {"head": 70.0, "chest": 30.0, "legs": 18.0}
 func hit_spheres() -> Array:
 	if not alive:
 		return []
+	var el: Node3D = arms[1]["el"]
 	return [
+		{"center": el.global_position, "r": 0.22, "part": "arm", "dmg": 22.0},
 		{"center": head_marker.global_position, "r": 0.3, "part": "head", "dmg": DMG["head"]},
 		{"center": chest_marker.global_position, "r": 0.62, "part": "chest", "dmg": DMG["chest"]},
 		{"center": global_position + Vector3.UP * 0.75, "r": 0.5, "part": "legs", "dmg": DMG["legs"]},
@@ -1107,3 +1471,285 @@ func _s_sabotage(dt: float) -> void:
 		set_state("leave")
 	elif state_time > 60.0:
 		set_state("roam")
+
+# ---------------- Gelernt (habits.gd): Falle auslösen, unter dem Hochsitz lauern, aufs Dach vom Bauwagen ----------------
+func _lv(k: String) -> int:
+	return G.habits.level(k) if G.habits else 0
+
+## Leuchtfackeln: je öfter man sie wirft, desto näher traut es sich heran
+func _flare_r() -> float:
+	return ([7.0, 5.5, 4.5] if phase >= 3 else [13.0, 9.5, 7.0])[_lv("flare")]
+
+func _trap_near(p: Vector3) -> Dictionary:
+	for o in G.placed:
+		if o["type"] == "trap" and o.get("armed") and Vector2(o["pos"].x - p.x, o["pos"].z - p.z).length() < 3.0:
+			return o
+	return {}
+
+## bleibt vor dem Köder stehen, wittert, hebt einen Stein auf und wirft ihn in das Eisen
+func _spring_trap(dt: float) -> void:
+	var o: Dictionary = data["spring"]
+	cur_speed = 0.0
+	hunch = 0.45
+	if not G.placed.has(o) or not o.get("armed", false):
+		data.erase("spring")
+		return
+	var to := Vector2(o["pos"].x - global_position.x, o["pos"].z - global_position.z)
+	heading += clampf(G.angle_diff(heading, atan2(-to.x, -to.y)), -3.0 * dt, 3.0 * dt)
+	data["spring_t"] -= dt
+	arm_raise = clampf(1.2 - float(data["spring_t"]), 0.0, 1.0)
+	if data["spring_t"] <= 0.0:
+		arm_raise = 0.0
+		attack_t = 0.0
+		G.items.snap_trap(o)
+		o["sprung"] = true # ein Stein klemmt im Eisen (items: Beschriftung)
+		Sfx.impact(o["pos"])
+		G.items.add_trap_stone(o)
+		data.erase("spring")
+
+## Gewohnheiten ausnutzen (statt eines gewöhnlichen Auftritts)
+func _habit_event() -> bool:
+	var pl = G.player
+	if G.flow and G.flow.scripted():
+		return false
+	if pl.elevated and _lv("stand") >= 1 and randf() < 0.6:
+		var st: Dictionary = G.hunt.on_stand()
+		if not st.is_empty() and not st.get("solid", false):
+			set_state("lurk", {"st": st, "side": randf_range(-0.8, 0.8)})
+			return true
+	if not pl.elevated and _lv("stand") >= 2:
+		var st: Dictionary = G.habits.favourite_stand()
+		if not st.is_empty() and not st.get("weak", false) and Vector2(pl.global_position.x - st["foot"].x, pl.global_position.z - st["foot"].z).length() > 60.0:
+			st["weak"] = true # außer Sicht: Streben gelockert (hunt.gd)
+	if pl.in_cabin and _lv("cabin") >= 1 and roof_night != G.nights and randf() < 0.55:
+		roof_night = G.nights
+		set_state("roof", {"step": "go"})
+		return true
+	return false
+
+# ---------------- Am Tag: es duldet keine Beweise mehr (ab Phase 2) ----------------
+var dayhunt_at := -999.0
+var last_siege := -999.0 # zuletzt im Bauwagen getroffen
+
+## Beweis genommen: ab Phase 2 kommt es dafür auch bei Tageslicht – höchstens alle ~6 Spielstunden, nie am Camp
+func _provoke() -> void:
+	if not alive or phase < 2 or G.night_factor() > 0.4 or not state in ["rest", "roam", "leave", "watch"] or hp < max_hp * 0.4:
+		return
+	if (G.flow and G.flow.scripted()) or G.player.in_cabin or G.player.elevated or G.clock - dayhunt_at < 240.0 or G.clock - last_strike < 60.0:
+		return
+	var pp: Vector3 = G.player.global_position
+	var pd := distance_to_player()
+	if Vector2(pp.x - G.CAMP.x, pp.z - G.CAMP.y).length() < 75.0 or pd < 35.0 or pd > 420.0 or randf() > 0.55 + 0.15 * phase:
+		return
+	dayhunt_at = G.clock
+	set_state("dayhunt")
+
+## Läuft ungesehen in den Rücken des Spielers. Vorzeichen: Vögel fliegen auf, dann ist der Wald still. Danach Finte oder Angriff.
+func _s_dayhunt(dt: float, pd: float) -> void:
+	var p = G.player
+	var pp: Vector3 = p.global_position
+	if p.in_cabin or (p.in_camp and camp_safe()) or state_time > 110.0:
+		set_state("leave")
+		return
+	hunch = 0.55
+	var a: float = p.yaw + float(data.get_or_add("off", randf_range(-0.7, 0.7))) # Rücken des Spielers
+	var back := pp + Vector3(sin(a), 0, cos(a)) * 18.0
+	move_to(back.x, back.z, 9.0 if pd > 90.0 else (6.0 if pd > 45.0 else 4.2), dt)
+	if pd < 95.0 and not data.has("sign"):
+		data["sign"] = true
+		var bn := G.world.get_node_or_null("Birds")
+		if bn:
+			bn.scare(global_position, 90.0)
+		Sfx.hush(14.0)
+		_think("dayhunt", G.L("Die Vögel sind weg. Alle auf einmal. Es ist hellichter Tag …", "The birds are gone. All at once. It's broad daylight …"))
+	seen_check -= dt
+	if seen_check > 0.0 or not data.has("sign"):
+		return
+	seen_check = 0.2
+	var seen := pd < 60.0 and player_sees()
+	if pd < 24.0 or seen:
+		G.stats["sightings"] += 1
+		last_seen = G.clock
+		Sfx.sting()
+		aware = 1.0
+		lkp = pp
+		if randf() < (0.35 if phase < 3 else 0.7) and can_charge():
+			roar()
+			set_state("charge")
+		else:
+			set_state("bluff")
+
+# ---------------- Am Fenster des Bauwagens ----------------
+## Es steht draußen vor der Scheibe und sieht herein. Wer stillhält und das Licht auslässt, den findet es nicht.
+## Lampe auf die Scheibe: in Phase 0–1 schreckt es zurück, danach greift es an. Wer herumläuft, reizt es.
+func start_window(i := -1) -> void:
+	var cb = G.camp.cabin
+	if i < 0: # vorderes Fenster, vor dem der Spieler steht oder liegt – sonst sähe er nur eine leere Scheibe
+		var lx: float = cb.to_local(G.player.global_position).x
+		i = 0 if absf(lx - float(cb.WINS[0][0])) < absf(lx - float(cb.WINS[1][0])) else 1
+	global_position = cb.window_spot(i, 2.6)
+	set_state("window", {"win": i, "until": randf_range(17.0, 24.0), "lamp": 0.0, "loud": 0.0, "bangs": 0, "b": 1.5})
+	heading = cb.global_rotation.y + (0.0 if cb.WINS[i][1] > 0.0 else PI)
+	if G.clues:
+		for s in [-1, 1]:
+			G.clues.add_footprint(global_position.x - cos(heading) * 0.2 * s, global_position.z + sin(heading) * 0.2 * s, heading, s, track_id)
+
+func _s_window(dt: float) -> void:
+	var cb = G.camp.cabin
+	var p = G.player
+	var i: int = data["win"]
+	cur_speed = 0.0
+	hunch = 0.62
+	peer = move_toward(peer, 1.0, dt * 0.4)
+	# Schädel genau vor die Scheibe schieben (gebückt; die Wand verdeckt, dass die Füße dabei etwas einsinken)
+	var pane: Vector3 = cb.to_global(Vector3(cb.WINS[i][0], cb.WIN_Y, cb.WINS[i][1] * cb.WID * 0.5))
+	var out_dir: Vector3 = cb.global_transform.basis.z * float(cb.WINS[i][1])
+	var fix: Vector3 = pane + out_dir * 0.75 - head_marker.global_position
+	var gp := global_position + fix * minf(1.0, dt * 2.5)
+	gp.y = clampf(gp.y, cb.window_spot(i).y - 1.3, cb.window_spot(i).y)
+	global_position = gp
+	if not p.in_cabin: # er kommt heraus
+		global_position = cb.window_spot(i, 2.0)
+		roar()
+		set_state("charge" if phase >= 1 and can_charge() else "bluff")
+		return
+	data["b"] = float(data["b"]) - dt
+	if float(data["b"]) <= 0.0:
+		data["b"] = randf_range(3.2, 4.8)
+		Sfx.breath(global_position)
+		cb.haze[i] = minf(1.0, float(cb.haze[i]) + 0.55)
+	var dot: float = (pane - p.eye_pos()).normalized().dot(p.look_dir())
+	if dot > 0.75 and not data.has("seen"):
+		data["seen"] = true
+		G.stats["sightings"] += 1
+		last_seen = G.clock
+		Sfx.sting()
+		G.hud.say(G.L("Am Fenster. Es sieht herein. … Nicht bewegen. Kein Licht.", "At the window. It's looking in. … Don't move. No light."))
+	data["lamp"] = float(data["lamp"]) + dt if p.flash_on and dot > 0.8 else 0.0
+	if float(data["lamp"]) > 0.7:
+		if phase <= 1 and _lv("lamp") < 2:
+			Sfx.growl(global_position)
+			Sfx.snap(global_position, 1.0)
+			G.hud.say(G.L("Das Licht mag es nicht. Es ist weg.", "It doesn't like the light. It's gone."))
+			set_state("leave")
+		else:
+			roar()
+			set_state("charge")
+		return
+	if p.noise > 0.45:
+		data["loud"] = float(data["loud"]) + dt
+	if float(data["loud"]) > 0.8:
+		data["loud"] = 0.0
+		data["bangs"] = int(data["bangs"]) + 1
+		data["until"] = float(data["until"]) + 6.0
+		Sfx.wood_bang(pane)
+		p.shake = maxf(p.shake, 0.7)
+		if int(data["bangs"]) >= 2 and phase >= 2:
+			roar()
+			set_state("charge")
+			return
+	if state_time > float(data["until"]):
+		Sfx.snap(global_position, 0.8)
+		G.stats["evaded"] = int(G.stats.get("evaded", 0)) + 1
+		G.hud.say(G.L("Es ist weg. Nur der Atem ist noch auf der Scheibe.", "It's gone. Only its breath is still on the glass."))
+		if G.flow and G.flow._once("pane"):
+			G.add_evidence(G.L("Abdruck an der Scheibe: vier Finger, jeder so lang wie meine Hand", "Print on the window pane: four fingers, each as long as my hand"), 2)
+		set_state("leave")
+
+## unter dem Hochsitz: im Rücken des Spielers an die Leiter, stillhalten, warten
+func _s_lurk(dt: float, pd: float) -> void:
+	var st: Dictionary = data["st"]
+	var a: float = float(st["look"]) + PI + float(data["side"])
+	var foot: Vector3 = st["foot"]
+	var q := Vector2(foot.x - sin(a) * 7.0, foot.z - cos(a) * 7.0)
+	hunch = 0.6
+	if not data.has("there"):
+		if move_to(q.x, q.y, 3.0 if pd < 40.0 else 5.0, dt) < 1.5 or state_time > 60.0:
+			data["there"] = state_time
+		return
+	face_player(dt)
+	cur_speed = 0.0
+	peer = move_toward(peer, 0.6, dt * 0.3)
+	if randf() < dt * 0.08:
+		Sfx.breath(global_position)
+	if not G.player.elevated: # er kommt herunter
+		roar()
+		set_state("charge" if phase >= 1 and can_charge() else "bluff")
+	elif player_sees() and pd < 30.0:
+		G.stats["sightings"] += 1
+		last_seen = G.clock
+		Sfx.sting()
+		set_state("freeze", {"t": 1.0, "next": "charge" if phase >= 2 and can_charge() else "leave"})
+	elif state_time - float(data["there"]) > 100.0:
+		set_state("leave")
+
+var roof_night := -1
+
+## aufs Dach: schwere Schritte über dem Kopf, Stille über der Pritsche, dann springt es ab.
+## Kommt der Spieler heraus, hockt es über der Tür. Harmlos, solange er drinbleibt.
+func _s_roof(dt: float) -> void:
+	var cb = G.camp.cabin
+	var top: float = cb.FY + cb.HGT + 0.5
+	match str(data["step"]):
+		"go":
+			var bk: Vector3 = cb.to_global(Vector3(-1.5, 0, -2.6)) # Rückseite, dem Feuer abgewandt
+			if move_to(bk.x, bk.z, 5.0, dt, false) < 1.6:
+				data["step"] = "walk"
+				data["x"] = -2.4
+				data["goal"] = 2.2
+				data["laps"] = 0
+				data["foot"] = 0.0
+				Sfx.crash(global_position + Vector3.UP * 2.5)
+				G.player.shake = maxf(G.player.shake, 0.6)
+			elif state_time > 60.0 or not G.player.in_cabin:
+				set_state("leave")
+			return
+		"walk":
+			var x: float = data["x"]
+			var g: float = data["goal"]
+			var nx := move_toward(x, g, dt * 0.85)
+			data["x"] = nx
+			cur_speed = 0.85
+			hunch = 0.9
+			heading = lerp_angle(heading, cb.global_rotation.y - (PI * 0.5 if g > x else -PI * 0.5), minf(1.0, dt * 4.0))
+			data["foot"] = float(data["foot"]) + dt
+			if data["foot"] > 0.95:
+				data["foot"] = 0.0
+				var at: Vector3 = cb.to_global(Vector3(nx, top, 0))
+				Sfx.play3d("thump", at, 1.0, randf_range(0.7, 0.85), 60.0, 6.0)
+				Sfx.play3d("wood_bang", at, -14.0, randf_range(0.6, 0.75), 60.0, 5.0)
+				G.player.shake = maxf(G.player.shake, 0.12)
+			if absf(nx - g) < 0.05:
+				data["laps"] += 1
+				if data["laps"] == 1:
+					data["goal"] = cb.to_local(G.player.global_position).x
+				else:
+					data["step"] = "wait"
+					data["t"] = randf_range(7.0, 11.0)
+		"wait": # steht genau über einem und horcht
+			cur_speed = 0.0
+			hunch = 1.0
+			data["t"] -= dt
+			if randf() < dt * 0.25:
+				Sfx.breath(cb.to_global(Vector3(data["x"], top - 2.0, 0)))
+			if data["t"] <= 0.0:
+				_roof_down(false)
+				return
+	global_position = cb.to_global(Vector3(data["x"], top, 0))
+	if not G.player.in_cabin:
+		_roof_down(true)
+
+func _roof_down(caught: bool) -> void:
+	var cb = G.camp.cabin
+	var p: Vector3 = cb.to_global(Vector3(data["x"], 0, 3.6 if caught else -2.8))
+	global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
+	Sfx.thump(global_position, 1.4)
+	G.player.shake = maxf(G.player.shake, 0.5)
+	hunch = 0.3
+	if caught:
+		G.stats["sightings"] += 1
+		last_seen = G.clock
+		roar()
+		set_state("charge" if phase >= 2 and can_charge() and not camp_safe() else "leave")
+	else:
+		set_state("leave")

@@ -10,6 +10,7 @@ const KINDS := {
 }
 
 var kind := "klar"
+var _told := {}
 var next := 18.0 # erster Tag bleibt bis zum Abend klar
 var k := {"fog": 0.0, "rain": 0.0, "cloud": 0.0, "dark": 0.0}
 var flash := 0.0
@@ -118,7 +119,10 @@ func roll() -> void:
 			"regen": G.L("Es beginnt zu regnen. Alte Spuren werden weggewaschen, neue drücken sich tief in den Schlamm.", "It starts to rain. Old tracks get washed away, new ones press deep into the mud."),
 			"gewitter": G.L("Ein Gewitter. Bei jedem Blitz siehst du für einen Moment, was zwischen den Bäumen steht.", "A thunderstorm. With every flash of lightning you see for a moment what is standing between the trees."),
 		}
-		G.note(msg[nk], 7)
+		# als Gedanke, und nur beim ersten Mal – danach sieht und hört man es ja
+		if G.hud and not _told.has(nk):
+			_told[nk] = true
+			G.hud.say(msg[nk])
 
 func set_kind(nk: String, hours := 4.0) -> void:
 	kind = nk

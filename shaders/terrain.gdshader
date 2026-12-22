@@ -49,7 +49,7 @@ void fragment() {
 	vec4 ma = tex2(meadow_a, uvM, m2);
 	vec4 ra = retro_tex(road_a, uvR, 0.0);
 	ra.rgb = mix(vec3(dot(ra.rgb, vec3(0.3, 0.55, 0.15))), ra.rgb, 0.3) * vec3(0.95, 0.9, 0.82); // Schotter weniger rot
-	ra.rgb *= vec3(0.58, 0.5, 0.34); // dunkles Erdbraun
+	ra.rgb *= vec3(0.36, 0.33, 0.26); // dunkles Erdbraun
 	// Fels: zweiseitig projiziert (Hänge), damit er nicht verzerrt
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec2 uvK2 = abs(wn.x) > abs(wn.z) ? wpos.zy / 3.0 : wpos.xy / 3.0;
@@ -60,7 +60,9 @@ void fragment() {
 	ka.rgb = mix(ka.rgb, vec3(dot(ka.rgb, vec3(0.33))) * vec3(0.6, 0.95, 0.35), smoothstep(0.45, 0.8, wn.y) * 0.6); // Moos auf flacheren Stellen
 	// Wiese unter dem Gras grasfarben (Lücken lesen sich als Grasnarbe, nicht als nackte Erde)
 	float lm = dot(ma.rgb, vec3(0.33));
-	ma.rgb = mix(ma.rgb, vec3(lm) * vec3(0.4, 0.78, 0.24) * 0.7, 0.85); // grüner (zwischen den Büscheln sichtbar)
+	float pn = clamp(0.5 + 0.3 * sin(p.x * 0.083 + p.y * 0.031) + 0.25 * sin(p.y * 0.071 - p.x * 0.047 + 1.3), 0.0, 1.0); // Flecken wie grass.patch()
+	vec3 turf = mix(vec3(0.47, 0.55, 0.22), vec3(1.0, 0.72, 0.3), smoothstep(0.2, 0.9, pn + (m2 - 0.5) * 0.5));
+	ma.rgb = mix(ma.rgb, vec3(lm) * turf * 0.72, 0.85);
 
 	// Waldboden = Laub oder Nadeln, großflächig wechselnd
 	float needle_w = smoothstep(0.38, 0.62, m);

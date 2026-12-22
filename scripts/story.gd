@@ -25,6 +25,7 @@ var remains_pos: Vector3
 var hut_ammo: Node3D
 var lair_root: Node3D
 var nest_pos: Vector3
+var note_pos: Vector3 # Edwins Notizbuch auf dem Tisch
 var _objs: Array = []
 var _mats := {}
 
@@ -258,7 +259,7 @@ func _build_hut() -> void:
 	_wall(root, Vector3(0.6, 0, -1.5), Vector3(2.2, 0, -1.5), 0.9, 0.9)
 	_wall(root, Vector3(-2.35, 0, -2.2), Vector3(-2.35, 0, -0.2), 0.6, 0.9)
 	# Interaktion
-	var note_pos := root.to_global(Vector3(1.2, 0.9, -1.4))
+	note_pos = root.to_global(Vector3(1.2, 0.9, -1.4))
 	G.world.add_interactable(note_pos, func(): return G.L("Edwins Notizbuch lesen", "Read Edwin's notebook"), read_notebook, 1.8)
 	G.world.add_interactable(root.to_global(Vector3(1.8, 1.0, -1.6)), func():
 		return G.L("Leere Munitionsschachtel", "Empty ammo box") if G.hut_ammo_taken else G.L("Munition nehmen (+10)", "Take the ammo (+10)"),

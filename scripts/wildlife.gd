@@ -37,6 +37,7 @@ class Animal extends Node3D:
 	var knees: Array = []
 	var head: Node3D
 	var body: Node3D
+	var rig: Skeleton3D # Körper mit Knochen, folgt body/head/legs/knees (rig.gd)
 	var rump: Node3D # Spiegel (Reh)
 	var ears: Array = []
 	var eyes: Array = [] # Augenleuchten im Lampenlicht
@@ -58,6 +59,51 @@ class Animal extends Node3D:
 var animals: Array = []
 var posed: Array = [] # Testbilder: --animal --pose=rest|eat|drink|walk|run|sit|dead
 var pack_timer := 90.0
+var nerve := 0.0 # Mut des Rudels: sinkt durch Bisse, Schüsse, tote Wölfe und wenn man ihnen ins Gesicht sieht; bei 0 ziehen sie ab
+var _told_wolf := false
+
+var _pack_night := -9 # Nacht des letzten Rudels, das von selbst kam: höchstens jede zweite Nacht
+var _wolf_scared := false
+
+func _beast_near(p: Vector3, r: float) -> bool:
+	var cr = G.creature
+	return cr != null and cr.alive and cr.visible and cr.global_position.distance_to(p) < r
+
+## Wölfe fürchten das Biest: kommt es näher, sind sie weg – das beste Zeichen, dass man nicht mehr allein ist
+func _wolves_scared() -> void:
+	var any := false
+	for a in animals:
+		if a.kind == "wolf" and a.alive and a.state != "flee" and _beast_near(a.position, 55.0):
+			a.state = "flee"
+			a.t = 14.0
+			any = true
+	if any:
+		_wolf_scared = true
+		nerve = 0.0
+		for a in animals:
+			if a.kind == "wolf" and a.alive:
+				a.state = "flee"
+				a.t = 14.0
+		G.note(G.L("Die Wölfe rennen. Nicht vor dir.", "The wolves are running. Not from you."), 6, true)
+
+func _nerve(d: float) -> void:
+	if nerve <= 0.0 or not animals.any(func(a): return a.kind == "wolf" and a.alive):
+		return
+	nerve -= d
+	if nerve > 0.0:
+		return
+	pack_timer = randf_range(260, 400)
+	for a in animals:
+		if a.kind == "wolf" and a.alive:
+			a.state = "flee"
+			a.t = 12.0
+	G.note(G.L("Die Wölfe geben auf. Für heute.", "The wolves give up. For tonight."), 5)
+
+## Sieht der Spieler den Wolf an? (dann traut er sich nicht)
+func _faced(a: Animal) -> bool:
+	var l: Vector3 = G.player.look_dir()
+	var d := Vector2(a.position.x - G.player.global_position.x, a.position.z - G.player.global_position.z).normalized()
+	return Vector2(l.x, l.z).normalized().dot(d) > 0.7 and Vector2(G.player.velocity.x, G.player.velocity.z).length() < 4.5
 var shore: Array = [] # [Vector2 Ufer, Vector2 Wasser]
 
 func _ready() -> void:
@@ -190,6 +236,8 @@ func spawn_pack() -> void:
 	var s := random_spot(pp.x, pp.z, 70, 100)
 	if s == Vector2.INF:
 		return
+	nerve = 9.0
+	_wolf_scared = false
 	for i in 2 + randi() % 2:
 		var w := make("wolf", s.x + randf_range(-4, 4), s.y + randf_range(-4, 4), randi() % 2)
 		w.state = "howl"
@@ -304,8 +352,11 @@ func _process(dt: float) -> void:
 	if pack_timer <= 0.0:
 		pack_timer = randf_range(140, 220)
 		var wolves := animals.filter(func(x): return x.kind == "wolf" and x.alive).size()
-		if night > 0.7 and wolves == 0 and not G.player.in_camp and G.nights >= 1 and randf() < 0.55 and not (G.flow and G.flow.scripted()):
+		if night > 0.7 and wolves == 0 and not G.player.in_camp and G.nights >= 1 and G.nights - _pack_night >= 2 and not _beast_near(G.player.global_position, 90.0) and randf() < 0.45 and not (G.flow and G.flow.scripted()):
+			_pack_night = G.nights
 			spawn_pack()
+	if nerve > 0.0 and not _wolf_scared and _beast_near(G.player.global_position, 60.0):
+		_wolves_scared()
 
 ## Kontur (animal_outline.gdshader) nur für ferne Tiere: spart in der Nähe den zweiten Durchgang
 func _outline(a: Animal, pd: float) -> void:
@@ -315,7 +366,7 @@ func _outline(a: Animal, pd: float) -> void:
 	a.outlined = on
 	var m: Material = Fauna.vc_mat_outline(a.kind) if on else Fauna.vc_mat()
 	for mi in a.lofts:
-		(mi as MeshInstance3D).material_override = m
+		(mi as MeshInstance3D).set_surface_override_material(0, m)
 
 ## Augenleuchten: nachts im Lichtkegel der Lampe, wenn das Tier ungefähr zur Lampe schaut (Wild findet man nachts so)
 func _eyes(a: Animal, pd: float, night: float) -> void:
@@ -449,7 +500,7 @@ func _animate(a: Animal, dt: float, pd: float) -> void:
 		var rk: float = move_toward(a.get_meta("rump_k", 0.0), 1.0 if (a.state == "flee" or a.state == "alert") else 0.0, dt * 3.0)
 		a.set_meta("rump_k", rk)
 		a.rump.scale = Vector3(1.05, 1.3, 0.42).lerp(Vector3(1.5, 1.8, 0.5), rk)
-		a.rump.position.y = 0.8 + 0.03 * rk
+		a.rump.position.y = 0.79 + 0.03 * rk
 	# Lauscher: zucken ab und zu (Bewegung fällt im Raster auf), beim Sichern nach vorn gestellt
 	if not a.ears.is_empty():
 		var et: float = a.get_meta("ear_t", randf_range(1.0, 5.0)) - dt
@@ -468,6 +519,7 @@ func _animate(a: Animal, dt: float, pd: float) -> void:
 			var r0: Vector3 = ear.get_meta("rot0")
 			var f := flick if (which == 2 or which == i) else 0.0
 			ear.rotation = ear.rotation.lerp(r0 + Vector3(fwd - f, 0, 0), minf(1.0, dt * 14.0))
+	a.rig.sync()
 
 ## Sterben: Beine knicken ein, das Tier kippt zur Seite, die Beine zucken nach und werden steif
 func _death_anim(a: Animal, dt: float) -> void:
@@ -492,10 +544,15 @@ func _death_anim(a: Animal, dt: float) -> void:
 	a.head.rotation.x = lerpf(a.head.rotation.x, 0.25 * fall, minf(1.0, dt * 4.0))
 	a.head.rotation.y = 0.0
 	a.head.position = a.head.position.lerp(a.head0, minf(1.0, dt * 4.0))
+	a.rig.sync()
 
 func _deer(a: Animal, dt: float, pd: float) -> void:
 	var p = G.player
 	var hear := (45.0 if p.noise >= 1.0 else (9.0 if p.crouching else 22.0)) * (0.7 if a.state == "rest" else 1.0)
+	# Wittern: steht man im Wind, riechen sie einen lange vor dem Hören; gegen den Wind kommt man nah heran
+	var sm: float = G.senses.smell(a.position) if G.senses else 0.0
+	if sm > 0.45:
+		hear = maxf(hear, pd + 1.0)
 	var cr = G.creature
 	var cd: float = Vector2(a.position.x - cr.global_position.x, a.position.z - cr.global_position.z).length() if cr.alive else 999.0
 	if a.state == "follow":
@@ -512,7 +569,7 @@ func _deer(a: Animal, dt: float, pd: float) -> void:
 	# Sichern und Schrecken: hört es den Spieler etwas weiter weg, bleibt es stehen, starrt herüber und bellt
 	var wc: float = a.get_meta("wary_cool", 0.0) - dt
 	a.set_meta("wary_cool", wc)
-	if not a.young and wc <= 0.0 and pd >= hear and pd < hear * 1.9 and p.noise > 0.05 and a.state in ["idle", "walk", "rest", "drink", "to_water"]:
+	if not a.young and wc <= 0.0 and pd >= hear and ((pd < hear * 1.9 and p.noise > 0.05) or sm > 0.12) and a.state in ["idle", "walk", "rest", "drink", "to_water"]:
 		a.state = "alert"
 		a.t = randf_range(5.0, 9.0)
 		a.set_meta("barks", randi_range(1, 3))
@@ -616,6 +673,8 @@ func _boar(a: Animal, dt: float, pd: float) -> void:
 				_snd("grunt", a.position, -10.0, 50.0)
 			return
 	var hear := 35.0 if p.noise >= 1.0 else (7.0 if p.crouching else 16.0)
+	if G.senses and G.senses.smell(a.position) > 0.6:
+		hear = maxf(hear, pd + 1.0)
 	var has_young := animals.any(func(o): return o.mother == a and o.alive)
 	if not a.young and pd < 7.0 and a.state != "charge" and a.state != "flee" and (a.variant == 1 or has_young) and a.bite_cool <= 0.0 and randf() < 0.6:
 		a.state = "charge"
@@ -768,9 +827,16 @@ func _wolf(a: Animal, dt: float, pd: float, night: float) -> void:
 			move(a, pp.x + sin(a.orbit) * 11.0, pp.z + cos(a.orbit) * 11.0, 4.5, dt)
 			if randf() < dt * 0.3:
 				Sfx.wolf_growl(a.position)
+			if not _told_wolf and G.hud:
+				_told_wolf = true
+				G.hud.say(G.L("Nicht wegrennen. Ansehen. Sie kommen von hinten.", "Don't run. Face them. They come from behind."))
 			if a.t <= 0.0:
-				a.state = "lunge"
-				a.t = 4.0
+				if _faced(a):
+					a.t = randf_range(1.5, 3.0) # Aug in Auge: er bleibt auf Abstand
+					_nerve(1.0)
+				else:
+					a.state = "lunge"
+					a.t = 4.0
 		"lunge":
 			move(a, pp.x, pp.z, 9.5, dt)
 			if pd < 1.7 and a.bite_cool <= 0.0 and not p.elevated:
@@ -778,7 +844,10 @@ func _wolf(a: Animal, dt: float, pd: float, night: float) -> void:
 				p.damage(9.0, a.position)
 				Sfx.bite(a.position)
 				a.state = "circle"
-				a.t = randf_range(2.5, 5.0)
+				a.t = randf_range(3.0, 6.0)
+				_nerve(2.0)
+				if a.state == "flee":
+					return
 			if a.t <= 0.0:
 				a.state = "circle"
 				a.t = randf_range(2, 4)
@@ -811,6 +880,8 @@ func hurt(a: Animal, dmg: float) -> void:
 		a.lie = false
 		a.death_t = 0.0 # Sterbeanimation: einknicken, umfallen, zucken (_death_anim)
 		a.dead_side = 1.0 if randf() < 0.5 else -1.0
+		if a.kind == "wolf":
+			_nerve(4.0)
 		var fall_at: Vector3 = a.position
 		var fall_db := -2.0 if a.kind == "deer" else -4.0
 		get_tree().create_timer(0.85).timeout.connect(func(): Sfx.play3d("bodyfall", fall_at, fall_db, randf_range(0.85, 1.0), 60.0, 5.0))
@@ -858,6 +929,7 @@ func interactables() -> Array:
 	return out
 
 func scare(pos: Vector3, r: float) -> void:
+	_nerve(1.0)
 	for a in animals:
 		if a.alive and a.kind != "wolf" and Vector2(a.position.x - pos.x, a.position.z - pos.z).length() < r:
 			a.state = "flee"

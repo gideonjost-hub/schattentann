@@ -14,22 +14,24 @@ const CAMP_SAFE_R := 30.0
 const START_TIME := 8.0 # Ankunft am Morgen
 const SUNRISE := 6.0
 const SUNSET := 19.5
-## Höhle am Fuß der Berge: es ist immer Platz 0 (G.lair). Die anderen drei bekommen dieselben Felsenkreise und Lichtungen
-## (props, forest) und dienen als Attrappen – die Felsen allein verraten die Höhle nicht.
+## Mögliche Höhlen: in jedem neuen Spiel liegt das Nest an einem anderen dieser Plätze (pick_lair, gespeichert als "lair").
+## Alle vier haben dieselben Felsenkreise und Lichtungen (props, forest) – die Felsen allein verraten die Höhle nicht.
 var LAIR_SPOTS := [
 	{"x": 238.0, "z": -238.0, "dir": ["Nordosten", "the northeast"]},
 	{"x": 0.0, "z": -322.0, "dir": ["Norden", "the north"]},
 	{"x": 326.0, "z": 8.0, "dir": ["Osten", "the east"]},
 	{"x": 292.0, "z": 188.0, "dir": ["Südosten", "the southeast"]},
 ]
+## Verlassene Orte (places.gd): x, z, freier Radius (Wald, Gras, Felsen halten Abstand, Gelände eingeebnet)
+const PLACES := {"turm": Vector3(100, -180, 9), "wrack": Vector3(-165, 48, 6), "zelte": Vector3(20, -62, 9), "holz": Vector3(-180, 138, 12), "bild": Vector3(215, -25, 6)}
 var lair := {"x": 238.0, "z": -238.0, "index": 0}
 
 ## Schwierigkeitsgrade: Schaden an dir, Leben der Kreatur, Feuerverbrauch, Versatz der Beweis-Schwellen, Angriffspause,
 ## night_lag: Mindestphase = Nächte − night_lag (Wanderer erreicht Phase 3 erst nach 5 Nächten, Albtraum nach 3)
 var DIFFS := {
-	"wanderer": {"name": ["Wanderer", "Hiker"], "desc": ["Mehr Luft zum Erkunden: weniger Schaden, Feuer hält länger, es wird später aggressiv.", "More room to explore: less damage, the fire lasts longer, it gets aggressive later."], "dmg": 0.65, "hp": 0.8, "fire": 0.8, "phase": 5, "cool": 1.3, "night_lag": 2},
-	"jaeger": {"name": ["Jäger", "Hunter"], "desc": ["So ist es gedacht.", "The way it is meant to be played."], "dmg": 1.0, "hp": 1.0, "fire": 1.0, "phase": 0, "cool": 1.0, "night_lag": 1},
-	"albtraum": {"name": ["Albtraum", "Nightmare"], "desc": ["Es trifft härter, hält mehr aus und wird früher wütend. Das Feuer frisst Holz.", "It hits harder, takes more punishment and gets angry sooner. The fire eats wood."], "dmg": 1.35, "hp": 1.25, "fire": 1.2, "phase": -3, "cool": 0.75, "night_lag": 0},
+	"wanderer": {"name": ["Wanderer", "Hiker"], "desc": ["Mehr Luft zum Erkunden: weniger Schaden, Feuer hält länger, es wird später aggressiv.", "More room to explore: less damage, the fire lasts longer, it gets aggressive later."], "dmg": 0.65, "hp": 0.8, "fire": 0.8, "phase": 5, "cool": 1.3, "night_lag": 2, "learn": 0.7},
+	"jaeger": {"name": ["Jäger", "Hunter"], "desc": ["So ist es gedacht.", "The way it is meant to be played."], "dmg": 1.0, "hp": 1.0, "fire": 1.0, "phase": 0, "cool": 1.0, "night_lag": 1, "learn": 1.0},
+	"albtraum": {"name": ["Albtraum", "Nightmare"], "desc": ["Es trifft härter, hält mehr aus und wird früher wütend. Das Feuer frisst Holz.", "It hits harder, takes more punishment and gets angry sooner. The fire eats wood."], "dmg": 1.35, "hp": 1.25, "fire": 1.2, "phase": -3, "cool": 0.75, "night_lag": 0, "learn": 1.4},
 }
 
 # ---------- Sprache ----------
@@ -46,8 +48,7 @@ var look := {}
 var settings := {"sens": 1.0, "fov": 72.0, "invert_y": false, "captions": true, "quality": "mittel", "lang": "de", "fullscreen": false,
 	"vol_master": 0.45, "vol_amb": 0.7, "vol_sfx": 0.7, "dev": false, "keys": {}, "ui_scale": 0, "brightness": 1.0, "vsync": true, "show_fps": false, "cap_default_on": true,
 	"hud_classic": false,
-	"title_style": 0, # Titelbildschirm: 0 klassisch, 1–4 Found-Footage-Varianten (footage.gd)
-	"ui_style": 0} # Oberflächen-Stil: 0 klassisch, 1 Camcorder, 2 Videorekorder, 3 Beweisakte, 4 Kameradisplay (ui_style.gd)
+	}
 
 # ---------- Systeme (werden von main.gd gesetzt) ----------
 var main: Node3D
@@ -65,6 +66,9 @@ var events: Node
 var weather: Node
 var wildlife: Node
 var hunt: Node
+var places: Node # verlassene Orte (places.gd)
+var senses: Node # Wind, Geruch, Deckung, Atem (senses.gd)
+var habits: Node # was das Biest vom Spieler lernt (habits.gd)
 var menu: Node
 var runlog: Node
 var dev: Node # Entwicklermodus (devmode.gd)
@@ -137,7 +141,7 @@ const KEY_DEFAULTS := {
 	"map": [KEY_M], "journal": [KEY_TAB], "reload": [KEY_R], "prev_item": [KEY_Q], "next_item": [], "night_vision": [KEY_N],
 	"pause": [KEY_ESCAPE], "dev": [KEY_F9], "heli": [KEY_H], "skip": [KEY_ENTER, KEY_KP_ENTER],
 	"slot_1": [KEY_1], "slot_2": [KEY_2], "slot_3": [KEY_3], "slot_4": [KEY_4], "slot_5": [KEY_5],
-	"slot_6": [KEY_6], "slot_7": [KEY_7], "slot_8": [KEY_8], "slot_9": [KEY_9],
+	"slot_6": [KEY_6], "slot_7": [KEY_7], "slot_8": [KEY_8], "slot_9": [KEY_9], "slot_10": [KEY_0],
 }
 ## Gamepad: Zahl = Knopf (JOY_BUTTON_*), [Achse, Richtung] = Stick/Schulter-Trigger
 const PAD_DEFAULTS := {
@@ -270,9 +274,9 @@ func key_name(action: String, pad := pad_active) -> String:
 	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(k))
 
 ## Tastennamen in Texten: „[E]“, „[Tab]“, „[2]“ … stehen für Aktionen und zeigen die aktuelle Belegung
-const KEY_TOKENS := {"E": "use", "F": "flashlight", "R": "reload", "M": "map", "N": "night_vision", "H": "heli", "C": "crouch",
+const KEY_TOKENS := {"E": "use", "F": "flashlight", "R": "reload", "M": "map", "N": "night_vision", "H": "heli", "C": "crouch", "Shift": "sprint", "Leertaste": "jump", "Space": "jump",
 	"Q": "prev_item", "Tab": "journal", "1": "slot_1", "2": "slot_2", "3": "slot_3", "4": "slot_4", "5": "slot_5", "6": "slot_6",
-	"7": "slot_7", "8": "slot_8", "9": "slot_9", "rechte Maustaste": "aim", "right mouse button": "aim",
+	"7": "slot_7", "8": "slot_8", "9": "slot_9", "0": "slot_10", "rechte Maustaste": "aim", "right mouse button": "aim",
 	"linke Maustaste": "fire", "left mouse button": "fire"}
 func keys_in(text: String) -> String:
 	if not "[" in text:
@@ -357,6 +361,18 @@ func compass_name(yaw_deg: float) -> String:
 
 static func angle_diff(a: float, b: float) -> float:
 	return wrapf(b - a, -PI, PI)
+
+func near_place(x: float, z: float, extra := 0.0) -> bool:
+	for id in PLACES:
+		var p: Vector3 = PLACES[id]
+		if absf(x - p.x) < p.z + extra and absf(z - p.y) < p.z + extra and Vector2(x - p.x, z - p.y).length() < p.z + extra:
+			return true
+	return false
+
+## Höhlenplatz festlegen (−1 = zufällig); wirkt beim nächsten Aufbau der Welt
+func pick_lair(i := -1) -> void:
+	i = randi() % LAIR_SPOTS.size() if i < 0 else clampi(i, 0, LAIR_SPOTS.size() - 1)
+	lair = {"x": LAIR_SPOTS[i]["x"], "z": LAIR_SPOTS[i]["z"], "index": i}
 
 func lair_dir() -> String:
 	return Lp(LAIR_SPOTS[lair["index"]]["dir"])

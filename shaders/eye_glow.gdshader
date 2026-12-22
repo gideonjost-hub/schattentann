@@ -10,8 +10,8 @@ uniform float pull = 0.3;
 void vertex() {
 	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	vec4 vc = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
+	vc.xyz *= max(0.2, 1.0 - pull / max(length(vc.xyz), 0.01)); // auf dem Sehstrahl, sonst wandert der Schein seitlich aus der Höhle
 	vc.xyz += vec3(VERTEX.xy * sc.xy, 0.0);
-	vc.z += pull;
 	POSITION = PROJECTION_MATRIX * vc;
 }
 

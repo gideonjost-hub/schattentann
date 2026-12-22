@@ -9,13 +9,14 @@ const SLOTS := [
 	["rifle", "Gewehr", "Rifle"], ["camera", "Kamera", "Camera"], ["trailcam", "Wildkamera", "Trail camera"],
 	["trap", "Fangeisen", "Leg-hold trap"], ["bait", "Köder", "Bait"], ["flare", "Leuchtfackel", "Flare"],
 	["binoculars", "Fernglas", "Binoculars"], ["knocker", "Klopfholz", "Knocking stick"], ["lure", "Lockruf", "Lure call"],
+	["tins", "Blechdosen", "Tin cans"],
 ]
-const MAX := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "reserve": 20}
+const MAX := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "reserve": 20, "tins": 2}
 
 var sel := 0
 var has_gear := true # Story: Ausrüstung erst aus der Kiste (Tag 1)
 var last_sel := 1
-var counts := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "meat": 0, "lure": 0, "plaster": 2}
+var counts := {"trailcam": 3, "trap": 2, "bait": 3, "flare": 3, "meat": 0, "lure": 0, "plaster": 2, "tins": 2}
 var pelts := 0
 var mag := 5
 var reserve := 20
@@ -59,10 +60,10 @@ func _ready() -> void:
 	G.player.cam.add_child(vm)
 	models = {
 		"rifle": _rifle_model(), "camera": _camera_model(), "trailcam": _trailcam_model(), "trap": _trap_model(),
-		"bait": _bait_model(false), "flare": _flare_model(), "binoculars": _binocular_model(), "knocker": _knocker_model(),
-		"lure": _lure_model(),
+		"bait": _bait_hand_model(), "flare": _flare_model(), "binoculars": _binocular_model(), "knocker": _knocker_model(),
+		"lure": _lure_model(), "tins": _tins_model(true),
 	}
-	var scales := {"rifle": 0.85, "trap": 0.5, "trailcam": 0.8, "bait": 0.7, "lure": 0.45}
+	var scales := {"rifle": 0.85, "trap": 0.5, "trailcam": 0.8,  "lure": 0.45}
 	for id in models:
 		var m: Node3D = models[id]
 		m.scale = Vector3.ONE * scales.get(id, 1.0)
@@ -122,6 +123,160 @@ func _update_visibility() -> void:
 	for id in models:
 		models[id].visible = id == slot_id()
 
+# ---------------- Blechdosen (Alarmschnur) ----------------
+const TIN_W := 2.3 # halbe Breite
+
+## Hand: ein Bund Dosen am Strick; Boden: zwei Pflöcke, Schnur mit fünf Dosen (Meta posts, swing)
+func _tins_model(hand: bool) -> Node3D:
+	var g := Node3D.new()
+	var tin := _mat(Color(0.42, 0.4, 0.36))
+	var rust := _mat(Color(0.36, 0.2, 0.11))
+	var cord := _mat(Color(0.5, 0.44, 0.32))
+	var swing: Array = []
+	if hand:
+		for i in 4:
+			var c := _cyl(0.026, 0.026, 0.065, tin if i % 2 else rust, 10)
+			g.add_child(c)
+			c.position = Vector3(sin(i * 2.0) * 0.035, -0.09 - i * 0.032, cos(i * 1.7) * 0.03)
+			c.rotation = Vector3(0.4 * sin(i * 3.0), 0, 0.5 * cos(i * 2.0))
+		_bx(g, Vector3(0.006, 0.12, 0.006), cord, Vector3(0, -0.03, 0))
+		return g
+	var posts: Array = []
+	for s in [-1.0, 1.0]:
+		var p := Node3D.new()
+		g.add_child(p)
+		p.position.x = s * TIN_W
+		var c := _cyl(0.018, 0.024, 0.75, _mat(Color(0.3, 0.22, 0.14)), 6)
+		c.position.y = 0.3
+		c.rotation.z = s * -0.12
+		p.add_child(c)
+		posts.append(p)
+	for i in 5:
+		var piv := Node3D.new()
+		g.add_child(piv)
+		_bx(piv, Vector3(0.006, 0.09, 0.006), cord, Vector3(0, -0.045, 0))
+		var c := _cyl(0.034, 0.034, 0.09, rust if i in [1, 4] else tin, 10)
+		c.position.y = -0.13
+		piv.add_child(c)
+		swing.append(piv)
+	g.set_meta("posts", posts)
+	g.set_meta("swing", swing)
+	return g
+
+## Schnur zwischen den (dem Hang angepassten) Pflöcken, leicht durchhängend, Dosen daran
+func _hang_tins(g: Node3D) -> void:
+	var posts: Array = g.get_meta("posts")
+	var a: Vector3 = (posts[0] as Node3D).position + Vector3(0, 0.6, 0)
+	var b: Vector3 = (posts[1] as Node3D).position + Vector3(0, 0.6, 0)
+	var at := func(t: float) -> Vector3: return a.lerp(b, t) - Vector3(0, sin(t * PI) * 0.1, 0)
+	for i in 8:
+		var p: Vector3 = at.call(i / 8.0)
+		var q: Vector3 = at.call((i + 1) / 8.0)
+		var s := _bx(g, Vector3(p.distance_to(q), 0.007, 0.007), _mat(Color(0.5, 0.44, 0.32)), (p + q) * 0.5)
+		s.rotation.z = atan2(q.y - p.y, q.x - p.x)
+	var sw: Array = g.get_meta("swing")
+	for i in sw.size():
+		(sw[i] as Node3D).position = at.call((i + 0.5) / sw.size())
+
+## Wer die Schnur quert (Seitenwechsel zwischen den Pflöcken), bringt die Dosen zum Scheppern
+func _update_tins(o: Dictionary, dt: float) -> void:
+	o["quiet"] = maxf(0.0, o["quiet"] - dt)
+	o["rattle"] = maxf(0.0, o["rattle"] - dt * 0.6)
+	var r: float = o["rattle"]
+	for i in o["swing"].size():
+		(o["swing"][i] as Node3D).rotation = Vector3(sin(G.clock * 17.0 + i * 1.3) * 0.9, 0, sin(G.clock * 13.0 + i * 2.1) * 0.5) * r + Vector3(sin(G.clock * 1.4 + i) * 0.05, 0, 0)
+	var who: Array = [["p", G.player.global_position]]
+	if G.creature.alive:
+		who.append(["c", G.creature.global_position])
+	for a in G.wildlife.animals:
+		if a.alive:
+			who.append([a.get_instance_id(), a.position])
+	var right := Vector2(cos(o["yaw"]), -sin(o["yaw"]))
+	var fwd := Vector2(-sin(o["yaw"]), -cos(o["yaw"]))
+	var sides: Dictionary = o["sides"]
+	for w in who:
+		var d := Vector2(w[1].x - o["pos"].x, w[1].z - o["pos"].z)
+		if d.length_squared() > 60.0:
+			sides.erase(w[0])
+			continue
+		var s := signf(d.dot(fwd))
+		var was: float = sides.get(w[0], s)
+		sides[w[0]] = s
+		if s == was or s == 0.0 or absf(d.dot(right)) > TIN_W + 0.1 or w[1].y > o["pos"].y + 1.5:
+			continue
+		if w[0] is String and w[0] == "c" and G.habits:
+			G.habits.learn("tins", 0.5)
+			if randf() < [0.0, 0.4, 0.75][G.habits.level("tins")]: # steigt drüber: nur ein leises Klicken
+				Sfx.tins(o["pos"], 0.12)
+				o["rattle"] = 0.15
+				continue
+		_rattle(o, w[0] is String and w[0] == "p", w[0] is String and w[0] == "c")
+
+func _rattle(o: Dictionary, own: bool, beast: bool) -> void:
+	o["rattle"] = 1.0
+	if o["quiet"] > 0.0:
+		return
+	o["quiet"] = 5.0
+	Sfx.tins(o["pos"])
+	if own: # selbst hineingelaufen: das hört man weit
+		if G.night_factor() > 0.4:
+			G.creature.hear_noise(o["pos"], 90.0)
+		return
+	G.stats["alarms"] = int(G.stats.get("alarms", 0)) + 1
+	if beast and G.creature.phase <= 1 and G.creature.state in ["stalk", "roam", "investigate"] and randf() < 0.6:
+		G.creature.set_state("leave") # erschrickt vor dem Lärm
+
+func tins_near(p: Vector3, r: float) -> Dictionary:
+	for o in G.placed:
+		if o["type"] == "tins" and Vector2(o["pos"].x - p.x, o["pos"].z - p.z).length() < r:
+			return o
+	return {}
+
+## Stein, mit dem das Biest eine Falle ausgelöst hat (creature._spring_trap)
+func add_trap_stone(o: Dictionary) -> void:
+	var m := SphereMesh.new()
+	m.radius = 0.1
+	m.height = 0.15
+	m.radial_segments = 7
+	m.rings = 4
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = _mat(Color(0.33, 0.32, 0.3))
+	mi.position = Vector3(0.02, 0.09, 0)
+	mi.rotation = Vector3(0.4, 1.0, 0.2)
+	o["node"].add_child(mi)
+
+# ---------------- Fotos (Tagebuch, Beweiswand im Bauwagen, Spielstand) ----------------
+signal photos_changed
+
+## beste Bilder für die Beweiswand: erst Bilder mit Beweiswert, dann die neuesten
+func wall_photos(n: int) -> Array:
+	var all: Array = (cam_shots + photos)
+	var good := all.filter(func(p): return int(p.get("points", 0)) > 0)
+	return (good + all.filter(func(p): return int(p.get("points", 0)) <= 0)).slice(0, n)
+
+func _pack_photo(p: Dictionary) -> Dictionary:
+	if not p.has("b64"): # klein und gepackt (~8 KB), einmal je Bild
+		var img: Image = (p["tex"] as ImageTexture).get_image()
+		img.convert(Image.FORMAT_RGB8)
+		img.resize(256, 144, Image.INTERPOLATE_BILINEAR)
+		p["b64"] = Marshalls.raw_to_base64(img.save_webp_to_buffer(true, 0.7))
+	return {"img": p["b64"], "label": p["label"], "points": p.get("points", 0), "cam": p.get("cam", false)}
+
+func photos_to_save() -> Array:
+	return wall_photos(12).map(_pack_photo)
+
+func photos_from_save(a) -> void:
+	if not (a is Array):
+		return
+	for e in a:
+		var img := Image.new()
+		if not (e is Dictionary) or img.load_webp_from_buffer(Marshalls.base64_to_raw(str(e.get("img", "")))) != OK:
+			continue
+		var p := {"tex": ImageTexture.create_from_image(img), "label": str(e.get("label", "")), "points": int(e.get("points", 0)), "cam": e.get("cam", false), "b64": e["img"]}
+		(cam_shots if p["cam"] else photos).append(p)
+	photos_changed.emit()
+
 ## Ausrüstungskiste im Camp
 func restock() -> void:
 	if G.progress and not (G.flow and G.flow.roadblock_on()) and G.progress.collect_delivery(): # sonst liegt sie an der Straßensperre
@@ -135,7 +290,7 @@ func restock() -> void:
 		select(0)
 	reserve = maxi(reserve, MAX["reserve"])
 	G.player.battery = 100.0
-	for k in ["trailcam", "trap"]:
+	for k in ["trailcam", "trap", "tins"]:
 		var n := 0
 		for p in G.placed:
 			if p["type"] == k and not p.get("broken", false):
@@ -258,7 +413,7 @@ func _process(dt: float) -> void:
 		"flare":
 			if lmb_hit and cool <= 0.0 and counts["flare"] > 0:
 				throw_flare()
-		"trailcam", "trap", "bait", "lure":
+		"trailcam", "trap", "bait", "lure", "tins":
 			if lmb_hit and cool <= 0.0:
 				place(id)
 	# Zielfernrohr: Anlegen, ab 85 % Scope-Ansicht (FOV 12 = 6×)
@@ -364,22 +519,23 @@ func take_photo() -> void:
 	if G.clues:
 		results.append_array(G.clues.photo_check(origin, dir))
 	var label := " · ".join(results.map(func(r): return r["text"])) if results.size() > 0 else G.L("Nichts Besonderes", "Nothing special")
-	_capture_screen(label)
 	var gained := 0
 	for r in results:
 		if r["points"] > 0:
 			G.add_evidence(r["text"], r["points"])
 			gained += r["points"]
+	_capture_screen(label, gained)
 	if gained == 0:
 		G.note(label if results.size() > 0 else G.L("Foto gespeichert. Nichts Ungewöhnliches darauf.", "Photo saved. Nothing unusual on it."))
 
-func _capture_screen(label: String) -> void:
+func _capture_screen(label: String, points := 0) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.resize(384, 216, Image.INTERPOLATE_BILINEAR)
-	photos.push_front({"tex": ImageTexture.create_from_image(img), "label": label, "day": G.day, "time": G.time})
+	photos.push_front({"tex": ImageTexture.create_from_image(img), "label": label, "points": points})
 	if photos.size() > 24:
 		photos.pop_back()
+	photos_changed.emit()
 
 # ---------------- Platzieren ----------------
 func place_point(dist := 2.2) -> Vector3:
@@ -417,6 +573,7 @@ func place(type: String) -> void:
 			msg = G.L("Frisches Fleisch ausgelegt. Der Geruch lockt es schon in der Dämmerung – und von weit her.", "Fresh meat put out. The smell draws it in already at dusk – and from far away.") if use_meat else G.L("Dosenköder ausgelegt. Nachts lockt der Geruch.", "Canned bait put out. At night the smell draws it in.")
 			if G.player.in_camp:
 				msg += G.L(" Aber so nah am Feuer traut es sich nicht heran.", " But this close to the fire it won't dare come near.")
+		"tins": msg = G.L("Schnur mit Blechdosen gespannt. Wer hindurchläuft, den hört man.", "String of tin cans set up. Anything that walks through it can be heard.")
 		"lure": msg = G.L("Lockruf aufgestellt. Nachts ruft er alle paar Minuten in den Wald.", "Lure call set up. At night it calls into the forest every few minutes.")
 	G.note(msg)
 	if G.progress:
@@ -444,6 +601,14 @@ func spawn_placed(type: String, pos: Vector3, yaw: float, o := {}) -> Dictionary
 			var l := _lure_model()
 			root.add_child(l)
 			obj.merge({"call_t": 4.0, "led": l.get_meta("led")})
+		"tins":
+			var tn := _tins_model(false)
+			root.add_child(tn)
+			for s in [-1.0, 1.0]: # Pflöcke dem Hang anpassen
+				var e := Vector2(pos.x + cos(yaw) * TIN_W * s, pos.z - sin(yaw) * TIN_W * s)
+				(tn.get_meta("posts")[0 if s < 0.0 else 1] as Node3D).position.y = Terrain.height_at(e.x, e.y) - pos.y
+			_hang_tins(tn)
+			obj.merge({"rattle": 0.0, "quiet": 0.0, "sides": {}, "swing": tn.get_meta("swing")})
 		_:
 			var b := _bait_model(o.get("strong", false))
 			root.add_child(b)
@@ -525,6 +690,7 @@ func _update_placed(dt: float) -> void:
 					Sfx.knock(p, 3, 0.9)
 					get_tree().create_timer(2.2).timeout.connect(func(): Sfx.howl(p, 0.72))
 					G.creature.hear_noise(o["pos"], 650.0, "lure")
+			"tins": _update_tins(o, dt)
 			"trap":
 				if o["armed"]:
 					var pp: Vector3 = G.player.global_position
@@ -541,17 +707,18 @@ func snap_trap(o: Dictionary) -> void:
 func _close_jaws(o: Dictionary) -> void:
 	o["armed"] = false
 	var j: Array = o["jaws"]
-	j[0].rotation = Vector3(0, 0, 0)
-	j[1].rotation = Vector3(0, PI, 0)
+	j[0].rotation = Vector3(-1.45, 0, 0) # Bügel stehen hoch und greifen ineinander
+	j[1].rotation = Vector3(-1.45, PI, 0)
 
 ## Bild aus Sicht einer Wildkamera (nachts IR = grünlich-grau, mit Infrarot-Strahler)
-func render_cam(o: Dictionary) -> ImageTexture:
+func render_cam(o: Dictionary, fov := 62.0) -> ImageTexture:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(240, 135) # grob wie das Spielbild (Retro), danach Palette + Raster (Look.retro_image)
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var c := Camera3D.new()
-	c.fov = 62.0
+	c.fov = fov
 	c.far = 260.0
+	c.near = 0.25 # sonst sieht sie ihr eigenes Gehäuse von innen, vom Infrarot weiß überstrahlt
 	vp.add_child(c)
 	add_child(vp)
 	var lens: Vector3 = o["pos"] + Vector3.UP * 1.05
@@ -562,6 +729,8 @@ func render_cam(o: Dictionary) -> ImageTexture:
 	if G.night_factor() > 0.3:
 		ir = OmniLight3D.new()
 		ir.omni_range = 45.0
+		ir.omni_attenuation = 0.55 # reicht weiter in die Tiefe
+		ir.light_volumetric_fog_energy = 0.0 # sonst leuchtet der Nebel direkt vor der Linse
 		ir.light_energy = 6.0 * smoothstep(0.3, 0.8, G.night_factor())
 		add_child(ir)
 		ir.global_position = lens
@@ -591,9 +760,10 @@ func _trail_capture(o: Dictionary, target: Dictionary) -> void:
 	var tex: ImageTexture = await render_cam(o)
 	_capturing = false
 	var lbl := G.L("Wildkamera %d – Tag %d, %s" % [o["num"], G.day, G.fmt_time(G.time)], "Trail camera %d – day %d, %s" % [o["num"], G.day, G.fmt_time(G.time)])
-	cam_shots.push_front({"tex": tex, "label": lbl})
+	cam_shots.push_front({"tex": tex, "label": lbl, "cam": true, "points": 4 if target["who"] == "creature" else 0})
 	if cam_shots.size() > 20:
 		cam_shots.pop_back()
+	photos_changed.emit()
 	if G.hud.has_method("show_cam_shot"):
 		G.hud.show_cam_shot(tex, G.L("WILDKAMERA %d · %s", "TRAIL CAM %d · %s") % [o["num"], G.fmt_time(G.time)])
 	G.note(G.L("Wildkamera %d hat etwas fotografiert. Alle Aufnahmen: Tagebuch [Tab]." % o["num"], "Trail camera %d took a picture. All pictures: journal [Tab]." % o["num"]))
@@ -694,11 +864,12 @@ func _update_interact(act: bool) -> void:
 		var lbl := ""
 		match o["type"]:
 			"trailcam": lbl = G.L("Zerstörte Wildkamera entfernen", "Remove destroyed trail camera") if o["broken"] else G.L("Wildkamera %d abbauen" % o["num"], "Take down trail camera %d" % o["num"])
-			"trap": lbl = G.L("Falle aufheben", "Pick up trap") if o["armed"] else G.L("Zugeschnappte Falle aufheben", "Pick up sprung trap")
+			"trap": lbl = G.L("Falle aufheben", "Pick up trap") if o["armed"] else (G.L("Leere Falle aufheben – ein Stein klemmt darin", "Pick up empty trap – a stone is stuck in it") if o.get("sprung", false) else G.L("Zugeschnappte Falle aufheben", "Pick up sprung trap"))
 			"bait": lbl = G.L("Reste", "Leftovers") if o["eaten"] else (G.L("Fleisch aufheben", "Pick up meat") if o["strong"] else G.L("Köder aufheben", "Pick up bait"))
 			"lure": lbl = G.L("Lockruf abbauen", "Take down lure call")
+			"tins": lbl = G.L("Dosenschnur abnehmen", "Take down the can string")
 		cands.append({"pos": o["pos"] + Vector3.UP * (1.0 if o["type"] == "trailcam" else 0.1), "label": lbl, "use": pick_up.bind(o), "r": 2.6})
-	for sys in [G.clues, G.camp, G.wildlife, G.hunt, G.story, G.events, G.flow]:
+	for sys in [G.clues, G.camp, G.wildlife, G.hunt, G.story, G.events, G.flow, G.places]:
 		if sys != null and sys.has_method("interactables"):
 			for c in sys.interactables():
 				cands.append({"pos": c["pos"], "label": c["label"], "use": c["use"], "r": c.get("r", 3.2)})
@@ -710,7 +881,7 @@ func _update_interact(act: bool) -> void:
 		var dot := d3.dot(dir) / maxf(d, 0.001)
 		if dot < 0.8 and d > 1.3:
 			continue
-		var score := d * (2.0 - dot)
+		var score := d * (1.0 + (1.0 - dot) * 5.0) # was in Blickrichtung liegt, gewinnt vor dem etwas Näheren
 		if score >= best_score:
 			continue
 		if c["label"] is Callable:
@@ -733,9 +904,9 @@ func _update_viewmodel(dt: float) -> void:
 	var bob := sin(p.bob * 2.0) * 0.012 * minf(1.0, hs / 3.0)
 	var bob_x := cos(p.bob) * 0.01 * minf(1.0, hs / 3.0)
 	var base := {
-		"rifle": Vector3(0.2, -0.22, -0.42), "camera": Vector3(0.13, -0.2, -0.42), "trailcam": Vector3(0.17, -0.2, -0.42),
+		"rifle": Vector3(0.21, -0.25, -0.5), "camera": Vector3(0.13, -0.2, -0.42), "trailcam": Vector3(0.17, -0.2, -0.42),
 		"trap": Vector3(0.2, -0.26, -0.45), "bait": Vector3(0.2, -0.22, -0.4), "flare": Vector3(0.17, -0.19, -0.38),
-		"binoculars": Vector3(0.0, -0.17, -0.3), "knocker": Vector3(0.2, -0.2, -0.5), "lure": Vector3(0.18, -0.5, -0.45),
+		"binoculars": Vector3(0.0, -0.17, -0.3), "knocker": Vector3(0.2, -0.2, -0.5), "lure": Vector3(0.18, -0.5, -0.45), "tins": Vector3(0.16, -0.12, -0.5),
 	}
 	var t: Vector3 = base[id]
 	if id == "rifle" and aiming:
@@ -769,6 +940,10 @@ func _update_viewmodel(dt: float) -> void:
 			mg.visible = true
 	elif id == "knocker":
 		m.rotation.x = -0.4 - use_anim * 1.2
+	elif id == "bait":
+		var has_meat: bool = counts["meat"] > 0
+		(m.get_meta("can") as Node3D).visible = not has_meat
+		(m.get_meta("meat") as Node3D).visible = has_meat
 	elif id == "flare":
 		m.rotation.x = 1.1 - use_anim * 1.5
 	_update_arms()
@@ -788,6 +963,7 @@ const HAND_POSES := {
 	"bait": [[Vector3(0.03, -0.045, 0.12), Vector3(0, 0, -PI / 2), 0.4, 0.2], null],
 	"trap": [[Vector3(0.26, 0.02, 0.1), Vector3.ZERO, 1.3, 0.6], null],
 	"lure": [[Vector3(0.067, 0.45, 0.1), Vector3.ZERO, 1.5, 0.8], null],
+	"tins": [[Vector3(0.035, -0.02, 0.1), Vector3(-0.2, 0, 0), 1.4, 0.7], null],
 }
 var _hands := {} # id -> [rechts, links]
 var _arms: Array[Node3D] = []
@@ -823,9 +999,8 @@ func _update_arms() -> void:
 		a.visible = h != null
 		if h == null:
 			continue
-		var side := 1.0 if i == 0 else -1.0
 		var w := vm.to_local(h.global_position)
-		var y := (Vector3(0.12 * side, -0.22, 0.3)).normalized()
+		var y := (Vector3(0.12, -0.24, 0.32) if i == 0 else Vector3(-0.3, -0.26, 0.22)).normalized() # links: Ellbogen nach außen
 		var x := y.cross(Vector3.BACK).normalized()
 		a.transform = Transform3D(Basis(x, y, x.cross(y)), w)
 # ---------------- Modelle ----------------
@@ -992,63 +1167,147 @@ func _vmi(parent: Node3D, mesh: Mesh, m: Material) -> MeshInstance3D:
 
 func _camera_model() -> Node3D:
 	var g := Node3D.new()
-	_bx(g, Vector3(0.15, 0.095, 0.06), _mat(Color(0.23, 0.23, 0.24)))
-	_tube(g, 0.032, 0.035, 0.06, _mat(Color(0.05, 0.05, 0.05)), Vector3(0.02, -0.005, -0.05), 14)
-	_bx(g, Vector3(0.04, 0.02, 0.03), _mat(Color(0.47, 0.47, 0.48)), Vector3(-0.045, 0.055, 0))
+	var body := _mat(Color(0.13, 0.13, 0.14))
+	var grip := _mat(Color(0.06, 0.06, 0.065))
+	_bx(g, Vector3(0.15, 0.092, 0.05), body)
+	_bx(g, Vector3(0.036, 0.096, 0.062), grip, Vector3(0.062, 0, -0.004)) # Griff rechts
+	_bx(g, Vector3(0.05, 0.028, 0.05), body, Vector3(0, 0.056, -0.002)) # Sucherbuckel
+	_bx(g, Vector3(0.032, 0.02, 0.012), grip, Vector3(0, 0.055, 0.028)) # Augenmuschel
+	_bx(g, Vector3(0.086, 0.06, 0.004), grip, Vector3(-0.02, -0.006, 0.0255)) # Bildschirm mit Rand
+	_bx(g, Vector3(0.076, 0.05, 0.002), _mat(Color(0.2, 0.3, 0.31), 0.35), Vector3(-0.02, -0.006, 0.0285))
+	for i in 3: # Knöpfe
+		_bx(g, Vector3(0.009, 0.007, 0.004), _mat(Color(0.4, 0.4, 0.41)), Vector3(0.037, 0.016 - i * 0.018, 0.0265))
+	var dial := _cyl(0.012, 0.012, 0.009, _mat(Color(0.35, 0.35, 0.36)), 10)
+	dial.position = Vector3(-0.05, 0.05, 0)
+	g.add_child(dial)
+	_bx(g, Vector3(0.013, 0.007, 0.013), _mat(Color(0.6, 0.12, 0.08)), Vector3(0.05, 0.05, -0.006)) # Auslöser
+	_tube(g, 0.034, 0.036, 0.06, grip, Vector3(0.0, -0.005, -0.05), 14)
 	return g
 
 func _trailcam_model() -> Node3D:
 	var g := Node3D.new()
-	_bx(g, Vector3(0.16, 0.24, 0.1), _mat(Color(0.29, 0.29, 0.19)))
-	_bx(g, Vector3(0.165, 0.06, 0.105), _mat(Color(0.2, 0.21, 0.12)), Vector3(0, 0.05, 0))
-	_tube(g, 0.03, 0.03, 0.02, _mat(Color(0.02, 0.02, 0.02)), Vector3(0, 0.02, -0.055), 12)
-	var led := _bx(g, Vector3(0.014, 0.014, 0.01), _mat(Color(1.0, 0.12, 0.12), 8.0), Vector3(0.05, -0.07, -0.052))
+	var shell := _mat(Color(0.27, 0.28, 0.18))
+	var dark := _mat(Color(0.12, 0.12, 0.08))
+	var brown := _mat(Color(0.24, 0.17, 0.1))
+	_bx(g, Vector3(0.15, 0.22, 0.09), shell)
+	_bx(g, Vector3(0.158, 0.02, 0.098), dark, Vector3(0, 0.105, 0)) # Regenkante
+	_bx(g, Vector3(0.156, 0.012, 0.094), dark, Vector3(0, -0.03, 0)) # Gehäusefuge
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in 14: # Tarnflecken vorn und hinten
+		var s := Vector3(rng.randf_range(0.025, 0.05), rng.randf_range(0.015, 0.035), 0.002)
+		_bx(g, s, brown if i % 2 else dark, Vector3(rng.randf_range(-0.045, 0.045), rng.randf_range(-0.09, 0.085), 0.0455 if i < 7 else -0.0455))
+	_bx(g, Vector3(0.164, 0.028, 0.012), _mat(Color(0.07, 0.07, 0.06)), Vector3(0, 0.045, 0.05)) # Spanngurt
+	_bx(g, Vector3(0.03, 0.036, 0.016), _mat(Color(0.36, 0.36, 0.34)), Vector3(0.03, 0.045, 0.053)) # Schnalle
+	_bx(g, Vector3(0.012, 0.045, 0.03), _mat(Color(0.36, 0.36, 0.34)), Vector3(0.08, -0.03, 0)) # Verschluss
+	var ant := _cyl(0.004, 0.005, 0.1, dark, 6)
+	ant.position = Vector3(-0.055, 0.16, 0)
+	g.add_child(ant)
+	_bx(g, Vector3(0.11, 0.05, 0.006), dark, Vector3(0, 0.07, -0.046)) # Infrarotfeld
+	for i in 10:
+		_bx(g, Vector3(0.01, 0.01, 0.004), _mat(Color(0.3, 0.1, 0.1)), Vector3(-0.04 + (i % 5) * 0.02, 0.08 - (i / 5) * 0.02, -0.05))
+	_tube(g, 0.028, 0.03, 0.02, _mat(Color(0.02, 0.02, 0.02)), Vector3(0, 0.01, -0.052), 12)
+	_tube(g, 0.016, 0.016, 0.004, _mat(Color(0.2, 0.28, 0.33), 0.1), Vector3(0, 0.01, -0.063), 12)
+	var led := _bx(g, Vector3(0.014, 0.014, 0.01), _mat(Color(1.0, 0.12, 0.12), 8.0), Vector3(0.05, -0.07, -0.048))
 	g.set_meta("led", led)
 	return g
 
 func _trap_model() -> Node3D:
 	var g := Node3D.new()
-	var metal := _mat(Color(0.35, 0.34, 0.31))
-	metal.metallic = 0.6
-	_bx(g, Vector3(0.5, 0.03, 0.12), metal)
+	var metal := _mat(Color(0.23, 0.19, 0.16)) # angerostet
+	var bare := _mat(Color(0.4, 0.38, 0.35))
+	_bx(g, Vector3(0.56, 0.018, 0.05), metal)
+	_bx(g, Vector3(0.05, 0.018, 0.3), metal)
+	for s in [-1.0, 1.0]: # Federn an beiden Enden
+		_bx(g, Vector3(0.09, 0.012, 0.045), bare, Vector3(s * 0.27, 0.02, 0)).rotation.z = s * 0.25
 	var jaws: Array = []
 	for k in 2:
 		var j := Node3D.new()
 		g.add_child(j)
-		# Bügel aus 7 Segmenten (halber Ring)
+		j.position.y = 0.015
+		# Bügel aus 7 Segmenten (halber Ring) mit Zähnen nach innen-oben
 		for s in 7:
 			var a := PI * (s + 0.5) / 7.0
-			var seg := _bx(j, Vector3(0.03, 0.025, 0.1), metal, Vector3(cos(a) * 0.22, 0, sin(a) * 0.22))
+			var seg := _bx(j, Vector3(0.018, 0.02, 0.104), metal, Vector3(cos(a) * 0.22, 0, sin(a) * 0.22))
 			seg.rotation.y = -a
+			var tooth := _cyl(0.0, 0.011, 0.045, bare, 4)
+			tooth.position = Vector3(cos(a) * 0.215, 0.03, sin(a) * 0.215)
+			j.add_child(tooth)
 		jaws.append(j)
-	# offen: flach nach beiden Seiten aufgeklappt
-	jaws[0].rotation = Vector3(-PI * 0.5, 0, 0)
-	jaws[1].rotation = Vector3(-PI * 0.5, PI, 0)
-	var plate := _cyl(0.06, 0.06, 0.02, metal, 10)
+	# gespannt: Bügel liegen flach nach beiden Seiten
+	jaws[0].rotation = Vector3(-0.12, 0, 0)
+	jaws[1].rotation = Vector3(-0.12, PI, 0)
+	var plate := _cyl(0.06, 0.06, 0.012, bare, 10)
+	plate.position.y = 0.02
 	g.add_child(plate)
 	g.set_meta("jaws", jaws)
 	return g
 
+## Köder für die Hand: Dose oder, wenn man Fleisch dabei hat, das Fleisch (Meta "can"/"meat")
+func _bait_hand_model() -> Node3D:
+	var g := Node3D.new()
+	var can := _can()
+	can.scale = Vector3.ONE * 0.6
+	can.position = Vector3(0.0, 0.03, 0.03)
+	g.add_child(can)
+	var meat := _bait_model(true)
+	meat.scale = Vector3.ONE * 0.6
+	g.add_child(meat)
+	g.set_meta("can", can)
+	g.set_meta("meat", meat)
+	return g
+
+## offene Konservendose: Blech mit Rillen, Papierbanderole, aufgebogener Deckel
+func _can() -> Node3D:
+	var g := Node3D.new()
+	var tin := _mat(Color(0.5, 0.5, 0.48))
+	for part in [[0.05, 0.12, tin, 0.0], [0.052, 0.006, tin, 0.06], [0.052, 0.006, tin, -0.06], [0.0515, 0.075, _mat(Color(0.5, 0.13, 0.08)), 0.0], [0.0522, 0.02, _mat(Color(0.8, 0.72, 0.5)), 0.008], [0.045, 0.004, _mat(Color(0.3, 0.13, 0.08)), 0.0625]]:
+		var c := _cyl(part[0], part[0], part[1], part[2], 12)
+		c.position.y = part[3]
+		g.add_child(c)
+	var lid := _cyl(0.047, 0.047, 0.004, tin, 12)
+	lid.position = Vector3(0, 0.1, -0.055)
+	lid.rotation.x = 1.25
+	g.add_child(lid)
+	return g
+
+
 func _bait_model(strong: bool) -> Node3D:
 	var g := Node3D.new()
-	var meat := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.17
-	sm.height = 0.34
-	sm.radial_segments = 8
-	sm.rings = 4
-	meat.mesh = sm
-	meat.material_override = _mat(Color(0.43, 0.12, 0.09))
-	meat.scale = Vector3(1.4, 0.6, 1.0)
-	meat.position.y = 0.08
-	g.add_child(meat)
-	var bone := _cyl(0.025, 0.025, 0.45, _mat(Color(0.85, 0.82, 0.74)), 6)
+	var red := _mat(Color(0.4, 0.1, 0.075))
+	if not strong: # Dosenfleisch: ein Haufen Brocken, daneben die leeren Dosen
+		for i in 7:
+			var a := TAU * i / 7.0
+			var b := _bx(g, Vector3(0.09, 0.06, 0.08), _mat(Color(0.33, 0.15, 0.1)), Vector3(cos(a) * 0.08 * (i % 3), 0.03 + 0.03 * (i % 2), sin(a) * 0.08 * (i % 3)))
+			b.rotation = Vector3(a, a * 2.0, 0.3)
+		for p in [[0.24, 0.0, 0.05, 0.4], [-0.2, 0.12, 0.06, 1.9]]:
+			var can := _can()
+			can.position = Vector3(p[0], p[2], p[1])
+			can.rotation = Vector3(PI * 0.5, p[3], 0)
+			g.add_child(can)
+		return g
+	# Keule: grobes Fleischstück mit Fettrand, Sehnen und Knochen
+	var ham := _vmi(g, Fauna.loft([Vector3(-0.24, 0.1, 0), Vector3(-0.13, 0.1, 0.0), Vector3(0.03, 0.11, 0.01), Vector3(0.16, 0.09, 0.0), Vector3(0.25, 0.08, 0)],
+		[0.06, 0.13, 0.15, 0.09, 0.035], [0.05, 0.085, 0.1, 0.065, 0.03],
+		[Color(0.45, 0.12, 0.09), Color(0.36, 0.08, 0.06), Color(0.4, 0.1, 0.075), Color(0.33, 0.08, 0.06), Color(0.55, 0.4, 0.33)],
+		[Color(0.6, 0.45, 0.36), Color(0.52, 0.32, 0.26), Color(0.55, 0.36, 0.28), Color(0.45, 0.2, 0.16), Color(0.55, 0.4, 0.33)], 9, 21), _meat_mat())
+	ham.rotation.y = 0.2
+	var bone := _cyl(0.02, 0.024, 0.16, _mat(Color(0.78, 0.74, 0.64)), 6)
 	bone.rotation.z = PI * 0.5
-	bone.position.y = 0.1
+	bone.position = Vector3(0.31, 0.078, -0.05)
 	g.add_child(bone)
-	if strong:
-		g.scale = Vector3(1.6, 1.3, 1.6)
+	for i in 3:
+		_bx(g, Vector3(0.1, 0.035, 0.05), red, Vector3(-0.06 + i * 0.08, 0.025, 0.15 - i * 0.02)).rotation.y = i * 0.9
+	g.scale = Vector3.ONE * 1.25
 	return g
+
+func _meat_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.roughness = 0.45
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
 
 func _lure_model() -> Node3D:
 	var g := Node3D.new()
@@ -1056,6 +1315,13 @@ func _lure_model() -> Node3D:
 	post.position.y = 0.35
 	g.add_child(post)
 	_bx(g, Vector3(0.2, 0.24, 0.14), _mat(Color(0.23, 0.27, 0.19)), Vector3(0, 0.82, 0))
+	_bx(g, Vector3(0.206, 0.02, 0.146), _mat(Color(0.12, 0.13, 0.1)), Vector3(0, 0.93, 0))
+	_bx(g, Vector3(0.15, 0.1, 0.006), _mat(Color(0.12, 0.13, 0.1)), Vector3(0, 0.8, 0.071)) # Batteriefach
+	for i in 4:
+		_bx(g, Vector3(0.11, 0.006, 0.004), _mat(Color(0.3, 0.32, 0.26)), Vector3(0, 0.77 + i * 0.02, 0.075))
+	_bx(g, Vector3(0.12, 0.012, 0.012), _mat(Color(0.35, 0.35, 0.33)), Vector3(0, 0.975, 0)) # Tragegriff
+	for sx in [-0.055, 0.055]:
+		_bx(g, Vector3(0.012, 0.04, 0.012), _mat(Color(0.35, 0.35, 0.33)), Vector3(sx, 0.955, 0))
 	_tube(g, 0.075, 0.03, 0.07, _mat(Color(0.08, 0.09, 0.1)), Vector3(0, 0.84, -0.09), 14)
 	var led := _bx(g, Vector3(0.02, 0.02, 0.02), _mat(Color(0.25, 1.0, 0.38), 8.0), Vector3(0.07, 0.92, -0.072))
 	g.set_meta("led", led)
@@ -1121,7 +1387,7 @@ func _update_lamp(dt: float) -> void:
 		_gauge_t = 2.5 # nach dem Schalten zeigt die Lampe kurz den Stand, auch beim Ausschalten
 	_gauge_t = maxf(0.0, _gauge_t - dt)
 	var on_rifle := id == "rifle"
-	var held := id in ["flare", "knocker", "bait", "trap", "lure"]
+	var held := id in ["flare", "knocker", "bait", "trap", "lure", "tins"]
 	lamp.visible = vm.visible and (on_rifle or held)
 	if on_rifle:
 		var rm: Node3D = models["rifle"]

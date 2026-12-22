@@ -273,6 +273,7 @@ func _make_all() -> void:
 	if not _recorded("squelch"): streams["squelch"] = _wav(_env(_noise(0.35, 0.45), 0.005, 0.12))
 	streams["voice"] = _wav(_voice(1.6))
 	if not _recorded("trap"): streams["trap"] = _wav(_trap())
+	if not _recorded("tins"): streams["tins"] = _wav(_tins())
 	if not _recorded("place"): streams["place"] = _wav(_thud(0.25, 90.0, 0.06))
 	if not _recorded("flare"): streams["flare"] = _wav(_env(_noise(1.2, 0.8, 0.5), 0.02, 0.6))
 	_make_more()
@@ -614,6 +615,25 @@ func _voice(sec: float) -> PackedFloat32Array:
 		var env := sin(PI * syl / 0.16)
 		a[i] = clampf(y * env * 1.6, -0.8, 0.8) * 0.5 + rng.randf_range(-1, 1) * 0.04
 	return a
+
+## leere Konservendosen an einer Schnur: ein Dutzend blecherne Schläge mit unharmonischen Obertönen, ausklingend
+func _tins() -> PackedFloat32Array:
+	var a := _buf(1.6)
+	var t0 := 0.0
+	for hit in 15:
+		var f := rng.randf_range(620.0, 1500.0)
+		var g := rng.randf_range(0.25, 0.6) * (1.0 - hit / 22.0)
+		var at := int(t0 * RATE)
+		for i in mini(int(0.16 * RATE), a.size() - at):
+			var t := float(i) / RATE
+			var e := exp(-t * 38.0) * g
+			a[at + i] += (sin(TAU * f * t) + 0.7 * sin(TAU * f * 2.76 * t) + 0.45 * sin(TAU * f * 5.4 * t) + rng.randf_range(-0.6, 0.6) * exp(-t * 300.0)) * e * 0.5
+		t0 += rng.randf_range(0.02, 0.13) * (1.0 + hit * 0.06)
+		if t0 > 1.4:
+			break
+	return a
+
+func tins(pos: Vector3, vol := 1.0) -> void: play3d("tins", pos, linear_to_db(vol) + 2.0, rng.randf_range(0.92, 1.1), 260.0, 16.0)
 
 func _trap() -> PackedFloat32Array:
 	var a := _buf(0.6)

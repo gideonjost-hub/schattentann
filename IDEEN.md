@@ -111,3 +111,18 @@ Aus einem Frage-Antwort-Gespräch mit 20 Fragen (5.12.2026).
 - Grafikstufe „niedrig“ mit dem Retro-Stil prüfen (Leistung auf schwächerer Hardware), siehe `steam/CHECKLISTE.md`.
 - Vor dem Release (siehe `steam/CHECKLISTE.md`): App-Icon und Startbild, Spieltest über mehrere Nächte, Godot-Exportvorlagen und GodotSteam herunterladen (nur nach Rückfrage).
 - Vorschlag für die Reihenfolge: Biest anspielen → Rehmodelle → Töne des Biests → Durchspielen und Feinjustieren → Release-Vorbereitung.
+
+## Umbau vom 22.12.2026 (umgesetzt)
+- Optik: neue Bäume, Bildfilter mit Farbstufen statt fester Palette, Pixelgröße nach Fensterhöhe, neues Biest mit Fell, stärkere Lampe.
+- Mechanik: Wind und Geruch, Verstecken und Suchen, Luft anhalten, Ausweichsprung, Finten, Taumeln, Verletzungen, letztes Gefecht.
+- Welt: fünf verlassene Orte, wechselnde Höhle.
+- Zweite Runde: drei neue Auftragsarten, drei neue Nachtereignisse, Wölfe mit Mut, bessere Gegenstände in der Hand, Tageslicht im Bauwagen, Licht auf Tieren und Biest richtig herum.
+- Offen: ein langes Spiel am Stück von Hand (gemessen sind nur einzelne Nächte mit einem Bot).
+- Dritte Runde (gleicher Tag): Biest, Rehe, Wölfe, Wildschweine und Hände neu modelliert (gebackene, durchgehende Körper mit Fell statt zusammengesteckter Teile); das Biest lernt aus Gewohnheiten (Fallen, Hochsitz, Bauwagen, Lampe, Fackeln, Dosen); Blechdosen-Alarm; Beweiswand mit eigenen Fotos im Bauwagen; ein neuer Titel und ein Menüstil statt vier plus fünf Varianten; Wanderkarte mit Höhenlinien; Nächte mit etwas Mondlicht, damit man auch ohne Lampe gehen kann.
+
+## Überarbeitung 22.12.2026 (Durchspielen, Herbst, Nächte)
+
+- **Befund:** Ein Bot hat das ganze Spiel gespielt. Wer tagsüber sammelte und jede Nacht schlief, wurde bis zum Hubschrauber (Tag 5–6, ~45 min) kein einziges Mal angegriffen. Kratzspuren zählten nie als Foto (der Punkt lag im Stamm).
+- **Umgesetzt:** echte Fenster im Bauwagen, das Biest am Fenster, sichere Nachtbesuche je Phase, Beweise am Tag machen es ab Phase 2 wütend, Hubschrauber nur mit einem Bild vom Biest, Kratzspuren fotografierbar.
+- **Umgesetzt:** Herbst statt Sommergrün: gemalte Gräser, Wiesenflecken, Zwergsträucher, Falllaub, klare Mittage und neblige Morgen.
+- **Offen:** von einem Menschen durchspielen lassen – der Bot misst nur Zeiten und Treffer, nicht, ob es sich gut anfühlt.

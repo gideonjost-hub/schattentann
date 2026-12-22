@@ -33,6 +33,9 @@ var in_cabin := false
 var aim_k := 0.0
 var fov_target := -1.0 # von items.gd gesetzt (Zielfernrohr, Fernglas)
 var noise := 0.0 # wie laut man gerade ist (KI)
+var dodge_t := 0.0 # > 0: Ausweichsprung, nichts trifft (Biest, Keiler)
+var dodge_cool := 0.0
+var sway := Vector2.ZERO # Zittern beim Zielen
 var frozen := false # Zwischensequenz / Schlaf: keine Bewegung, kein Umsehen
 
 func _ready() -> void:
@@ -57,13 +60,13 @@ func _ready() -> void:
 	head.add_child(cam)
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.22, -0.2)
-	flash.spot_range = 55.0
-	flash.spot_angle = 24.0
+	flash.spot_range = 75.0
+	flash.spot_angle = 27.0
 	flash.spot_angle_attenuation = float(G.look["lamp_edge"]) # klein: hell bis kurz vor den Rand, dann harte Kante
 	flash.spot_attenuation = 0.75 # flacher Abfall: Lichtkegel reicht spürbar weiter
 	flash.light_energy = 0.0
 	flash.light_color = Color(1.0, 0.94, 0.82)
-	flash.light_volumetric_fog_energy = 0.12 # nur ein Hauch Lichtkegel: mehr macht die Ferne milchig-weiß und verdeckt, was man sucht
+	flash.light_volumetric_fog_energy = 0.2 # nur ein Hauch Lichtkegel: mehr macht die Ferne milchig-weiß und verdeckt, was man sucht
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.03
 	flash.light_size = 0.04
@@ -82,7 +85,7 @@ func spawn(p: Vector3, yaw_deg := 0.0) -> void:
 func _input(e: InputEvent) -> void:
 	if not G.running or G.paused or frozen:
 		return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseMotion and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or args_has("selftest")):
 		var m: Vector2 = e.relative
 		if m.length() > 220.0:
 			return # Ausreißer (Kamerasprünge)
@@ -127,6 +130,8 @@ func toggle_flash() -> void:
 func damage(amount: float, from: Vector3 = Vector3.INF) -> void:
 	if G.over or (is_instance_valid(G.dev) and G.dev.god):
 		return
+	if dodge_t > 0.0 and from != Vector3.INF:
+		return
 	var dmg := amount * float(G.D["dmg"])
 	hp -= dmg
 	last_hurt = G.clock
@@ -144,6 +149,18 @@ func damage(amount: float, from: Vector3 = Vector3.INF) -> void:
 		hp = 0.0
 		if G.main:
 			G.main.end_game(false, "death")
+
+## Ausweichsprung: Springen + seitlich/rückwärts. Kurz, flach, ~3 m; kostet Ausdauer, 0,42 s lang trifft nichts.
+func dodge(d: Vector3) -> void:
+	d = d.normalized()
+	velocity = d * 8.2 + Vector3.UP * 2.1
+	dodge_t = 0.42
+	dodge_cool = 0.9
+	stamina = maxf(0.0, stamina - 18.0)
+	var lx := (global_transform.basis.inverse() * d).x
+	flinch = Vector2(-lx * 0.1, -0.05)
+	Sfx.footstep(surface(), global_position, false, true)
+	Sfx.whoosh(global_position)
 
 func _physics_process(dt: float) -> void:
 	if not G.running or G.paused or G.over:
@@ -175,10 +192,15 @@ func _physics_process(dt: float) -> void:
 	if G.flow:
 		target = G.flow.brake(global_position, target)
 	var accel := 10.0 if is_on_floor() else 2.0
-	velocity.x = lerpf(velocity.x, target.x, minf(1.0, accel * dt))
-	velocity.z = lerpf(velocity.z, target.z, minf(1.0, accel * dt))
+	if dodge_t <= 0.0:
+		velocity.x = lerpf(velocity.x, target.x, minf(1.0, accel * dt))
+		velocity.z = lerpf(velocity.z, target.z, minf(1.0, accel * dt))
+	dodge_t = maxf(0.0, dodge_t - dt)
+	dodge_cool = maxf(0.0, dodge_cool - dt)
 	if is_on_floor():
-		if Input.is_action_just_pressed("jump") and stamina > 10.0 and not crouching:
+		if Input.is_action_just_pressed("jump") and moving and input.y > -0.3 and stamina > 18.0 and dodge_cool <= 0.0 and Terrain.water_depth(global_position.x, global_position.z) < 0.3:
+			dodge(bs * Vector3(input.x, 0, maxf(input.y, 0.0)))
+		elif Input.is_action_just_pressed("jump") and stamina > 10.0 and not crouching:
 			velocity.y = 4.6
 			stamina -= 8.0
 	else:
@@ -238,8 +260,15 @@ func _process(dt: float) -> void:
 	head.position = Vector3(cos(bob * 0.5) * bob_amp * 0.6, eye + sin(bob) * bob_amp, 0)
 	var sx := (randf() - 0.5) * shake * 0.05
 	var sy := (randf() - 0.5) * shake * 0.05
+	# Zielen: ruhig nur geduckt, ausgeruht und mit angehaltenem Atem [Shift]
+	var sw_k := 0.0
+	if aim_k > 0.5:
+		sw_k = 0.0042 * (1.0 + exhaust * 3.0) * (0.55 if crouching else 1.0) * (1.0 + clampf((50.0 - hp) / 50.0, 0.0, 1.0)) + hs * 0.002
+		if G.senses and G.senses.holding:
+			sw_k *= 0.1
+	sway = sway.lerp(Vector2(sin(G.clock * 1.3) + 0.5 * sin(G.clock * 2.9 + 1.0), sin(G.clock * 1.75 + 0.6) + 0.4 * sin(G.clock * 3.7)) * sw_k, minf(1.0, dt * 6.0))
 	rotation = Vector3(0, yaw, 0)
-	head.rotation = Vector3(pitch + flinch.y + sy, flinch.x + sx, flinch.x * 0.6)
+	head.rotation = Vector3(pitch + flinch.y + sy + sway.y, flinch.x + sx + sway.x, flinch.x * 0.6)
 	var ft: float = fov_target if fov_target > 0.0 else float(G.settings["fov"])
 	cam.fov = lerpf(cam.fov, ft, minf(1.0, dt * 12.0))
 
@@ -251,7 +280,7 @@ func _process(dt: float) -> void:
 			G.note(G.L("Die Batterie ist leer.", "The battery is dead."))
 	var e := 0.0
 	if flash_on:
-		e = 9.0
+		e = 32.0
 		if battery < 5.0 and randf() < 0.2:
 			e *= randf_range(0.1, 0.6)
 		if flicker > 0.0:

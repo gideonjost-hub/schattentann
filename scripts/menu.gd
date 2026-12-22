@@ -3,73 +3,75 @@ const SaveGame := preload("res://scripts/save.gd")
 ## Menüs (Port von menu.js/titlescreen.js): Titel, Schwierigkeit, Laden/Speichern (4 Plätze + Autosave),
 ## Einstellungen (Maus, Sichtfeld, Grafik, Lautstärke, Sprache DE/EN), Pause, Endbildschirm.
 
+const UI := preload("res://scripts/ui_style.gd")
+const Mixer := preload("res://scripts/mixer.gd")
+const Logo := preload("res://scripts/logo.gd")
+
 var bg: ColorRect
+var shade: TextureRect # Verlauf: links dunkel hinter der Menüspalte, rechts bleibt das Bild frei
+var card: Control # Spalte mit dem Inhalt; links (_mid false) oder mittig
+var scroll: ScrollContainer
 var box: VBoxContainer
 var screen := ""
 var _back := ""
-var theme_ui: Theme
-var _style_at_load := 0 # Oberflächen-Stil, mit dem das HUD gebaut wurde
+var _mid := false
+var _mixer: Mixer
 
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	G.menu = self
-	_style_at_load = UI.style
-	theme_ui = _make_theme()
 	bg = ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = UI.scrim(0.72)
-	bg.theme = theme_ui
+	bg.theme = UI.menu_theme()
 	add_child(bg)
-	footage = Footage.new()
-	add_child(footage)
-	center = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(center)
-	# Karte um den Inhalt
-	card = PanelContainer.new()
-	_make_card_box()
-	center.add_child(card)
-	# lange Seiten (Einstellungen bei 720p) scrollen innerhalb der Karte
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.42, 1.0])
+	g.colors = PackedColorArray([UI.scrim(0.94), UI.scrim(0.72), UI.scrim(0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 64
+	gt.height = 1
+	shade = TextureRect.new()
+	shade.texture = gt
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(shade)
+	# lange Seiten (Einstellungen bei 720p) scrollen
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	card.add_child(scroll)
+	scroll.follow_focus = true
+	card = scroll
+	bg.add_child(scroll)
 	box = VBoxContainer.new()
-	box.custom_minimum_size = Vector2(520, 0)
-	box.add_theme_constant_override("separation", 8)
 	scroll.add_child(box)
 	bg.visible = false
 
-var scroll: ScrollContainer
-var center: CenterContainer
-const Footage := preload("res://scripts/footage.gd")
-var footage: Footage # Found-Footage-Titel (Varianten)
+## Titel: das Bild schließt kurz die Augen; dazwischen ändert mid_fn die Szene
+func blink(mid_fn: Callable) -> void:
+	var r := ColorRect.new()
+	r.color = Color(0, 0, 0, 0)
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(r)
+	bg.move_child(r, 0)
+	var tw := create_tween()
+	tw.tween_property(r, "color:a", 1.0, 0.09)
+	tw.tween_callback(mid_fn)
+	tw.tween_interval(0.12)
+	tw.tween_property(r, "color:a", 0.0, 0.22)
+	tw.tween_callback(r.queue_free)
 
-var card: PanelContainer
-var card_sb: StyleBoxFlat
-const UI := preload("res://scripts/ui_style.gd")
-const Mixer := preload("res://scripts/mixer.gd")
-var _mixer: Mixer
-
-func _make_theme() -> Theme:
-	return UI.menu_theme()
-
-## Menükarte im aktuellen Oberflächen-Stil
-func _make_card_box() -> void:
-	card_sb = UI.box(UI.PANEL, UI.PANEL_EDGE, 24, 4, 7, 22.0)
-	card_sb.shadow_color = Color(0, 0, 0, 0.45 if UI.SHADOW else 0.0)
-	card_sb.shadow_size = 18
-	card_sb.shadow_offset = Vector2(0, 8)
-	card.add_theme_stylebox_override("panel", card_sb)
-
-## Oberflächen-Stil wechseln (Menü sofort, HUD beim nächsten Laden)
-func set_ui_style(n: int) -> void:
-	G.settings["ui_style"] = n
-	G.save_settings()
-	UI.apply(n)
-	theme_ui = _make_theme()
-	bg.theme = theme_ui
-	_make_card_box()
+## Spalte so hoch wie der Inhalt, höchstens Bildhöhe minus Rand; links am Rand oder mittig
+func _layout() -> void:
+	var vp := bg.get_viewport_rect().size
+	var need := box.get_combined_minimum_size()
+	var h := minf(need.y, vp.y - 56.0)
+	var w := need.x + (18.0 if need.y > h else 0.0)
+	scroll.size = Vector2(w, h)
+	scroll.position = Vector2((vp.x - w) * 0.5 if _mid else clampf(vp.x * 0.06, 24.0, 160.0), (vp.y - h) * 0.5).round()
 
 func is_open() -> bool:
 	return bg.visible
@@ -79,35 +81,36 @@ func _clear() -> void:
 		box.remove_child(c)
 		c.queue_free()
 
-func _title(text: String, size := 44) -> void:
+func _title(text: String, size := 48) -> void:
 	var l := Label.new()
-	l.text = UI.cap(text)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Überschrift in der Titelfarbe des Stils, mit dunklem Rand und Schlagschatten (wo der Stil Kontur hat)
-	var ls := UI.label_settings(size, UI.TITLE, maxi(8, size / 5), 1.0)
-	if UI.OUTLINE:
-		ls.shadow_offset = Vector2(0, maxf(3.0, size / 12.0)) if UI.style != 1 else Vector2(3, 3)
-		ls.shadow_color = Color(0, 0, 0, 0.6) if UI.style != 1 else UI.INK
-		ls.shadow_size = 2 if UI.style != 1 else 0
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _mid else HORIZONTAL_ALIGNMENT_LEFT
+	var ls := UI.label_settings(size, UI.PAPER, 2, 1.0)
 	l.label_settings = ls
-	box.add_child(l)
+	_indent(l)
+
+## Text auf Höhe der Knopfbeschriftung einrücken
+func _indent(c: Control) -> void:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 0 if _mid else 16)
+	m.add_child(c)
+	box.add_child(m)
 
 func _text(text: String, size := 17, col := UI.DIM) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if _mid else HORIZONTAL_ALIGNMENT_LEFT
 	l.add_theme_font_size_override("font_size", UI.fs(size))
 	l.add_theme_color_override("font_color", col)
-	box.add_child(l)
+	_indent(l)
 	return l
 
 func _btn(text: String, cb: Callable, enabled := true) -> Button:
 	var b := Button.new()
-	b.text = UI.cap(text)
+	b.text = text
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER if _mid else HORIZONTAL_ALIGNMENT_LEFT
 	b.disabled = not enabled
-	if not (screen == "title" and title_style() > 0): # Found-Footage-Titel schmückt selbst
-		UI.decorate(b)
 	b.pressed.connect(func():
 		Sfx.clack()
 		cb.call())
@@ -130,23 +133,21 @@ func _gap(h := 8) -> void:
 	c.custom_minimum_size = Vector2(0, h)
 	box.add_child(c)
 
-func _open(sname: String) -> void:
+func _open(sname: String, mid := false) -> void:
 	screen = sname
+	_mid = mid
 	bg.visible = true
+	bg.color = UI.scrim(0.0 if not G.running else 0.45)
+	shade.visible = not mid
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	G.paused = G.running
 	_clear()
+	scroll.scroll_vertical = 0
 	box.custom_minimum_size.x = 520
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 4)
 	if sname != "mixer":
 		_mixer = null
 		Sfx.stop_preview()
-	card_sb.bg_color.a = UI.PANEL.a
-	# Titel-Variante zurücksetzen (nur der Titel selbst ist umgestaltet)
-	card.add_theme_stylebox_override("panel", card_sb)
-	bg.theme = theme_ui
-	center.anchor_right = 1.0
-	center.offset_right = 0.0
 
 func close() -> void:
 	bg.visible = false
@@ -156,56 +157,23 @@ func close() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 # ---------------- Titel ----------------
-func title_style() -> int:
-	return clampi(int(G.settings.get("title_style", 0)), 0, Footage.COUNT - 1)
-
 func show_title() -> void:
 	_open("title")
-	var st := title_style()
-	var first := box.get_child_count()
-	if st == 0:
-		footage.show_style(0)
-		bg.color = UI.scrim(0.45)
-		if UI.style == 0:
-			card_sb.bg_color.a = 0.55 # Titel: Lagerfeuer-Szene soll durchscheinen
-		_gap(6)
-		_title("SCHATTENTANN" + (" – DEMO" if Platform.demo else ""), 64)
-		_text(G.L("Ein Wald. Eine Hütte. Etwas, das nachts näher kommt.", "A forest. A hut. Something that comes closer at night."), 18)
-	else: # Found-Footage: kein Kasten, Kamera-Einblendungen, Menü wie die Bedienung der Kamera
-		footage.show_style(st)
-		bg.color = Color(0, 0, 0, 0)
-		card.add_theme_stylebox_override("panel", footage.card_box())
-		bg.theme = footage.menu_theme()
-		if st != 4: # linke Bildhälfte
-			center.anchor_right = 0.55
-		footage.title_labels(box, Platform.demo)
-		first = box.get_child_count()
-	_gap(20)
+	box.add_child(Logo.new())
+	_text((("DEMO · ") if Platform.demo else "") + G.L("Ein Wald. Ein Bauwagen. Etwas, das nachts näher kommt.", "A forest. A trailer. Something that comes closer at night."), 16)
+	_gap(28)
 	var cont := _latest_slot()
 	if cont >= 0:
-		_btn(G.L("Fortsetzen", "Continue") + "  (" + SaveGame.info(cont) + ")", func(): load_slot(cont))
+		_btn(G.L("Fortsetzen", "Continue"), func(): load_slot(cont))
+		_text(SaveGame.info(cont), 14)
+		_gap(6)
 	_btn(G.L("Neues Spiel", "New game"), show_difficulty)
-	_btn(G.L("Spiel laden", "Load game"), func(): show_slots(false, "title"))
+	_btn(G.L("Spiel laden", "Load game"), func(): show_slots(false, "title"), cont >= 0)
 	_btn(G.L("Einstellungen", "Settings"), func(): show_settings("title"))
-	_btn("Deutsch / English", func():
+	_btn("English" if G.lang == "de" else "Deutsch", func():
 		_set_lang("en" if G.lang == "de" else "de")
 		show_title())
 	_btn(G.L("Beenden", "Quit"), func(): get_tree().quit())
-	if G.dev_allowed(): # Varianten vergleichen (lädt die Titelszene der nächsten Variante)
-		_btn(G.L("Titel-Variante: ", "Title style: ") + Footage.style_name(st) + "  ▸", func():
-			G.settings["title_style"] = (st + 1) % Footage.COUNT
-			G.save_settings()
-			G.main.to_title())
-		_btn(G.L("Oberfläche: ", "Interface: ") + UI.style_name(UI.style) + "  ▸", func():
-			set_ui_style((UI.style + 1) % UI.COUNT)
-			show_title())
-	if st > 0:
-		for c in box.get_children().slice(first):
-			if c is Button:
-				footage.decorate(c)
-	if st == 0: # Found-Footage-Varianten: weniger Text
-		_gap(20)
-		_text(_key_help(), 14, UI.DIM)
 
 func _latest_slot() -> int:
 	var best := -1
@@ -219,7 +187,7 @@ func _latest_slot() -> int:
 
 func show_difficulty() -> void:
 	_open("diff")
-	_title(G.L("Schwierigkeit", "Difficulty"), 36)
+	_title(G.L("Schwierigkeit", "Difficulty"))
 	_gap()
 	for k in ["wanderer", "jaeger", "albtraum"]:
 		var dd: Dictionary = G.DIFFS[k]
@@ -232,12 +200,12 @@ func show_difficulty() -> void:
 func show_slots(saving: bool, back: String) -> void:
 	_open("save" if saving else "load")
 	_back = back
-	_title(G.L("Spiel speichern", "Save game") if saving else G.L("Spiel laden", "Load game"), 36)
+	_title(G.L("Spiel speichern", "Save game") if saving else G.L("Spiel laden", "Load game"))
 	_gap()
 	for s in 5:
 		if saving and s == 0:
 			continue
-		var sl_name := UI.slot_name(s)
+		var sl_name := G.L("Automatisch", "Autosave") if s == 0 else G.L("Platz %d", "Slot %d") % s
 		var info: String = SaveGame.info(s)
 		var empty: bool = SaveGame.read(s).is_empty()
 		if saving:
@@ -289,7 +257,8 @@ func _slider(label: String, key: String, lo: float, hi: float, step: float, appl
 		apply.call())
 	row.add_child(s)
 	row.add_child(v)
-	box.add_child(row)
+	row.add_theme_constant_override("separation", 12)
+	_indent(row)
 
 func _fmt(key: String, x: float) -> String:
 	if key == "fov":
@@ -303,7 +272,7 @@ func _fmt(key: String, x: float) -> String:
 func show_settings(back: String) -> void:
 	_open("settings")
 	_back = back
-	_title(G.L("Einstellungen", "Settings"), 36)
+	_title(G.L("Einstellungen", "Settings"))
 	_gap()
 	_slider(G.L("Mausempfindlichkeit", "Mouse sensitivity"), "sens", 0.3, 2.5, 0.05, func(): pass)
 	_slider(G.L("Sichtfeld", "Field of view"), "fov", 60.0, 95.0, 1.0, func(): pass)
@@ -329,16 +298,6 @@ func show_settings(back: String) -> void:
 		G.settings["ui_scale"] = i
 		G.main.apply_ui_scale())
 	box.add_child(us)
-	var ust := OptionButton.new() # Oberflächen-Stil (Menü sofort, Anzeige im Spiel ab dem nächsten Laden)
-	for i in UI.COUNT:
-		ust.add_item(G.L("Stil: ", "Style: ") + UI.style_name(i), i)
-	ust.selected = UI.style
-	ust.item_selected.connect(func(i):
-		set_ui_style(i)
-		show_settings(_back))
-	box.add_child(ust)
-	if G.running and UI.style != _style_at_load:
-		_text(G.L("Ein neuer Stil gilt für die Anzeige im Spiel erst nach dem nächsten Laden.", "A new style applies to the in-game display after the next load."), 14)
 	var fs := CheckButton.new()
 	fs.text = G.L("Vollbild (F11)", "Fullscreen (F11)")
 	fs.button_pressed = G.settings.get("fullscreen", false)
@@ -408,7 +367,7 @@ func show_controls(back: String) -> void:
 	_ctl_back = back
 	_wait_action = ""
 	box.custom_minimum_size.x = 620
-	_title(G.L("Steuerung", "Controls"), 36)
+	_title(G.L("Steuerung", "Controls"))
 	box.add_theme_constant_override("separation", 4)
 	_text(G.L("Klick auf eine Taste, dann die neue Taste drücken (Esc bricht ab).", "Click a key, then press the new key (Esc cancels)."), 15)
 	_gap(4)
@@ -423,13 +382,8 @@ func show_controls(back: String) -> void:
 		b.text = G.key_name(a, false)
 		b.custom_minimum_size = Vector2(200, 0)
 		b.add_theme_font_size_override("font_size", UI.fs(16))
-		if UI.style != 0:
-			b.text = "[ " + b.text + " ]"
-		var kb := UI.box(Color(0.15, 0.18, 0.24, 0.95), UI.INK, 8, 2, 3, 4.0)
-		if UI.style == 0: # Tastenkappen; andere Stile nehmen das Menü-Thema
-			b.add_theme_stylebox_override("normal", kb)
-			b.add_theme_stylebox_override("hover", UI.box(UI.ACCENT, UI.INK, 8, 2, 3, 4.0))
-			b.add_theme_stylebox_override("pressed", UI.box(UI.ORANGE, UI.INK, 8, 2, 3, 4.0))
+		b.text = "[ " + b.text + " ]"
+		b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		b.pressed.connect(func():
 			Sfx.clack()
 			_wait_action = a
@@ -438,6 +392,7 @@ func show_controls(back: String) -> void:
 		box.add_child(row)
 	_gap(4)
 	_text(G.L("Maus: zielen [rechte Maustaste], schießen [linke Maustaste], Mausrad und 1–9 Ausrüstung.", "Mouse: aim [right mouse button], shoot [left mouse button], wheel and 1–9 gear."), 15)
+	_text(G.L("Ausweichen: [Leertaste] mit links, rechts oder zurück. Luft anhalten: [Shift] geduckt im Stehen oder beim Zielen.", "Dodge: [Space] with left, right or back. Hold breath: [Shift] while crouched and still, or while aiming."), 15)
 	_text(G.L("Gamepad: linker Stick laufen · rechter Stick umsehen · LT zielen · RT schießen · A springen · B ducken · X nachladen · Y benutzen · LB/RB Ausrüstung · L3 rennen · R3 Lampe · Start Pause · Back Tagebuch · Kreuz: hoch Karte, runter Nachtsicht, links Hubschrauber, rechts überspringen",
 		"Gamepad: left stick move · right stick look · LT aim · RT shoot · A jump · B crouch · X reload · Y use · LB/RB gear · L3 sprint · R3 lamp · Start pause · Back journal · D-pad: up map, down night vision, left helicopter, right skip"), 15)
 	_gap(4)
@@ -467,25 +422,33 @@ func _input(e: InputEvent) -> void:
 		if refused:
 			_text(G.L("Diese Taste ist fest belegt (Ausrüstung, Pfeile, Pause) – bitte eine andere wählen.", "That key is reserved (gear, arrows, pause) – please pick another."), 15, UI.ACCENT)
 
-## Tastenhilfe auf dem Titel (aktuelle Belegung)
-func _key_help() -> String:
-	var k := func(a: String) -> String: return G.key_name(a, false)
-	var mv: String = k.call("move_fwd") + k.call("move_left") + k.call("move_back") + k.call("move_right")
-	return G.L("%s laufen · Maus umsehen · %s benutzen · %s Lampe · %s ducken · %s rennen · 1–9 Ausrüstung · %s Tagebuch · %s Karte · Esc Pause",
-		"%s move · mouse look · %s use · %s lamp · %s crouch · %s sprint · 1–9 gear · %s journal · %s map · Esc pause") % [mv, k.call("use"), k.call("flashlight"), k.call("crouch"), k.call("sprint"), k.call("journal"), k.call("map")]
+## Auf dem Ladebildschirm: Regeln des Waldes, je Laden eine
+const TIPS := [
+	["Der Wind trägt deinen Geruch. Geh so, dass er dir ins Gesicht weht.", "The wind carries your scent. Walk so it blows in your face."],
+	["Lampe an heißt: du siehst. Und wirst gesehen.", "Lamp on means: you see. And you are seen."],
+	["Es merkt sich, was du oft tust. Tu nicht zweimal dasselbe.", "It remembers what you do often. Do not do the same thing twice."],
+	["Wird der Wald still, zähl nicht bis zehn. Geh.", "When the forest goes quiet, don't count to ten. Leave."],
+	["Eine Dosenschnur vor der Tür schläft nicht ein.", "A string of cans by the door never falls asleep."],
+	["Ein Feuer hält es fern. Meistens.", "A fire keeps it away. Mostly."],
+	["Wer rennt, wird gehört. Wer kauert, wird vielleicht vergessen.", "Those who run are heard. Those who crouch may be forgotten."],
+	["Steht es am Fenster, dann atme leise und lass das Licht aus.", "If it stands at the window, breathe quietly and leave the light off."],
+	["Wer vor dem Schlafen nachlegt, schläft länger.", "Those who feed the fire before bed sleep longer."],
+	["Nicht jede Stimme im Funk gehört George.", "Not every voice on the radio is George's."],
+]
+var _tip := 0
 
 func show_loading() -> void:
-	_open("loading")
-	bg.color = UI.scrim(0.92)
-	_gap(20)
-	_title(UI.word("loading"), 36)
-	_gap(20)
+	_open("loading", true)
+	bg.color = UI.scrim(1.0)
+	_title(G.L("Lädt …", "Loading …"), 32)
+	_gap(8)
+	_tip = randi() % TIPS.size()
+	_text(G.L(TIPS[_tip][0], TIPS[_tip][1]), 16)
 
 # ---------------- Pause ----------------
 func show_pause() -> void:
 	_open("pause")
-	bg.color = UI.scrim(0.72)
-	_title(UI.word("pause"), 40)
+	_title(G.L("Pause", "Paused"))
 	_text(G.L("Tag %d, %s · %d Beweise", "Day %d, %s · %d evidence") % [G.day, G.fmt_time(fmod(G.time, 24.0)), G.evidence], 17)
 	_gap()
 	_btn(G.L("Weiter", "Resume"), close)
@@ -515,7 +478,7 @@ func show_mixer(back: String) -> void:
 
 # ---------------- Ende ----------------
 func show_end(win: bool, kind: String) -> void:
-	_open("end")
+	_open("end", true)
 	bg.color = Color(0.0, 0.0, 0.0, 0.0)
 	var tw := create_tween()
 	tw.tween_property(bg, "color", UI.scrim(0.9), 3.0)
@@ -542,7 +505,7 @@ func show_end(win: bool, kind: String) -> void:
 	elif pages >= 4:
 		body += G.L(" Was mit Edwin geschehen ist, ahnst du aus seinen Seiten. Gefunden hast du ihn nicht.", " From his pages you can guess what happened to Edwin. You never found him.")
 	_gap(40)
-	_title(t[0], 42)
+	_title(t[0])
 	_gap()
 	_text(body, 19, UI.JTEXT).custom_minimum_size = Vector2(700, 0)
 	_gap()
@@ -586,13 +549,7 @@ func _process(_dt: float) -> void:
 			var first := _first_focus(box)
 			if first:
 				first.grab_focus()
-		# Karte so hoch wie der Inhalt, höchstens Bildhöhe minus Rand (sonst scrollen)
-		var avail := get_viewport().get_visible_rect().size.y - 70.0
-		scroll.custom_minimum_size.y = minf(box.get_combined_minimum_size().y, avail)
-		# Rollbalken neben den Inhalt, nicht darüber
-		scroll.custom_minimum_size.x = box.get_combined_minimum_size().x + (18.0 if box.get_combined_minimum_size().y > avail else 0.0)
-	# Found-Footage-Ebene nur vor dem Spiel (Titel und die Seiten dahinter)
-	footage.visible = bg.visible and not G.running and footage.style > 0
+		_layout()
 	# Titel/Ende: kein HUD, keine Ausrüstung im Bild
 	var show_hud: bool = G.running and not G.over and not (G.flow and G.flow.cine)
 	if G.hud and G.hud.root:

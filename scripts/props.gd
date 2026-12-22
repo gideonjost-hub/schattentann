@@ -54,6 +54,8 @@ func _ready() -> void:
 func _free(x: float, z: float, r: float) -> bool:
 	if Terrain.road_dist(x, z) < r or Vector2(x - G.CAMP.x, z - G.CAMP.y).length() < 30.0 or Vector2(x - G.HUT.x, z - G.HUT.y).length() < 18.0:
 		return false
+	if G.near_place(x, z, 1.5):
+		return false
 	if Terrain.height_at(x, z) < G.WATER + 0.6:
 		return false
 	return true
@@ -100,13 +102,13 @@ func _vegetation(rng: RandomNumberGenerator) -> void:
 	]
 	for s in sets:
 		var meshes: Array[Mesh] = s[0]
-		# Blätter frischer grün (die Scans sind dunkel und blaugrau), Totholz unverändert
+		# Oktober: Büsche und Kräuter oliv bis rostgelb (die Scans sind dunkel und blaugrau), Totholz unverändert
 		var ov: StandardMaterial3D = null
 		if not s[8] and meshes[0].resource_path.find("dry_branches") < 0:
 			ov = (meshes[0].surface_get_material(0) as StandardMaterial3D).duplicate()
-			ov.albedo_color = Color(1.05, 1.3, 0.72)
+			ov.albedo_color = [Color(1.1, 0.92, 0.42), Color(1.05, 0.7, 0.36), Color(0.92, 0.98, 0.5)][sets.find(s) % 3]
 			ov.backlight_enabled = true
-			ov.backlight = Color(0.25, 0.35, 0.12)
+			ov.backlight = Color(0.26, 0.22, 0.07)
 		var placed := 0
 		var tries := 0
 		while placed < s[1] and tries < s[1] * 12:
@@ -138,4 +140,4 @@ func _vegetation(rng: RandomNumberGenerator) -> void:
 func _free_soft(x: float, z: float, r: float) -> bool:
 	if Terrain.road_dist(x, z) < r or Vector2(x - G.CAMP.x, z - G.CAMP.y).length() < 14.0 or Vector2(x - G.HUT.x, z - G.HUT.y).length() < 9.0:
 		return false
-	return Terrain.height_at(x, z) > G.WATER + 0.4
+	return Terrain.height_at(x, z) > G.WATER + 0.4 and not G.near_place(x, z, -1.0)

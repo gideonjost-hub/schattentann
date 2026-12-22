@@ -7,6 +7,8 @@ const MAX_PRINTS := 500
 var list: Array = [] # {type, pos, node, name, desc, points, discovered, documented, ...}
 var tracks := {} # id -> {documented, discovered, cast, x, z}
 var next_track := 1
+var fixed_clues := 0 # Spuren aus dem Startwert – nur die gibt es nach dem Laden wieder unter derselben Nummer
+var fixed_tracks := 1
 var prints: Array = [] # Index = Instanz: {x, y, z, heading, side, track, time} oder null
 var print_head := 0
 var print_mm: MultiMesh
@@ -371,7 +373,8 @@ func add_scratch(t: Array, rng: RandomNumberGenerator) -> void:
 		q.size = Vector2(0.035, 0.6)
 		var aa := a + off * 3.0
 		_mesh(g, q, mat, Vector3(sin(aa) * (tr + 0.02), 2.5 + i * 0.05, cos(aa) * (tr + 0.02)), Vector3(0, aa, 0.15))
-	_add_static("scratch", Vector3(t[0], t[1] + 2.0, t[2]), g)
+	# Punkt auf der zerkratzten Rinde, nicht in der Stammmitte: dort traf der Sichtstrahl immer erst den Stamm, Fotos zählten nie
+	_add_static("scratch", Vector3(t[0] + sin(a) * (tr + 0.3), t[1] + 2.2, t[2] + cos(a) * (tr + 0.3)), g)
 
 func walk_trail(x: float, z: float, heading: float, steps: int, rng: RandomNumberGenerator) -> void:
 	var id := new_track()
@@ -418,6 +421,8 @@ func _seed(seed_v: int) -> void:
 		var h := atan2(e.x, e.y) + rng.randf_range(-0.8, 0.8)
 		walk_trail(e.x, e.y, h, 70 + rng.randi() % 60, rng)
 	lair = _add_static("lair", Vector3(lx, Terrain.height_at(lx, lz) + 1.5, lz), null)
+	fixed_clues = list.size()
+	fixed_tracks = next_track
 
 # ---------------- Abfragen ----------------
 func _seen(origin: Vector3, dir: Vector3, p: Vector3, max_d: float, cone := 0.88) -> bool:
@@ -489,7 +494,7 @@ func inspect(c: Dictionary) -> void:
 	if c["type"] == "scratch" and not c.get("hair", false):
 		c["hair"] = true
 		Sfx.play2d("click", -8.0)
-		G.add_evidence(G.L("Haarprobe von einem Kratzbaum – aschgrau, borstig, fast 20 cm lang", "Hair sample from a scratched tree – ash-grey, bristly, almost 20 cm long"), 2)
+		G.add_evidence(G.L("Haarprobe von einem Kratzbaum – schwarz, borstig, fast 20 cm lang", "Hair sample from a scratched tree – black, bristly, almost 20 cm long"), 2)
 
 func inspect_print(p: Dictionary, cast := false) -> void:
 	var tr = tracks.get(p["track"])

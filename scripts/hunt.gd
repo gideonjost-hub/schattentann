@@ -131,7 +131,7 @@ func _build_stands() -> void:
 			continue
 		if Vector2(x - G.CAMP.x, z - G.CAMP.y).length() < 70.0 or Vector2(x - G.HUT.x, z - G.HUT.y).length() < 40.0:
 			continue
-		if G.LAIR_SPOTS.any(func(s): return Vector2(x - s["x"], z - s["z"]).length() < 80.0):
+		if G.near_place(x, z, 45.0) or G.LAIR_SPOTS.any(func(s): return Vector2(x - s["x"], z - s["z"]).length() < 80.0):
 			continue
 		if spots.any(func(s): return Vector2(s.x - x, s.y - z).length() < 150.0):
 			continue
@@ -170,13 +170,17 @@ func on_stand() -> Dictionary:
 			return s
 	return {}
 
-func climb(st: Dictionary, up: bool) -> void:
+func climb(st: Dictionary, up: bool, quiet := false) -> void:
 	var p = G.player
 	if up:
+		if st.get("weak", false) and not quiet:
+			G.hud.say(G.L("Die Leiter ächzt. Die Streben sind locker – das war ich nicht.", "The ladder groans. The struts are loose – that wasn't me."))
+			Sfx.snap(st["foot"], 1.0)
 		p.global_position = st["top"] + Vector3.UP * 0.1
 		p.yaw = st["look"]
 		p.rotation.y = p.yaw
-		G.note(G.L("Auf dem Hochsitz. Wölfe kommen hier nicht hoch – und du siehst weit über die Lichtung. [E] wieder runter.", "On the hunting stand. Wolves can't get up here – and you can see far across the clearing. [E] to climb down."), 7)
+		if not quiet:
+			G.note(G.L("Auf dem Hochsitz. Wölfe kommen hier nicht hoch – und du siehst weit über die Lichtung. [E] wieder runter.", "On the hunting stand. Wolves can't get up here – and you can see far across the clearing. [E] to climb down."), 7)
 	else:
 		p.global_position = st["foot"] + Vector3.UP * 0.2
 	p.velocity = Vector3.ZERO
@@ -186,9 +190,16 @@ func climb(st: Dictionary, up: bool) -> void:
 ## Kreatur rüttelt am Hochsitz: beim dritten Mal fällt man runter
 func shake(st: Dictionary) -> void:
 	st["shakes"] += 1
+	if st.get("weak", false): # angesägt (habits.gd): hält keinen einzigen Stoß
+		st["shakes"] = 3
+		st["weak"] = false
 	var p = G.player
 	p.shake = maxf(p.shake, 1.2)
 	Sfx.crash(st["foot"])
+	if st.get("solid", false): # Feuerwachturm: hält – aber es weiß, wo du bist
+		if st["shakes"] == 1:
+			G.note(G.L("Es hämmert gegen die Streben. Der Turm schwankt, aber er steht.", "It's hammering against the struts. The tower sways, but it stands."), 5, true)
+		return
 	if st["shakes"] >= 3:
 		p.global_position = st["foot"] + Vector3(randf_range(-1, 1), 0.3, 0)
 		p.velocity = Vector3.ZERO
@@ -237,6 +248,29 @@ func inspect_blood(b: Dictionary) -> void:
 		sampled[b["wound"]] = true
 		Sfx.clack()
 		G.add_evidence(G.L("Blutprobe des Biests", "Blood sample from the Beast"), 2)
+
+# ---------------- Abgebrochenes Geweihstück (Beweis) ----------------
+var antler_piece: Node3D
+var antler_taken := false
+
+func drop_antler(p: Vector3) -> void:
+	if antler_piece or antler_taken:
+		return
+	antler_piece = Node3D.new()
+	add_child(antler_piece)
+	antler_piece.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z) + 0.08, p.z)
+	var bone := _mat(Color(0.5, 0.44, 0.34))
+	_box(antler_piece, Vector3(0.05, 0.05, 0.7), Vector3.ZERO, bone, Vector3(0.05, 0.4, 0))
+	_box(antler_piece, Vector3(0.035, 0.035, 0.34), Vector3(0.12, 0.05, -0.1), bone, Vector3(0.2, 1.3, 0))
+	_box(antler_piece, Vector3(0.03, 0.03, 0.26), Vector3(-0.05, 0.06, 0.2), bone, Vector3(-0.3, -0.6, 0))
+
+func _take_antler() -> void:
+	antler_piece.queue_free()
+	antler_piece = null
+	antler_taken = true
+	Sfx.clack()
+	G.add_evidence(G.L("Abgebrochenes Geweihstück", "Broken piece of antler"), 4)
+	G.note(G.L("Schwer wie Stein, innen noch warm. Das kann niemand wegerklären.", "Heavy as stone, still warm inside. Nobody can explain that away."), 6)
 
 # ---------------- Nest ----------------
 func _build_nest_fire() -> void:
@@ -293,12 +327,25 @@ func burn_nest(silent := false) -> void:
 		if cr.state != "trapped" and cr.state != "dead":
 			cr.set_state("charge")
 
+## gelockerte Streben (habits.gd) mit einem Holzscheit verkeilen
+func _mend(st: Dictionary) -> void:
+	if G.camp.wood <= 0:
+		G.note(G.L("Dafür brauche ich ein Stück Holz.", "I need a piece of wood for that."))
+		return
+	G.camp.wood -= 1
+	st["weak"] = false
+	Sfx.wood_bang(st["foot"])
+	G.note(G.L("Streben verkeilt. Der Hochsitz steht wieder fest.", "Struts wedged. The stand is solid again."))
+
 func interactables() -> Array:
 	var out := []
 	var pp: Vector3 = G.player.global_position
 	var st := on_stand()
 	if not st.is_empty():
 		out.append({"pos": st["top"] + Vector3.UP * 0.9, "label": G.L("Runterklettern", "Climb down"), "use": climb.bind(st, false), "r": 3.0})
+	for s in stands:
+		if s.get("weak", false) and st.is_empty() and (s["foot"] as Vector3).distance_to(pp) < 4.0:
+			out.append({"pos": s["foot"] + Vector3.UP * 0.4, "label": G.L("Gelockerte Streben verkeilen (1 Holz)", "Wedge the loosened struts (1 wood)"), "use": _mend.bind(s), "r": 3.2})
 	var best = null
 	var bd := 1.8
 	for b in blood:
@@ -310,6 +357,8 @@ func interactables() -> Array:
 			best = b
 	if best != null:
 		out.append({"pos": Vector3(best["x"], best["y"], best["z"]), "label": G.L("Blutspur untersuchen", "Examine the blood trail") if sampled.has(best["wound"]) else G.L("Blutprobe nehmen", "Take a blood sample"), "use": inspect_blood.bind(best)})
+	if antler_piece and antler_piece.global_position.distance_to(pp) < 3.0:
+		out.append({"pos": antler_piece.global_position, "label": G.L("Geweihstück aufheben", "Pick up the piece of antler"), "use": _take_antler})
 	var np := nest_pos()
 	if not nest_burned and Vector2(pp.x - np.x, pp.z - np.z).length() < 3.5:
 		var n: int = G.items.counts["flare"]
@@ -349,8 +398,12 @@ func _process(dt: float) -> void:
 		nest_root.visible = false
 
 func to_save() -> Dictionary:
-	return {"nest": nest_burned}
+	return {"nest": nest_burned, "antler_taken": antler_taken, "antler": [antler_piece.global_position.x, antler_piece.global_position.z] if antler_piece else []}
 
 func from_save(d: Dictionary) -> void:
+	antler_taken = d.get("antler_taken", false)
+	var ap: Array = d.get("antler", [])
+	if ap.size() == 2:
+		drop_antler(Vector3(ap[0], 0, ap[1]))
 	if d.get("nest", false):
 		burn_nest(true)

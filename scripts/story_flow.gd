@@ -225,8 +225,10 @@ func _process(dt: float) -> void:
 		"hunt", "wait":
 			if step == "hunt":
 				_keep_deer(p2)
+				if G.senses and _once("hunt_wind"): # Lehrstunde Wind: er weht von der Lichtung zum Camp
+					G.senses.set_wind((G.CAMP - hunt_spot).normalized(), 0.5, 400.0)
 				if p2.distance_to(hunt_spot) < 45.0 and _once("at_spot"):
-					think(G.L("Die Lichtung. Ab jetzt leise – ducken [C] und gegen den Wind.", "The clearing. Quiet from here on – crouch [C] and stay downwind."))
+					think(G.L("Die Lichtung. Ab jetzt leise – ducken [C]. Das Laub treibt mir entgegen: Der Wind steht gut, sie riechen mich nicht.", "The clearing. Quiet from here on – crouch [C]. The leaves drift towards me: the wind is right, they can't smell me."))
 			if h >= 18.0:
 				go("call18")
 				if _radio_dist() > 30.0:
@@ -1159,20 +1161,44 @@ func _roadblock_tick(p2: Vector2) -> void:
 # ---------------- Nachts schlafen (freier Teil) ----------------
 ## Im Bauwagen bei geschlossener Tür, 21–5 Uhr, Biest nicht in der Nähe. Schlaf bis 6:30 – ab Phase 2 reißt es
 ## einen oft vorher heraus (Schlag gegen die Tür, es greift den Wagen an). Das Feuer brennt derweil herunter.
-func sleep_block() -> String:
+func sleep_block(day := false) -> String:
 	var h := fmod(G.time, 24.0)
-	if not (h >= 21.0 or h < 5.0):
+	if not day and not (h >= 21.0 or h < 5.0):
 		return G.L("Jetzt schlafen? Es ist noch hell genug zum Suchen.", "Sleep now? There's still enough light to search.")
 	if G.camp.cabin.door_open:
 		return G.L("Erst mache ich die Tür zu.", "I'll shut the door first.")
 	if not G.progress.heli.is_empty():
 		return G.L("Schlafen? Der Hubschrauber kommt. Ich muss wach bleiben.", "Sleep? The helicopter is coming. I have to stay awake.")
 	var cr = G.creature
-	if cr.alive and (cr.distance_to_player() < 60.0 or cr.state in ["charge", "stalk", "throw", "freeze", "scare", "sabotage", "watch"]):
+	if cr.alive and (cr.distance_to_player() < 60.0 or cr.state in ["charge", "stalk", "throw", "freeze", "scare", "sabotage", "watch", "search", "bluff", "stagger", "recover", "window", "roof"]):
 		return G.L("Schlafen? Da draußen ist etwas. Ganz nah.", "Sleep? Something's out there. Very close.")
 	return ""
 
+## Tagsüber hinlegen bis 20 Uhr (verletzt oder nichts mehr zu tun): die Stunden vergehen, die Wunden heilen bis REGEN_MAX
+func nap() -> void:
+	var why := sleep_block(true)
+	if why != "":
+		G.hud.say(why)
+		return
+	G.player.frozen = true
+	G.hud.say_clear()
+	G.hud.fade_out(func():
+		var until := floorf(G.time / 24.0) * 24.0 + 20.0
+		var hours := until - G.time
+		while G.time < until - 0.001:
+			G.advance_time(minf(0.25, until - G.time) * G.SECONDS_PER_HOUR)
+		G.camp.fuel = maxf(0.0, G.camp.fuel - hours * 100.0 / 7.0 * float(G.D["fire"]))
+		G.player.stamina = 100.0
+		G.player.hp = maxf(G.player.hp, minf(G.player.REGEN_MAX, G.player.hp + hours * 12.0))
+		G.player.frozen = false
+		G.hud.stamp("20:00", 2.0)
+		think(G.L("Ich habe den Tag verschlafen. Draußen wird es dunkel.", "I slept the day away. It's getting dark outside."), 3.0))
+
 func sleep_free(may_wake := true) -> void:
+	var hd := fmod(G.time, 24.0)
+	if hd >= 6.0 and hd < 19.0:
+		nap()
+		return
 	var why := sleep_block()
 	if why != "":
 		G.hud.say(why)
@@ -1181,9 +1207,8 @@ func sleep_free(may_wake := true) -> void:
 	var wake := floorf(now / 24.0) * 24.0 + 6.5
 	if wake <= now:
 		wake += 24.0
-	var cr = G.creature
-	var torn: bool = may_wake and cr.alive and cr.phase >= 2 and wake - now > 3.5 and randf() < 0.2 * cr.phase
-	var until: float = randf_range(now + 1.5, wake - 1.5) if torn else wake
+	var plan := _wake_plan(now, wake) if may_wake else {}
+	var until: float = plan.get("at", wake)
 	G.player.frozen = true
 	G.hud.say_clear()
 	G.hud.fade_out(func():
@@ -1193,26 +1218,87 @@ func sleep_free(may_wake := true) -> void:
 		G.camp.fuel = maxf(0.0, G.camp.fuel - hours * 100.0 / 7.0 * float(G.D["fire"]))
 		G.player.stamina = 100.0
 		G.player.frozen = false
-		if torn:
-			G.player.hp = maxf(G.player.hp, minf(G.player.REGEN_MAX, G.player.hp + 15.0))
-			var door: Vector3 = G.camp.cabin.door_pos()
-			var a := randf() * TAU
-			var q := door + Vector3(sin(a), 0, cos(a)) * 18.0
-			cr.global_position = Vector3(q.x, Terrain.height_at(q.x, q.z), q.z)
-			cr.set_state("charge")
-			Sfx.thump(door, 1.2)
-			G.player.shake = 1.0
-			G.hud.stamp(G.fmt_time(G.time), 2.0)
-			think(G.L("Ein Schlag gegen den Wagen! Ich bin wach. Es ist hier.", "Something slams into the trailer! I'm awake. It's here."), 3.5)
-		else:
+		if plan.is_empty():
 			G.player.hp = maxf(G.player.hp, G.player.REGEN_MAX)
 			G.hud.stamp(G.L("Tag %d · 06:30" % G.day, "Day %d · 06:30" % G.day), 2.5)
-			think(G.L("Geschlafen. Irgendwie. Draußen ist es hell.", "Slept. Somehow. It's light outside."), 3.0))
+			think(G.L("Geschlafen. Irgendwie. Draußen ist es hell.", "Slept. Somehow. It's light outside."), 3.0)
+			return
+		G.player.hp = maxf(G.player.hp, minf(G.player.REGEN_MAX, G.player.hp + 15.0))
+		G.hud.stamp(G.fmt_time(G.time), 2.0)
+		_wake_up(str(plan["kind"])))
+
+## Was einen in dieser Nacht weckt: {kind, at} oder {} (durchgeschlafen). Höchstens einmal je Nacht.
+## Der falsche George ruft in der dritten Nacht auch Schläfer (sonst verpasst sie, wer jede Nacht schläft). Jede neue Phase
+## bringt sicher einen Besuch, danach nach Wahrscheinlichkeit. Vor Phase 3 wartet es, bis das Feuer heruntergebrannt ist:
+## wer vor dem Schlafen nachlegt, schläft länger ruhig.
+var _last_wake := ""
+
+func _wake_plan(now: float, wake: float) -> Dictionary:
+	var cr = G.creature
+	if not cr.alive or int(flags.get("woke", -1)) == G.nights:
+		return {}
+	var call_at := floorf((now + 12.0) / 24.0) * 24.0 + randf_range(0.6, 1.3)
+	if fake.is_empty() and G.nights >= 3 and G.camp.has_power() and G.camp.gas > (call_at - now) * 2.0 + 1.0 and call_at > now + 0.3 and call_at < wake:
+		flags["woke"] = G.nights
+		return {"kind": "funk", "at": call_at}
+	var ph: int = cr.phase
+	if ph < 1 or cr.hp < cr.max_hp * 0.35:
+		return {}
+	var due := not flags.has("wake_p%d" % ph)
+	if not due and randf() > [0.0, 0.35, 0.5, 0.65][ph]:
+		return {}
+	var from := now + 1.0
+	if ph < 3:
+		from = maxf(from, now + G.camp.fuel / 100.0 * 7.0 / float(G.D["fire"]) + 0.2)
+	if from > wake - 0.7:
+		return {}
+	var kinds: Array = [["fenster", "klopfen"], ["fenster", "dach", "angriff", "klopfen"], ["angriff", "dach", "fenster", "angriff"]][ph - 1]
+	if due:
+		kinds = [["fenster"], ["dach", "angriff"], ["angriff"]][ph - 1]
+	else:
+		kinds = kinds.filter(func(k): return k != _last_wake)
+	flags["wake_p%d" % ph] = true
+	flags["woke"] = G.nights
+	_last_wake = kinds.pick_random()
+	return {"kind": _last_wake, "at": randf_range(from, minf(from + 2.0, wake - 0.6))}
+
+func _wake_up(kind: String) -> void:
+	var cr = G.creature
+	var cab = G.camp.cabin
+	match kind:
+		"funk":
+			think(G.L("Das Funkgerät. Mitten in der Nacht.", "The radio. In the middle of the night."), 2.5) # _fake_george übernimmt
+		"klopfen":
+			G.events.night_event("klopfen")
+		"fenster":
+			cr.start_window()
+			think(G.L("Ich bin wach. … Warum bin ich wach?", "I'm awake. … Why am I awake?"), 3.0)
+		"dach":
+			var bk: Vector3 = cab.to_global(Vector3(-1.5, 0, -9.0))
+			cr.global_position = Vector3(bk.x, Terrain.height_at(bk.x, bk.z), bk.z)
+			cr.set_state("roof", {"step": "go"})
+			think(G.L("Da war etwas. Draußen, hinter dem Wagen.", "There was something. Outside, behind the trailer."), 3.0)
+		_:
+			var door: Vector3 = cab.door_pos()
+			var a := randf() * TAU
+			var tins: Dictionary = G.items.tins_near(Vector3(G.CAMP.x, 0, G.CAMP.y), 40.0)
+			var q := door + Vector3(sin(a), 0, cos(a)) * 18.0
+			if not tins.is_empty(): # die Dosen wecken einen, bevor es am Wagen ist
+				q = tins["pos"]
+				G.items._rattle(tins, false, false)
+			cr.global_position = Vector3(q.x, Terrain.height_at(q.x, q.z), q.z)
+			cr.set_state("charge")
+			if not tins.is_empty():
+				think(G.L("Die Dosen! Ich bin wach. Es kommt.", "The cans! I'm awake. It's coming."), 3.0)
+				return
+			Sfx.thump(door, 1.2)
+			G.player.shake = 1.0
+			think(G.L("Ein Schlag gegen den Wagen! Ich bin wach. Es ist hier.", "Something slams into the trailer! I'm awake. It's here."), 3.5)
 
 # ---------------- Mittelteil: George reagiert per Funk auf Funde und Phasen ----------------
 ## Jede Neuigkeit einmal: flags["n_<key>"] = "wait" (beim nächsten Funk erzählen) → "done".
 ## Funde erzählt der Jäger selbst, die Phasen meldet George von sich aus (das Funkgerät piept).
-const NEWS := ["remains", "camp", "lair", "nest", "cam", "pages7", "pages3", "phase3", "phase2"]
+const NEWS := ["remains", "places", "camp", "lair", "nest", "cam", "pages7", "pages3", "phase3", "phase2"]
 const NEWS_GEORGE := ["phase2", "phase3"]
 var _news_t := 0.0
 var _beep_t := 0.0
@@ -1225,6 +1311,7 @@ func _news_found(k: String) -> bool:
 	match k:
 		"remains": return G.story.remains_found
 		"camp": return G.story.camp_found
+		"places": return G.places != null and G.places.found.has("wrack") and G.places.found.size() >= 2
 		"lair": return G.clues != null and bool(G.clues.lair.get("discovered", false))
 		"nest": return G.hunt != null and G.hunt.nest_burned
 		"cam": return G.progress.cam_creature
@@ -1288,6 +1375,11 @@ func _news_lines(k: String) -> void:
 			me(G.L("Es ist sein Hut. Der grüne.", "It's his hat. The green one."))
 			george(G.L("Den trägt er seit dreißig Jahren. … Ich hätte ihn nie allein da hochlassen dürfen.", "He's worn it for thirty years. … I should never have let him go up there alone."))
 			george(G.L("Bitte. Kommen Sie heil da raus. Ende.", "Please. Get out of there in one piece. Over."))
+		"places":
+			me(G.L("George … im Wald steht ein Auto. Familie Brandt, 1974. Und sie sind nicht die Einzigen. Zelte, ein Holzeinschlag … das geht seit Jahrzehnten so.", "George … there's a car in the forest. The Brandt family, 1974. And they aren't the only ones. Tents, a logging site … this has been going on for decades."))
+			george("…", 2.5)
+			george(G.L("Die Brandts. Meine Mutter hat mit der Frau in der Bäckerei gearbeitet. Man hat uns gesagt, sie seien weggezogen.", "The Brandts. My mother worked with the wife at the bakery. They told us the family had moved away."))
+			george(G.L("Im Dorf redet niemand darüber. Aber es bringt immer noch jemand Blumen hinauf. … Ende.", "Nobody in the village talks about it. But someone still takes flowers up there. … Over."))
 		"camp":
 			me(G.L("Ich habe Edwins Lager gefunden, am Hang. Das Zelt eingefallen, der Rucksack aufgerissen.", "I found Edwin's camp, on the slope. The tent collapsed, the backpack torn open."))
 			george(G.L("Am Hang … da zeltet er jeden Herbst. Aber Edwin lässt nie etwas liegen. Nie.", "On the slope … he camps there every autumn. But Edwin never leaves anything behind. Never."))
@@ -1299,7 +1391,7 @@ func _news_lines(k: String) -> void:
 			me(G.L("Ich habe sein Nest angezündet. Unter den Felsen.", "I set its nest on fire. Under the rocks."))
 			george(G.L("Gut. … Aber jetzt weiß es, dass Sie dort waren. Verriegeln Sie heute Nacht die Tür. Ende.", "Good. … But now it knows you were there. Bolt the door tonight. Over."))
 		"cam":
-			me(G.L("Die Wildkamera hat es erwischt. Groß, dürr, aufrecht. Ein Schädel wie von einem Hirsch.", "The trail camera caught it. Tall, thin, upright. A skull like a stag's."))
+			me(G.L("Die Wildkamera hat es erwischt. Groß, zottig, aufrecht. Ein Schädel wie von einem Hirsch.", "The trail camera caught it. Tall, shaggy, upright. A skull like a stag's."))
 			george(G.L("Ein Hirschschädel … auf zwei Beinen? … Melden Sie mir jedes Bild. Jedes einzelne. Ende.", "A stag's skull … on two legs? … Report every picture to me. Every single one. Over."))
 		"pages7":
 			me(G.L("Ich habe alle Seiten. Auf der letzten … es hat seinen Namen gerufen. Mit seiner eigenen Stimme.", "I have all the pages. On the last one … it called his name. In his own voice."))

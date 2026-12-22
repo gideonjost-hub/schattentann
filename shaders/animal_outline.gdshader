@@ -2,9 +2,8 @@ shader_type spatial;
 // Dunkle Kontur um ferne Wildtiere (zweiter Durchgang am Rumpf-/Bein-Material, wildlife._outline):
 // abgewandte Seite, im Bildraum um `px` Render-Pixel nach außen geschoben – überall gleich breit, egal wie weit weg.
 // Unter `near_m` m keine Kontur, bis `near_m + 15` wächst sie auf volle Breite. Nebel wie animal.gdshader.
-// cull_back: die Loft-Meshes (fauna.loft) sind andersherum gewickelt, ihre Außenseite gilt als Rückseite;
-// mit cull_front lag die Kontur auf der Vorderseite und flimmerte durchs Fell.
-render_mode unshaded, cull_back, shadows_disabled;
+// cull_front: nur die abgewandte Seite, sonst läge die Kontur auf dem Fell.
+render_mode unshaded, cull_front, shadows_disabled;
 
 uniform vec3 dark : source_color = vec3(0.05, 0.045, 0.04);
 uniform float px = 1.0;

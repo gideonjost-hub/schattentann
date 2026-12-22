@@ -152,8 +152,7 @@ func update_scare(cr, dt: float) -> void:
 				var np := Vector2(cr.global_position.x, cr.global_position.z) + v * 3.0 * dt
 				_put(cr, np)
 			if cr.state_time - D["t0"] > (0.12 if kind == "rand" else 0.9):
-				cr.global_position = cr.random_point_around(p.x, p.z, 80.0, 100.0)
-				_end(cr)
+				_end(cr) # läuft wirklich davon (Spur und Schritte stimmen), statt sich in Luft aufzulösen
 
 func _end(cr) -> void:
 	cr.hunch = 0.1

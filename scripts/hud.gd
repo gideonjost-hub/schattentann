@@ -116,7 +116,7 @@ func _ready() -> void:
 	ph.alignment = BoxContainer.ALIGNMENT_CENTER
 	prompt_box.add_child(ph)
 	prompt_key = PanelContainer.new()
-	var ks := UI.box(UI.SEL, UI.INK if UI.style == 0 else Color(0, 0, 0, 0), 7, 2, 3, 2.0)
+	var ks := UI.box(UI.SEL, UI.INK, 7, 2, 3, 2.0)
 	ks.content_margin_left = 8
 	ks.content_margin_right = 8
 	prompt_key.add_theme_stylebox_override("panel", ks)
@@ -205,7 +205,7 @@ func hurt(dmg: float, _from: Vector3) -> void:
 const CAP := {"growl": ["Knurren", "Growling"], "howl": ["Heulen", "Howling"], "wolves": ["Wolfsgeheul", "Wolves howling"], "wolf_howl": ["Wolfsgeheul", "Wolf howling"], "wolf_growl": ["Knurren", "Growling"], "hooves": ["Hufgetrappel", "Hooves"], "tire": ["Zischen am Pickup", "Hissing by the pickup"], "knock": ["Klopfen", "Knocking"], "snap": ["Äste knacken", "Branches snapping"],
 	"breath": ["Schweres Atmen", "Heavy breathing"], "thump": ["Schwere Schritte", "Heavy footsteps"], "roar": ["Brüllen", "Roaring"], "death": ["Ein langer Todesschrei", "A long death cry"], "crash": ["Krachen", "Crashing"], "swipe": ["Etwas fliegt auf dich zu!", "Something is flying at you!"],
 	"scream": ["Ein Schrei", "A scream"], "wood_bang": ["Schläge gegen Holz", "Pounding on wood"], "ghost": ["Rauschen und eine Stimme im Funk", "Static and a voice on the radio"],
-	"mimic_": ["Eine Stimme ruft", "A voice calling"], "step_": ["Schritte", "Footsteps"], "thunder": ["Donner", "Thunder"]}
+	"mimic_": ["Eine Stimme ruft", "A voice calling"], "step_": ["Schritte", "Footsteps"], "thunder": ["Donner", "Thunder"], "tins": ["Dosen scheppern", "Cans rattling"]}
 func caption(sname: String, pos: Vector3, flat := false) -> void:
 	for pre in ["mimic_", "step_"]: # Varianten (mimic_hallo, step_leaves …) teilen einen Text
 		if sname.begins_with(pre):
@@ -228,7 +228,7 @@ func caption(sname: String, pos: Vector3, flat := false) -> void:
 	l.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tx := Label.new()
-	tx.label_settings = UI.label_settings(17, UI.ACCENT if sname in ["roar", "swipe", "breath", "mimic_", "ghost"] else UI.PAPER, 4)
+	tx.label_settings = UI.label_settings(17, UI.ACCENT if sname in ["roar", "swipe", "breath", "mimic_", "ghost", "tins"] else UI.PAPER, 4)
 	tx.text = G.Lp(CAP[sname]) + ((" · " + dir) if dir != "" else "") + ((" · " + dist) if dist != "" else "")
 	tx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.add_child(tx)
@@ -246,7 +246,7 @@ func _update_fps() -> void:
 		if not on:
 			return
 		_fps_label = Label.new()
-		_fps_label.label_settings = UI.over_settings(16)
+		_fps_label.label_settings = UI.label_settings(16, UI.PAPER, 2)
 		_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_fps_label.text = "000 FPS"
 		root.add_child(_fps_label)
@@ -308,12 +308,13 @@ func _process(dt: float) -> void:
 	_changed("clock", "%d|%d|%s" % [G.day, G.evidence, wx], 5.0)
 	var classic: bool = G.settings.get("hud_classic", false)
 	var on_map := G.overlay == "map"
+	var reading: bool = G.overlay in ["journal", "read", "radio"] # das Fenster läge halb über den Karten
 	var bino: bool = G.items != null and G.items.slot_id() == "binoculars" and p.fov_target > 0.0
 	for k in _peek:
 		_peek[k] = maxf(0.0, float(_peek[k]) - dt)
-	_show(clock_card, classic or on_map or G.overlay == "journal" or _peek.get("clock", 0.0) > 0.0, dt)
+	_show(clock_card, not reading and (classic or on_map or _peek.get("clock", 0.0) > 0.0), dt)
 	_show(compass_card, classic or on_map or bino, dt)
-	_show(obj_card, has_obj and (classic or on_map or _peek.get("obj", 0.0) > 0.0), dt)
+	_show(obj_card, has_obj and not reading and (classic or on_map or _peek.get("obj", 0.0) > 0.0), dt)
 	_show(bars_card, classic, dt)
 	if G.items:
 		_show(hotbar, G.items.has_gear and (classic or on_map or _peek.get("bar", 0.0) > 0.0), dt)
@@ -337,6 +338,7 @@ func _show(c: CanvasItem, on: bool, dt: float) -> void:
 
 ## Körperzustand ohne Balken, über den Bildfilter: Treffer und wenig Leben = roter Rand (pulsiert mit dem Herzschlag),
 ## blasse Farben; außer Atem = Schwärze von außen (pulsiert mit dem Atem), dazu Herzschlag und Schnaufen (audio.gd)
+var _hide_k := 0.0
 func _update_body(dt: float, p) -> void:
 	hurt_a = maxf(0.0, hurt_a - dt * 0.6)
 	var alive: bool = p.hp > 0.0 and not G.over
@@ -344,6 +346,11 @@ func _update_body(dt: float, p) -> void:
 	Sfx.heart_hp = clampf((40.0 - p.hp) / 40.0, 0.0, 1.0) * 0.9 if alive else 0.0
 	var beat := exp(-maxf(0.0, G.clock - Sfx.beat_at) * 6.0)
 	var tired: float = float(p.exhaust) * (0.88 + 0.12 * sin(G.clock * 6.5)) if alive else 0.0
+	# geduckt im Dunkeln/in Deckung: der Rand wird etwas dunkler – so merkt man, dass man schwer zu sehen ist
+	_hide_k = move_toward(_hide_k, 1.0 if G.senses and G.senses.hidden and alive else 0.0, dt * 1.2)
+	tired = maxf(tired, _hide_k * 0.3)
+	if G.senses and G.senses.holding:
+		tired = maxf(tired, (1.0 - float(G.senses.air)) * 0.75)
 	if G.main and G.main._paint_mat:
 		var m: ShaderMaterial = G.main._paint_mat
 		m.set_shader_parameter("hurt", maxf(hurt_a, low * (0.45 + 0.45 * beat)))
@@ -365,7 +372,7 @@ var map_root: Control
 var map_tex: TextureRect
 var map_draw: Control
 var closed_frame := -1
-const MAP_PX := 560.0
+const MAP_PX := 600.0
 
 func _build_m2() -> void:
 	# Ausrüstungsleiste unten Mitte
@@ -377,9 +384,9 @@ func _build_m2() -> void:
 	bar.add_theme_constant_override("separation", 6)
 	root.add_child(bar)
 	_tile_off = UI.box(UI.CARD, UI.EDGE, 10, 3, 3, 4.0)
-	_tile_on = UI.box(UI.SEL, UI.INK if UI.style == 0 else UI.EDGE, 10, 3, 5, 4.0)
+	_tile_on = UI.box(UI.SEL, UI.INK, 10, 3, 5, 4.0)
 	_tile_on.expand_margin_top = 6
-	for i in 9:
+	for i in 10:
 		var tile := PanelContainer.new()
 		tile.add_theme_stylebox_override("panel", _tile_off)
 		tile.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -412,9 +419,9 @@ func _build_m2() -> void:
 	# Fenster (Funkgerät, Tagebuch, Notizbuch)
 	panel = PanelContainer.new()
 	_at(panel, 0.5, 0.5, -420, -320, 840, 640)
-	var sb := UI.box(UI.JOURNAL, UI.PANEL_EDGE, 20, 4, 6, 22.0)
+	var sb := UI.box(UI.JOURNAL, UI.INK, 20, 4, 6, 22.0)
 	sb.set_content_margin_all(26)
-	sb.shadow_color = Color(0, 0, 0, 0.4 if UI.SHADOW else 0.0)
+	sb.shadow_color = Color(0, 0, 0, 0.4)
 	sb.shadow_size = 12
 	sb.shadow_offset = Vector2(0, 6)
 	panel.add_theme_stylebox_override("panel", sb)
@@ -430,13 +437,13 @@ func _build_m2() -> void:
 	root.add_child(panel)
 	# Karte
 	map_root = Control.new()
-	_at(map_root, 0.5, 0.5, -MAP_PX * 0.5, -MAP_PX * 0.5, MAP_PX, MAP_PX)
+	_at(map_root, 0.5, 0.5, -MAP_PX * 0.5 - 110.0, -MAP_PX * 0.5, MAP_PX, MAP_PX)
 	map_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	map_tex = TextureRect.new()
 	map_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
 	map_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	map_tex.stretch_mode = TextureRect.STRETCH_SCALE
-	map_tex.modulate = Color(1, 1, 1, 0.93)
+	map_tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	map_root.add_child(map_tex)
 	map_draw = Control.new()
 	map_draw.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -525,7 +532,7 @@ func close_overlay() -> void:
 
 func set_panel_text(bb: String) -> void:
 	panel_text.clear()
-	panel_text.append_text(UI.bb(bb).replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
+	panel_text.append_text((bb).replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not G.running or G.paused:
@@ -554,65 +561,130 @@ func _render_journal() -> void:
 		var stt: String = G.story.journal_text()
 		if stt != "":
 			t += stt + "\n"
+	if G.habits:
+		var ht: String = G.habits.journal_text()
+		if ht != "":
+			t += ht + "\n"
+	if G.places and G.places.journal_text() != "":
+		t += G.places.journal_text() + "\n"
 	t += "[b]%s[/b] (%d)\n" % [G.L("Beweise", "Evidence"), G.evidence]
 	for e in G.evidence_log:
 		t += "+%d  %s  [color=#888]%s[/color]\n" % [e["points"], e["text"], G.fmt_time(e["time"])]
-	panel_text.append_text(UI.bb(t).replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
+	panel_text.append_text((t).replace("[font_size=24]", "[font_size=%d]" % UI.fs(24)))
 	var shots: Array = []
 	if G.items:
 		shots = G.items.cam_shots + G.items.photos
 	if shots.size() > 0:
-		panel_text.append_text(UI.bb("\n[b]%s[/b]\n" % G.L("Fotos & Wildkamera-Aufnahmen", "Photos & trail camera pictures")))
+		panel_text.append_text(("\n[b]%s[/b]\n" % G.L("Fotos & Wildkamera-Aufnahmen", "Photos & trail camera pictures")))
 		for s in shots.slice(0, 12):
 			panel_text.add_image(s["tex"], 240, 135)
-			panel_text.append_text(UI.bb("  [color=#aaa]%s[/color]\n" % s["label"]))
+			panel_text.append_text(("  [color=#aaa]%s[/color]\n" % s["label"]))
 	if say_log.size() > 0:
-		panel_text.append_text(UI.bb("\n[b]%s[/b]\n" % G.L("Gespräche und Gedanken", "Conversations and thoughts")))
+		panel_text.append_text(("\n[b]%s[/b]\n" % G.L("Gespräche und Gedanken", "Conversations and thoughts")))
 		for s in say_log.slice(0, 30):
 			var w: String = s["who"]
 			var head := "George" if w in ["george", "fake"] else (G.L("Ich", "Me") if w == "me" else "")
 			var line: String = ("[b]%s:[/b] %s" % [head, s["text"]]) if head != "" else "[i]%s[/i]" % s["text"]
-			panel_text.append_text(UI.bb("[color=#999]%s[/color]  %s\n" % [G.fmt_time(s["time"]), line]))
-	panel_text.append_text(UI.bb("\n[b]%s[/b]\n" % G.L("Meldungen", "Messages")))
+			panel_text.append_text(("[color=#999]%s[/color]  %s\n" % [G.fmt_time(s["time"]), line]))
+	panel_text.append_text(("\n[b]%s[/b]\n" % G.L("Meldungen", "Messages")))
 	for n in note_log.slice(0, 20):
-		panel_text.append_text(UI.bb("[color=#999]%s[/color]  %s\n" % [G.fmt_time(n["time"]), n["text"]]))
-	panel_text.append_text(UI.bb("\n[color=#888]%s[/color]" % G.L("[Tab] oder [E] schließen", "[Tab] or [E] close")))
+		panel_text.append_text(("[color=#999]%s[/color]  %s\n" % [G.fmt_time(n["time"]), n["text"]]))
+	panel_text.append_text(("\n[color=#888]%s[/color]" % G.L("[Tab] oder [E] schließen", "[Tab] or [E] close")))
 
 # ---------------- Karte ----------------
+## Wanderkarte: Papier, Höhenlinien (alle 4 m, jede fünfte kräftig), Wald als kleine Zeichen, See mit Uferlinien,
+## Schotterstraße, Planquadrate A–F / 1–6. Ein Kartenpixel = 2 Bildpunkte, ohne Glättung.
 func _make_map_texture() -> ImageTexture:
-	var n := 200
+	var n := int(MAP_PX / 2.0)
+	var paper := Color(0.83, 0.79, 0.66)
 	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var hs := PackedFloat32Array()
+	hs.resize((n + 1) * (n + 1))
+	for iz in n + 1:
+		for ix in n + 1:
+			hs[iz * (n + 1) + ix] = Terrain.height_at(float(ix) / n * G.SIZE - G.HALF, float(iz) / n * G.SIZE - G.HALF)
+	var wood := Color(0.62, 0.68, 0.5)
 	for iz in n:
 		for ix in n:
 			var x := (ix + 0.5) / n * G.SIZE - G.HALF
 			var z := (iz + 0.5) / n * G.SIZE - G.HALF
-			var h := Terrain.height_at(x, z)
-			var c := Color(0.62, 0.6, 0.46).lerp(Color(0.27, 0.34, 0.24), clampf(Terrain.forest_density(x, z), 0.0, 1.0))
-			if h > 30.0:
-				c = c.lerp(Color(0.5, 0.47, 0.42), clampf((h - 30.0) / 40.0, 0.0, 1.0))
-			if Terrain.road_dist(x, z) < 2.5:
-				c = Color(0.72, 0.66, 0.52)
+			var h := hs[iz * (n + 1) + ix]
+			var hr := hs[iz * (n + 1) + ix + 1]
+			var hd := hs[(iz + 1) * (n + 1) + ix]
+			var c := paper
+			if Terrain.forest_density(x, z) > 0.45:
+				c = wood
+			c = c.lightened(clampf((hd - h + h - hr) * 0.05, -0.1, 0.1)) if hd > h else c.darkened(clampf((h - hd) * 0.05, 0.0, 0.12)) # Schummerung, Licht von Norden
 			if h < G.WATER:
-				c = Color(0.25, 0.36, 0.42)
-			if fmod(absf(h), 10.0) < 0.6:
-				c = c.darkened(0.15)
+				var depth := Terrain.water_depth(x, z)
+				c = Color(0.42, 0.56, 0.62) if fmod(depth, 1.4) > 0.35 else Color(0.33, 0.46, 0.53)
+				if hr >= G.WATER or hd >= G.WATER:
+					c = Color(0.16, 0.26, 0.32)
+			else:
+				var k := floorf(h / 4.0)
+				if floorf(hr / 4.0) != k or floorf(hd / 4.0) != k:
+					var top := maxf(k, maxf(floorf(hr / 4.0), floorf(hd / 4.0)))
+					c = c.lerp(Color(0.5, 0.33, 0.18), 0.75 if int(top) % 5 == 0 else 0.35)
+				if hr < G.WATER or hd < G.WATER:
+					c = Color(0.16, 0.26, 0.32)
+			var rd := Terrain.road_dist(x, z)
+			if rd < 3.2:
+				c = Color(0.95, 0.9, 0.76) if rd < 1.7 else Color(0.3, 0.22, 0.14)
 			img.set_pixel(ix, iz, c)
+	# Waldzeichen: Fichte (Dreieck) bzw. Laubbaum (Punkt) im versetzten Raster
+	var ink := Color(0.3, 0.4, 0.26)
+	for iy in range(4, n - 4, 9):
+		for ix0 in range(5 + (4 if (iy / 9) % 2 else 0), n - 4, 9):
+			var x := float(ix0) / n * G.SIZE - G.HALF
+			var z := float(iy) / n * G.SIZE - G.HALF
+			if Terrain.forest_density(x, z) < 0.5 or Terrain.road_dist(x, z) < 9.0 or Terrain.height_at(x, z) < G.WATER + 0.5:
+				continue
+			for p in [[0, -2], [0, -1], [-1, 0], [0, 0], [1, 0], [-2, 1], [-1, 1], [0, 1], [1, 1], [2, 1], [0, 2]]:
+				img.set_pixel(ix0 + p[0], iy + p[1], ink)
+	# Planquadrate und Falten
+	for i in range(1, 6):
+		var g := int(n * i / 6.0)
+		for k in n:
+			if k % 4 < 2:
+				img.set_pixel(g, k, img.get_pixel(g, k).lerp(Color(0.25, 0.3, 0.4), 0.3))
+				img.set_pixel(k, g, img.get_pixel(k, g).lerp(Color(0.25, 0.3, 0.4), 0.3))
+	for g in [int(n / 3.0), int(n * 2 / 3.0)]: # Falten: heller Grat, dunkler Schatten daneben
+		for k in n:
+			img.set_pixel(g + 1, k, img.get_pixel(g + 1, k).lightened(0.18))
+			img.set_pixel(g + 2, k, img.get_pixel(g + 2, k).darkened(0.12))
+			img.set_pixel(k, g + 1, img.get_pixel(k, g + 1).lightened(0.12))
+			img.set_pixel(k, g + 2, img.get_pixel(k, g + 2).darkened(0.1))
+	for k in n:
+		for e in 2:
+			for p in [Vector2i(e, k), Vector2i(n - 1 - e, k), Vector2i(k, e), Vector2i(k, n - 1 - e)]:
+				img.set_pixelv(p, Color(0.2, 0.15, 0.1))
 	return ImageTexture.create_from_image(img)
+
+## Schrift auf der Karte: dunkle Tinte mit Papierrand, damit Linien darunter nicht stören; am rechten Rand nach links
+func _mtext(p: Vector2, t: String, col: Color, size := 16) -> void:
+	var font := UI.font(0.7 if size <= 16 else 1.0)
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	if p.x + w > MAP_PX - 6.0:
+		p.x -= w + 24.0
+	p = p.round()
+	map_draw.draw_string_outline(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 6, Color(0.88, 0.84, 0.72))
+	map_draw.draw_string(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 func _w2m(x: float, z: float) -> Vector2:
 	return Vector2((x + G.HALF) / G.SIZE * MAP_PX, (z + G.HALF) / G.SIZE * MAP_PX)
 
 func _draw_map() -> void:
 	var d := map_draw
-	var font := UI.font(0.7) # Pixelschrift wie das übrige HUD
 	var ink := Color(0.15, 0.1, 0.05)
-	d.draw_rect(Rect2(Vector2.ZERO, Vector2(MAP_PX, MAP_PX)), Color(0.1, 0.08, 0.05), false, 2.0)
+	for q in 6: # Planquadrate am Rand
+		_mtext(Vector2((q + 0.5) * MAP_PX / 6.0 - 4.0, 18), "ABCDEF"[q], Color(0.3, 0.34, 0.42))
+		_mtext(Vector2(8, (q + 0.5) * MAP_PX / 6.0 + 5.0), str(q + 1), Color(0.3, 0.34, 0.42))
 	var cp := _w2m(G.CAMP.x, G.CAMP.y)
-	d.draw_circle(cp, 6.0, Color(1.0, 0.6, 0.2))
-	d.draw_string(font, cp + Vector2(9, 5), "Camp", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), ink)
+	d.draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -9), cp + Vector2(9, 7), cp + Vector2(-9, 7)]), Color(0.75, 0.3, 0.08)) # Zelt
+	_mtext(cp + Vector2(13, 6), "Camp", ink)
 	var hp := _w2m(G.HUT.x, G.HUT.y)
 	d.draw_rect(Rect2(hp - Vector2(4, 4), Vector2(8, 8)), Color(0.35, 0.22, 0.12))
-	d.draw_string(font, hp + Vector2(8, 5), G.L("Edwins Hütte", "Edwin's hut"), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), ink)
+	_mtext(hp + Vector2(8, 5), G.L("Edwins Hütte", "Edwin's hut"), ink)
 	for b in G.bearings:
 		var a := _w2m(b["x"], b["z"])
 		var e := _w2m(b["x"] + sin(b["ang"]) * 600.0, b["z"] + cos(b["ang"]) * 600.0)
@@ -622,7 +694,7 @@ func _draw_map() -> void:
 			var p := _w2m(m["x"], m["z"])
 			if m["type"] == "lair":
 				d.draw_circle(p, 8.0, Color(0.3, 0.0, 0.0))
-				d.draw_string(font, p + Vector2(10, 5), G.L("Höhle", "Cave"), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), Color(0.3, 0, 0))
+				_mtext(p + Vector2(10, 5), G.L("Höhle", "Cave"), Color(0.3, 0, 0))
 			else:
 				d.draw_circle(p, 3.5, Color(0.15, 0.45, 0.15) if m["documented"] else Color(0.6, 0.15, 0.1))
 	if G.story:
@@ -630,18 +702,23 @@ func _draw_map() -> void:
 		if not hn.is_empty():
 			var p := _w2m(hn["x"], hn["z"])
 			d.draw_arc(p, 14.0, 0.0, TAU, 24, Color(0.75, 0.15, 0.1, 0.7), 1.5)
-			d.draw_string(font, p + Vector2(16, 5), G.L("Seite %d?", "Page %d?") % (hn["i"] + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(12), Color(0.55, 0.1, 0.05))
+			_mtext(p + Vector2(16, 5), G.L("Seite %d?", "Page %d?") % (hn["i"] + 1), Color(0.55, 0.1, 0.05))
 	if G.flow:
 		for m in G.flow.map_marks():
 			var p := _w2m(m["x"], m["z"])
 			d.draw_arc(p, 11.0, 0.0, TAU, 24, Color(0.85, 0.35, 0.0), 2.5)
-			d.draw_string(font, p + Vector2(14, 6), m["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(15), Color(0.7, 0.25, 0.0))
+			_mtext(p + Vector2(14, 6), m["text"], Color(0.7, 0.25, 0.0))
+	if G.places:
+		for m in G.places.map_marks():
+			var p := _w2m(m["x"], m["z"])
+			d.draw_rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), ink, m["done"], -1.0 if m["done"] else 2.0)
+			_mtext(p + Vector2(8, 5), m["text"], ink)
 	if G.events:
 		var tk: Dictionary = G.events.mark()
 		if not tk.is_empty():
 			var p := _w2m(tk["x"], tk["z"])
-			d.draw_string(font, p + Vector2(-4, 7), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color(0.85, 0.35, 0.0))
-	var pcol := {"trailcam": Color(0.1, 0.3, 0.7), "trap": Color(0.3, 0.3, 0.3), "bait": Color(0.6, 0.1, 0.1), "lure": Color(0.1, 0.6, 0.2)}
+			_mtext(p + Vector2(-4, 7), "!", Color(0.85, 0.35, 0.0), 32)
+	var pcol := {"trailcam": Color(0.1, 0.3, 0.7), "trap": Color(0.3, 0.3, 0.3), "bait": Color(0.6, 0.1, 0.1), "lure": Color(0.1, 0.6, 0.2), "tins": Color(0.45, 0.4, 0.3)}
 	for o in G.placed:
 		var p := _w2m(o["pos"].x, o["pos"].z)
 		d.draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), pcol[o["type"]])
@@ -649,31 +726,42 @@ func _draw_map() -> void:
 		var lz: Vector3 = G.progress.heli["lz"]
 		var p := _w2m(lz.x, lz.z)
 		d.draw_arc(p, 8.0, 0.0, TAU, 20, Color(0.9, 0.1, 0.1), 2.0)
-		d.draw_string(font, p + Vector2(10, 5), "LZ", HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), Color(0.6, 0.05, 0.05))
+		_mtext(p + Vector2(10, 5), "LZ", Color(0.6, 0.05, 0.05))
 	var pp := _w2m(G.player.global_position.x, G.player.global_position.z)
 	var y: float = G.player.yaw
 	var f := Vector2(-sin(y), -cos(y))
 	var s := Vector2(-f.y, f.x)
 	var tri := PackedVector2Array([pp + f * 11.0, pp - f * 6.0 + s * 6.0, pp - f * 6.0 - s * 6.0])
-	d.draw_colored_polygon(tri, Color(0.95, 0.95, 0.95))
+	d.draw_colored_polygon(tri, Color(0.85, 0.12, 0.08))
 	if is_instance_valid(G.dev):
 		G.dev.draw_map(d, _w2m)
 	tri.append(tri[0])
-	d.draw_polyline(tri, Color(0, 0, 0), 1.5)
-	d.draw_string(font, Vector2(8, MAP_PX - 10), G.L("[M] schließen · Norden oben", "[M] close · north up"), HORIZONTAL_ALIGNMENT_LEFT, -1, UI.fs(13), ink)
+	d.draw_polyline(tri, Color(1, 0.97, 0.9), 2.0)
+	# Windpfeil: zeigt, wohin er weht (und damit den eigenen Geruch trägt)
+	if G.senses:
+		var wd: Vector2 = G.senses.dir()
+		var wc := Vector2(MAP_PX - 40, 52)
+		var wl := 12.0 + 12.0 * float(G.senses.strength)
+		var wt := wc + wd * wl
+		var ws := Vector2(-wd.y, wd.x)
+		d.draw_line(wc - wd * wl, wt, ink, 3.0)
+		d.draw_colored_polygon(PackedVector2Array([wt + wd * 8.0, wt - wd * 3.0 + ws * 6.0, wt - wd * 3.0 - ws * 6.0]), ink)
+		_mtext(wc + Vector2(-18, 48), "Wind", ink)
+	_mtext(Vector2(8, MAP_PX - 10), G.L("[M] schließen · Norden oben", "[M] close · north up"), ink)
 
 func _update_m2() -> void:
 	if G.items:
 		var all := "%d%s" % [G.items.sel, G.items.has_gear]
-		for i in 9:
+		for i in 10:
 			var id: String = G.items.SLOTS[i][0]
 			var l: Label = item_labels[i]
 			var cnt: String = G.items.count_label(id)
-			l.text = "%d %s%s" % [i + 1, G.items.slot_name(i), (" " + cnt) if cnt != "" else ""]
+			l.text = "%d %s%s" % [(i + 1) % 10, G.items.slot_name(i), (" " + cnt) if cnt != "" else ""]
 			all += "|" + cnt
 			var on: bool = i == G.items.sel
 			l.label_settings.font_color = UI.SEL_TEXT if on else UI.PAPER
-			l.label_settings.outline_size = 0 if on or not UI.OUTLINE else 4
+			l.label_settings.shadow_color = Color(0, 0, 0, 0) if on else UI.INK
+			l.label_settings.outline_size = 0 if on else 2
 			l.label_settings.font_size = UI.fs(14 if on else 13)
 			item_tiles[i].add_theme_stylebox_override("panel", _tile_on if on else _tile_off)
 			item_tiles[i].modulate.a = 1.0 if on else 0.85
@@ -726,7 +814,7 @@ func _build_speech() -> void:
 	v.add_child(_say_text)
 	_say_box.visible = false
 	_stamp = Label.new()
-	_stamp.label_settings = UI.over_settings(34, 0.8)
+	_stamp.label_settings = UI.label_settings(34, UI.PAPER, 2, 0.8)
 	_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_at(_stamp, 0.5, 0.5, -400, -120, 800, 60)
 	_stamp.modulate.a = 0.0
@@ -760,17 +848,15 @@ func _show_line(l: Dictionary) -> void:
 	var who: String = l["who"]
 	var radio := who in ["george", "fake"]
 	var bg := UI.NOTE if who == "" else (UI.RADIO if radio else UI.CARD)
-	var a := (0.93 if who == "" else 0.9) if UI.style == 0 else bg.a
-	var sb := UI.box(Color(bg.r, bg.g, bg.b, a), UI.INK if UI.style == 0 else UI.EDGE, 16 if who == "" else 12, 3, 3, 10.0)
+	var a := 0.93 if who == "" else 0.9
+	var sb := UI.box(Color(bg.r, bg.g, bg.b, a), UI.INK, 16 if who == "" else 12, 3, 3, 10.0)
 	_say_box.add_theme_stylebox_override("panel", sb)
 	_say_head.visible = who != ""
 	_say_head.text = (G.L("GEORGE · FUNK", "GEORGE · RADIO") if radio else G.L("DU", "YOU"))
 	if who == "":
-		var free := UI.NOTE.a < 0.3 # Gedanke ohne Blase (Camcorder): Schrift braucht Kontur
-		var ls := UI.label_settings(19, UI.NOTE_TEXT, 2 if free else 0)
+		var ls := UI.label_settings(19, UI.NOTE_TEXT, 0)
 		ls.font = UI.font_italic()
-		if not free:
-			ls.shadow_color = Color(0, 0, 0, 0)
+		ls.shadow_color = Color(0, 0, 0, 0)
 		_say_text.label_settings = ls
 		_say_text.text = l["text"]
 	else:

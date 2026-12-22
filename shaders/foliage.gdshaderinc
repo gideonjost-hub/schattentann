@@ -5,6 +5,7 @@ render_mode cull_disabled;
 #include "res://shaders/retro.gdshaderinc"
 #include "res://shaders/canopy.gdshaderinc"
 global uniform vec3 player_pos;
+global uniform vec2 wind_vec; // Windrichtung × Stärke (senses.gd)
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
 uniform bool lum_alpha = false; // Alpha aus Helligkeit (Fotos auf schwarzem Grund)
 uniform float alpha_cut = 0.45;
@@ -41,7 +42,14 @@ void vertex() {
 	k *= k;
 	float ph = origin.x * 0.13 + origin.z * 0.11;
 	vec3 sway = vec3(sin(TIME * 1.1 + ph) + 0.4 * sin(TIME * 2.7 + ph * 2.0), 0.0, cos(TIME * 0.9 + ph) * 0.7);
-	VERTEX += sway * k * wind * 0.25;
+	float wl = length(wind_vec);
+	VERTEX += sway * k * wind * 0.25 * (0.4 + wl);
+	// in Windrichtung geneigt, Böen laufen als Welle durch den Bestand (Welt → lokal: Instanzen sind gedreht)
+	float gust = 0.6 + 0.4 * sin(TIME * 1.6 - dot(origin.xz, wind_vec) * 0.35);
+	// durch die waagerechte Größe teilen (niedergetretenes Gras ist nur in der Höhe gestaucht); Plattes neigt sich kaum
+	float sx2 = max(dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz), 0.01);
+	vec3 lean = vec3(wind_vec.x, 0.0, wind_vec.y) * mat3(MODEL_MATRIX) / sx2 * min(1.0, length(MODEL_MATRIX[1].xyz) / sqrt(sx2));
+	VERTEX += lean * k * wind * gust * 0.7;
 	// Flattern an den Kartenspitzen
 	VERTEX.y += sin(TIME * 3.1 + ph * 5.0 + VERTEX.x * 2.0) * 0.04 * wind * flutter * UV.x;
 	vcol = COLOR.rgb * (use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0));

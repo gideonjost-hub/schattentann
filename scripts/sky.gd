@@ -14,8 +14,8 @@ var dark_k := 0.0
 var flash := 0.0 # Blitz
 var t := 0.0
 
-const NIGHT_TOP := Color(0.012, 0.02, 0.045)
-const NIGHT_HOR := Color(0.035, 0.05, 0.085)
+const NIGHT_TOP := Color(0.01, 0.016, 0.032)
+const NIGHT_HOR := Color(0.032, 0.043, 0.06)
 const DUSK_HOR := Color(0.95, 0.55, 0.3)
 
 func _ready() -> void:
@@ -151,7 +151,7 @@ func _process(dt: float) -> void:
 	var dir := moon if use_moon else sun
 	light.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD)
 	if use_moon:
-		light.light_color = Color(0.55, 0.66, 1.0)
+		light.light_color = Color(0.62, 0.72, 0.95)
 		light.light_energy = float(G.look["moon"]) * smoothstep(0.55, 0.85, nf) * (1.0 - cloud_k * 0.6)
 	else:
 		light.light_color = sun_c
@@ -159,7 +159,7 @@ func _process(dt: float) -> void:
 	light.shadow_enabled = light.light_energy > 0.02
 	light.light_energy += flash * 2.0
 
-	env.ambient_light_color = Color(0.32, 0.42, 0.66) # Mondlicht-Grundton
+	env.ambient_light_color = Color(0.34, 0.42, 0.56) # Mondlicht-Grundton
 	env.ambient_light_sky_contribution = lerpf(1.0, 0.45, nf)
 	env.ambient_light_energy = Look.dn(G.look["ambient"], nf) + flash * 2.0
 	env.background_energy_multiplier = lerpf(1.0, 0.8, nf)
@@ -177,7 +177,9 @@ func _process(dt: float) -> void:
 	if G.player and G.player.cam:
 		var zoom := float(G.settings["fov"]) / maxf(G.player.cam.fov, 1.0)
 		glass = lerpf(1.0, 0.6, clampf((zoom - 1.0) / 3.0, 0.0, 1.0))
-	env.fog_density = (Look.dn(G.look["fog"], nf) + fog_k * 0.025) * glass
+	# Tagesgang: Frühnebel hängt bis etwa neun im Tal, mittags klar, gegen Abend zieht es wieder zu
+	var veil := 1.0 + 1.1 * smoothstep(9.5, 6.5, h) + 0.45 * smoothstep(15.5, 18.5, h)
+	env.fog_density = (Look.dn([float(G.look["fog"][0]) * veil, G.look["fog"][1]], nf) + fog_k * 0.025) * glass
 	# Wildtiere (animal.gdshader) rechnen ihren schwächeren Nebel selbst, mit derselben Farbe und Dichte
 	var fc := env.fog_light_color.srgb_to_linear() * env.fog_light_energy
 	RenderingServer.global_shader_parameter_set("animal_fog", Vector4(fc.r, fc.g, fc.b, env.fog_density))
@@ -198,5 +200,5 @@ func _process(dt: float) -> void:
 		var pp: Vector3 = G.player.global_position
 		mist.global_position = Vector3(pp.x, pp.y + 1.2, pp.z)
 	# kühl, auch morgens: warm angestrahlt wurde der Bodennebel bei tiefer Sonne ein brauner Streifen am Horizont
-	mist_mat.albedo = Color(0.85, 0.9, 1.0).lerp(Color(0.82, 0.87, 0.92), fog_k)
+	mist_mat.albedo = Color(0.85, 0.9, 1.0).lerp(Color(0.62, 0.66, 0.68), nf).lerp(Color(0.82, 0.87, 0.92), fog_k)
 	light.light_volumetric_fog_energy = lerpf(1.0, 0.3, dusk) * (1.0 - fog_k * 0.5)

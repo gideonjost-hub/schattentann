@@ -12,10 +12,13 @@ const DOOR_X := 1.6
 const DW := 0.9
 const DH := 1.95
 const DOOR_OPEN_ROT := -1.75
+const WINS := [[-1.6, 1.0], [0.1, 1.0], [-1.5, -1.0]] # Fenster: x, Seite (+1 vorne, −1 hinten); 0,9 × 0,7 m
+const WIN_Y := FY + 1.45
 
 var camp: Node
 var body: StaticBody3D
 var win_mat: StandardMaterial3D
+var win_in: StandardMaterial3D # Scheiben von innen: tagsüber hell (draußen spiegeln sie dunkel)
 var lamp: OmniLight3D
 var moon_lights: Array[SpotLight3D] = [] # Mondlicht durch die Fenster (nachts, ohne Strom sonst stockdunkel)
 var moon_fill: OmniLight3D
@@ -89,12 +92,12 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	win_mat.emission_enabled = true
 	win_mat.emission = Color(1.0, 0.75, 0.4)
 	win_mat.emission_energy_multiplier = 0.0
-	set_meta("win_mat", win_mat)
+	win_in = win_mat.duplicate()
 	var trim: StandardMaterial3D = camp._mat(Color(0.96, 0.95, 0.9))
-	for w in [[-1.6, 1.0], [0.1, 1.0], [-1.5, -1.0]]: # x, Seite (+1 vorne, −1 hinten)
+	for w in WINS:
 		for s in [1.0, -1.0]: # außen/innen
 			var z: float = w[1] * (WID * 0.5 + 0.012 * s - (T * 2.0 if s < 0.0 else 0.0))
-			_box(Vector3(0.9, 0.7, 0.01), win_mat, Vector3(w[0], FY + 1.45, z))
+			_box(Vector3(0.9, 0.7, 0.01), win_mat if s > 0.0 else win_in, Vector3(w[0], FY + 1.45, z))
 			_box(Vector3(1.0, 0.06, 0.03), trim, Vector3(w[0], FY + 1.82, z))
 			_box(Vector3(1.0, 0.06, 0.03), trim, Vector3(w[0], FY + 1.08, z))
 			_box(Vector3(0.03, 0.7, 0.03), trim, Vector3(w[0], FY + 1.45, z))
@@ -132,6 +135,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	door_outside = to_global(Vector3(DOOR_X, 0, WID * 0.5 + 1.5))
 	_interior(inner, dark)
 	_mast()
+	_build_views()
 	_build_monitors()
 
 # ---------------- Bausteine ----------------
@@ -290,14 +294,7 @@ func _interior(inner: StandardMaterial3D, dark: StandardMaterial3D) -> void:
 	_box(Vector3(0.3, 0.2, 0.01), camp._mat(Color(1.0, 0.45, 0.15)), Vector3(ox - 0.255, FY + 0.3, oz)).rotation.y = PI * 0.5
 	_cyl(0.06, 0.06, HGT + 0.9, iron, Vector3(ox, FY + 0.65 + (HGT + 0.9) * 0.5, oz))
 	_box(Vector3(0.45, 0.35, 0.4), furn_d, Vector3(ox, FY + 0.18, oz - 0.6))
-	# Pinnwand an der Stirnwand (Ost)
-	var px := LEN * 0.5 - T * 2.0 - 0.012
-	_box(Vector3(0.02, 0.7, 1.0), camp._mat(Color(0.6, 0.45, 0.28)), Vector3(px, FY + 1.5, -0.35))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	for i in 7:
-		var c := Color(0.92, 0.9, 0.82) if i % 3 else Color(0.2, 0.22, 0.2)
-		_box(Vector3(0.006, rng.randf_range(0.12, 0.2), rng.randf_range(0.12, 0.2)), camp._mat(c), Vector3(px - 0.012, FY + 1.5 + rng.randf_range(-0.25, 0.25), -0.35 + rng.randf_range(-0.4, 0.4)))
+	_evidence_wall()
 	# Haken mit Jacke an der Westwand
 	_box(Vector3(0.12, 0.7, 0.42), camp._mat(Color(0.35, 0.3, 0.16)), Vector3(-LEN * 0.5 + T * 2.0 + 0.07, FY + 1.3, 0.6))
 	# Teppich
@@ -342,6 +339,65 @@ func _interior(inner: StandardMaterial3D, dark: StandardMaterial3D) -> void:
 	moon_fill.position = Vector3(0.0, FY + 1.3, 0.0)
 	add_child(moon_fill)
 
+# ---------------- Beweiswand (Stirnwand Ost) ----------------
+## Korkwand mit den eigenen Fotos und Wildkamera-Bildern, roter Faden zwischen den Bildern mit Beweiswert,
+## dazu für je drei Beweise ein Notizzettel. Füllt sich im Lauf des Spiels.
+const WALL_N := 9
+var _wall: Node3D
+var wall_pos := Vector3.ZERO
+
+func _evidence_wall() -> void:
+	var px := LEN * 0.5 - T * 2.0 - 0.012
+	_box(Vector3(0.03, 1.12, 1.5), camp._mat(Color(0.3, 0.2, 0.12)), Vector3(px + 0.004, FY + 1.45, -0.38))
+	_box(Vector3(0.02, 1.04, 1.42), camp._mat(Color(0.56, 0.41, 0.25)), Vector3(px - 0.006, FY + 1.45, -0.38))
+	wall_pos = to_global(Vector3(px - 0.05, FY + 1.45, -0.38))
+	_wall = Node3D.new() # z = nach rechts, y = hoch, Mitte der Wand
+	add_child(_wall)
+	_wall.position = Vector3(px - 0.018, FY + 1.45, -0.38)
+	_wall.rotation.y = -PI * 0.5
+	refresh_wall()
+
+func _pin(q: Vector3, size: Vector2, m: Material, rot: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = size
+	mi.mesh = qm
+	mi.material_override = m
+	mi.position = q
+	mi.rotation.z = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wall.add_child(mi)
+	return mi
+
+func refresh_wall() -> void:
+	if _wall == null:
+		return
+	for c in _wall.get_children():
+		c.queue_free()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	# Zettel und Kartenausschnitt (immer da), mehr Zettel mit mehr Beweisen
+	_pin(Vector3(-0.5, 0.26, 0.001), Vector2(0.34, 0.4), camp._mat(Color(0.72, 0.68, 0.5)), 0.04)
+	for i in mini(10, 2 + G.evidence / 3):
+		_pin(Vector3(rng.randf_range(-0.62, 0.62), rng.randf_range(-0.45, 0.45), 0.002 + i * 0.0003), Vector2(rng.randf_range(0.08, 0.13), rng.randf_range(0.1, 0.16)), camp._mat(Color(0.86, 0.82, 0.7) if i % 3 else Color(0.78, 0.7, 0.4)), rng.randf_range(-0.2, 0.2))
+	var shots: Array = G.items.wall_photos(WALL_N) if G.items else []
+	var last := Vector3.INF
+	for i in shots.size():
+		var q := Vector3((i % 3 - 1) * 0.45 + rng.randf_range(-0.03, 0.03), 0.32 - (i / 3) * 0.33 + rng.randf_range(-0.02, 0.02), 0.006 + i * 0.0004)
+		var rot := rng.randf_range(-0.09, 0.09)
+		_pin(q, Vector2(0.4, 0.245), camp._mat(Color(0.88, 0.86, 0.8)), rot)
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = shots[i]["tex"]
+		m.roughness = 0.6
+		_pin(q + Vector3(0, 0.004, 0.0015), Vector2(0.37, 0.208), m, rot)
+		var top := q + Vector3(0, 0.105, 0.006)
+		if int(shots[i].get("points", 0)) > 0:
+			_pin(top, Vector2(0.022, 0.022), camp._mat(Color(0.7, 0.06, 0.04)), PI * 0.25)
+			if last != Vector3.INF: # roter Faden
+				var d := top - last
+				_pin((top + last) * 0.5 + Vector3(0, 0, 0.004), Vector2(d.length(), 0.008), camp._mat(Color(0.62, 0.05, 0.04)), atan2(d.y, d.x))
+			last = top
+
 func _mast() -> void:
 	var steel: StandardMaterial3D = camp._mat(Color(0.5, 0.5, 0.52), 0.4)
 	var mx := -LEN * 0.5 - 0.3
@@ -383,17 +439,150 @@ func in_cabin(p: Vector3) -> bool:
 	return absf(l.x) < LEN * 0.5 - T and absf(l.z) < WID * 0.5 - T and l.y > FY - 0.3 and l.y < FY + HGT
 
 func _process(dt: float) -> void:
+	if G.items and not G.items.photos_changed.is_connected(refresh_wall):
+		G.items.photos_changed.connect(refresh_wall)
+		G.evidence_added.connect(func(_a, _b): refresh_wall())
+		refresh_wall()
 	var pw: bool = camp != null and camp.has_power()
 	lamp.light_energy = lerpf(lamp.light_energy, 1.3 if pw else 0.3 * (1.0 - G.night_factor()), minf(1.0, dt * 6.0))
 	lamp_mat.emission_energy_multiplier = 3.0 if pw else 0.0
 	led_mat.emission_energy_multiplier = 4.0 if pw else 0.0
 	var moon: float = G.night_factor() * (1.0 - (float(G.weather.k["cloud"]) * 0.6 if G.weather else 0.0))
+	# Fensterlicht: nachts Mond (bläulich, nur ohne Strom), tagsüber kühles Tageslicht
+	var day: float = 1.0 - G.night_factor()
+	var c := Color(0.55, 0.68, 1.0).lerp(Color(0.92, 0.96, 1.0), day)
 	for ml in moon_lights:
-		ml.light_energy = 0.0 if pw else 0.6 * moon
-	moon_fill.light_energy = 0.0 if pw else 0.35 * moon
+		ml.light_color = c
+		ml.light_energy = (0.0 if pw else 0.6 * moon) + 2.4 * day
+	moon_fill.light_color = c
+	moon_fill.omni_range = 3.4 + 2.0 * day
+	moon_fill.light_energy = (0.0 if pw else 0.35 * moon) + 1.1 * day
 	win_mat.emission = Color(1.0, 0.75, 0.4) if pw else Color(0.35, 0.45, 0.65)
 	win_mat.emission_energy_multiplier = 1.6 if pw else 0.25 * moon
+	win_in.emission = Color(0.35, 0.45, 0.65).lerp(Color(0.72, 0.8, 0.82), day)
+	win_in.emission_energy_multiplier = lerpf(0.25 * moon, 1.0, day)
 	_update_monitors(pw)
+	_update_views(dt, pw)
+
+# ---------------- Blick durch die Fenster ----------------
+## Die Wände sind massiv; von innen zeigt jede Scheibe ein kleines Echtzeitbild des Waldes. Die Kamera steht im Auge des Spielers,
+## ihr Bildausschnitt ist genau das Fenster (verschobener Kegel, Nahebene hinter der Wand) – die Perspektive stimmt beim Umhergehen.
+## Gerendert wird nur, solange der Spieler im Wagen ist, und je Bild höchstens ein Fenster.
+var _views: Array = [] # {vp, cam, quad, mat}
+var _view_next := 0
+var _view_env: Environment
+var _view_env_t := 0.0
+var haze: Array = [0.0, 0.0, 0.0] # Atem an der Scheibe (Biest am Fenster)
+
+func _build_views() -> void:
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded;
+uniform sampler2D feed : source_color, filter_nearest;
+uniform float gain = 1.0;
+uniform float lamp = 0.0; // Licht im Wagen spiegelt sich
+uniform float haze = 0.0; // Atem auf der Scheibe
+void fragment() {
+	vec3 c = texture(feed, UV).rgb * gain;
+	vec2 q = floor(UV * vec2(108.0, 84.0)) / vec2(108.0, 84.0);
+	float n = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453);
+	float edge = smoothstep(0.32, 0.5, max(abs(q.x - 0.5), abs(q.y - 0.5))); // beschlagener Rand
+	c = mix(c, vec3(0.045, 0.05, 0.055), edge * (0.35 + 0.3 * n));
+	c += vec3(0.02, 0.013, 0.006) * lamp * (0.6 + 0.8 * smoothstep(0.9, 0.2, distance(q, vec2(0.7, 0.2))));
+	float b = smoothstep(0.3, 0.0, length((q - vec2(0.5, 0.62)) * vec2(1.0, 1.3)) + n * 0.06) * haze;
+	c = mix(c, vec3(0.1, 0.115, 0.13), b * 0.85);
+	ALBEDO = c;
+}
+"""
+	for w in WINS:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(180, 140)
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		vp.positional_shadow_atlas_size = 0
+		var cam := Camera3D.new()
+		cam.cull_mask &= ~2 # ohne Gewehr und Hände
+		vp.add_child(cam)
+		add_child(vp)
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("feed", vp.get_texture())
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.9, 0.7)
+		q.mesh = qm
+		q.material_override = m
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(q)
+		q.position = Vector3(w[0], WIN_Y, w[1] * 1.07) # knapp vor der alten Scheibe, hinter dem Fensterkreuz
+		q.rotation.y = PI if w[1] > 0.0 else 0.0
+		q.visible = false
+		_views.append({"vp": vp, "cam": cam, "quad": q, "mat": m})
+
+func _update_views(dt: float, pw: bool) -> void:
+	if G.player == null or _views.is_empty():
+		return
+	var inside: bool = G.player.in_cabin and G.running
+	for v in _views:
+		v["quad"].visible = inside and v.has("ready")
+	for i in 3:
+		haze[i] = maxf(0.0, float(haze[i]) - dt * 0.06)
+	if not inside:
+		return
+	_view_env_t -= dt
+	if _view_env == null or _view_env_t <= 0.0: # gleiche Stimmung wie draußen, ohne die teuren Effekte
+		_view_env_t = 1.0
+		_view_env = G.sky.env.duplicate()
+		for k in ["ssao_enabled", "ssil_enabled", "ssr_enabled", "glow_enabled", "volumetric_fog_enabled"]:
+			_view_env.set(k, false)
+	var e: Vector3 = G.player.cam.global_position
+	var look: Vector3 = -G.player.cam.global_transform.basis.z
+	var todo: Array = []
+	for i in 3:
+		var c: Vector3 = _views[i]["quad"].global_position
+		var n: Vector3 = _views[i]["quad"].global_transform.basis.z
+		var d := (e - c).dot(n)
+		if d > 0.12 and (c - e).normalized().dot(look) > 0.35 or not _views[i].has("ready"):
+			todo.append([i, c, n, maxf(d, 0.12)])
+	if todo.is_empty():
+		return
+	_view_next += 1
+	var t: Array = todo[_view_next % todo.size()]
+	var v: Dictionary = _views[t[0]]
+	var cam: Camera3D = v["cam"]
+	var n: Vector3 = t[2]
+	var d: float = t[3]
+	var bs := Basis(Vector3.UP.cross(n).normalized(), Vector3.UP, n)
+	cam.global_transform = Transform3D(bs, e)
+	var near := d + 0.24
+	var k := near / d
+	var o: Vector3 = (t[1] as Vector3) - e
+	cam.set_frustum(0.7 * k, Vector2(o.dot(bs.x), o.dot(bs.y)) * k, near, 260.0)
+	cam.environment = _view_env
+	(v["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+	v["ready"] = true
+	var m: ShaderMaterial = v["mat"]
+	m.set_shader_parameter("gain", lerpf(1.0, 3.2, G.night_factor()))
+	m.set_shader_parameter("lamp", 1.0 if pw else 0.0)
+	m.set_shader_parameter("haze", haze[t[0]])
+
+## Führt die Linie a (im Wagen) → b (draußen) durch eine Scheibe? Punkt knapp außerhalb der Scheibe, sonst INF
+func through_window(a: Vector3, b: Vector3) -> Vector3:
+	var la := to_local(a)
+	var lb := to_local(b)
+	for w in WINS:
+		var z: float = w[1] * (WID * 0.5)
+		if (la.z - z) * (lb.z - z) >= 0.0 or absf(la.z) > WID * 0.5:
+			continue
+		var p := la.lerp(lb, (z - la.z) / (lb.z - la.z))
+		if absf(p.x - w[0]) < 0.45 and absf(p.y - WIN_Y) < 0.35:
+			return to_global(p + Vector3(0, 0, w[1] * 0.1))
+	return Vector3.INF
+
+## Platz des Biests draußen vor Fenster i
+func window_spot(i: int, out := 1.0) -> Vector3:
+	var p := to_global(Vector3(WINS[i][0], 0, WINS[i][1] * (WID * 0.5 + out)))
+	return Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 
 # ---------------- Monitore (monitor.js) ----------------
 ## Je Monitor ein kleiner SubViewport mit eigener IR-Umgebung (Nacht wird grau sichtbar).
@@ -440,6 +629,7 @@ void fragment() {
 		var c := Camera3D.new()
 		c.fov = 62.0
 		c.far = 140.0
+		c.near = 0.25 # nicht das eigene Gehäuse von innen
 		c.environment = _ir_env
 		vp.add_child(c)
 		add_child(vp)

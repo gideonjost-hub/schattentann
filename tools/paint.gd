@@ -14,12 +14,13 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	_setup_vp()
 	var g := TreeGen.TEX_GAIN
-	var nt := TreeGen.needle_pixel_image()
-	var lt := TreeGen.leaf_pixel_image()
+	var nt := TreeGen.fir_image()
+	var pt := TreeGen.pine_image()
+	var lt := TreeGen.leaf_image()
 	for i in 3:
 		jobs.append(["far_fir_%d" % i, TreeGen.fir(0, 100 + i), TreeGen.FIR_COL * g, 0.6, null, nt])
 	for i in 2:
-		jobs.append(["far_pine_%d" % i, TreeGen.pine(0, 200 + i), TreeGen.PINE_COL * g, 0.6, null, nt])
+		jobs.append(["far_pine_%d" % i, TreeGen.pine(0, 200 + i), TreeGen.PINE_COL * g, 0.6, null, pt])
 	jobs.append(["far_oak", TreeGen.oak(0, 300), Color.WHITE, 0.8, null, lt])
 	jobs.append(["far_birch", TreeGen.birch(0, 400), Color.WHITE, 0.5, TreeGen.birch_bark_image(), lt])
 
@@ -93,7 +94,7 @@ func _process(_d: float) -> bool:
 		bark = _flat(Image.load_from_file(ProjectSettings.globalize_path("res://assets/textures/pine_bark/pine_bark_Diffuse_1k.jpg")), 0.0)
 		bark.set_shader_parameter("tint", Vector3(0.45, 0.4, 0.36))
 	holder.set_surface_override_material(0, bark)
-	var leaf := _flat(j[5], 0.0) # Pixel-Textur auf der Krone
+	var leaf := _flat(j[5], 0.4) # ausgestanzte Zweigkarten
 	# im Spiel wandelt die source_color-Uniform die Farbe nach linear um -> hier genauso, sonst wird die Ferne blass
 	var lc: Color = (j[2] as Color).srgb_to_linear()
 	leaf.set_shader_parameter("tint", Vector3(lc.r, lc.g, lc.b))

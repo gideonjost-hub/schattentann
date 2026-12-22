@@ -263,7 +263,7 @@ func _build_fire(c: Vector3) -> void:
 	# Licht
 	fire_light = OmniLight3D.new()
 	fire_light.light_color = Color(1.0, 0.55, 0.22)
-	fire_light.omni_range = 16.0
+	fire_light.omni_range = 26.0
 	fire_light.omni_attenuation = 1.4
 	fire_light.light_energy = 3.0
 	fire_light.shadow_enabled = true
@@ -583,8 +583,6 @@ func _process(dt: float) -> void:
 			if gas <= 0.0:
 				gen_on = false
 				G.note(G.L("Der Generator stottert und geht aus. Kein Benzin.", "The generator sputters and dies. No fuel."), 6)
-		var wm: StandardMaterial3D = cabin.get_meta("win_mat")
-		wm.emission_energy_multiplier = 1.6 if has_power() else 0.0
 		_gen_sound(dt)
 	_fire_visual(dt)
 
@@ -595,7 +593,7 @@ func _fire_visual(dt: float) -> void:
 	var k := clampf(fuel / 40.0, 0.0, 1.0)
 	_flick += dt * 9.0
 	var fl := 0.82 + 0.1 * sin(_flick) + 0.08 * sin(_flick * 2.3 + 1.0) + randf_range(-0.04, 0.04)
-	fire_light.light_energy = 3.2 * k * fl
+	fire_light.light_energy = 8.0 * k * fl
 	fire_light.visible = k > 0.01
 	flames.emitting = k > 0.01
 	flames.amount_ratio = clampf(0.25 + k, 0.0, 1.0)
@@ -613,6 +611,8 @@ func add_wood() -> bool:
 	var was := fuel
 	fuel = minf(100.0, fuel + 30.0)
 	if was <= 0.0:
+		if G.flow and G.flow.step in ["wood", "fire"]: # Tag 1: das Feuer brennt zum ersten Mal, und vom Biest weiß noch niemand
+			return true
 		G.note(G.L("Das Feuer brennt wieder. Solange es brennt, hält es Abstand.", "The fire is burning again. As long as it burns, it keeps its distance."), 5)
 	return true
 
@@ -631,6 +631,7 @@ func _register() -> void:
 	W.add_interactable(cabin.monitor_pos, func(): return G.L("Kamera-Monitore ansehen", "Watch the camera monitors"), func(): cabin.open_monitor(), 1.9)
 	W.add_interactable(cabin.cot_pos, _cot_label, func(): G.items.rest(), 2.0)
 	W.add_interactable(cabin.medkit_pos, _medkit_label, _use_medkit, 1.8)
+	W.add_interactable(cabin.wall_pos, func(): return G.L("Beweiswand und Tagebuch ansehen", "Look at the evidence wall and journal"), func(): G.hud.open_overlay("journal"), 1.5)
 	W.add_interactable(cabin.door_pos(), _door_label, _use_door, 1.7)
 	W.add_interactable(pickup_home * Vector3(-0.8, 1.3, -0.55), _can_label, _take_can, 2.6)
 
@@ -743,6 +744,9 @@ func _cot_label() -> String:
 	if G.flow.step == "wait":
 		return G.L("Ausruhen, bis George sich meldet", "Rest until George calls")
 	if G.flow.step == "free":
+		var h := fmod(G.time, 24.0)
+		if h >= 6.0 and h < 19.0:
+			return G.L("Hinlegen bis zum Abend (Tür zu)", "Lie down until evening (door shut)")
 		return G.L("Schlafen bis zum Morgen (nachts, Tür zu)", "Sleep until morning (at night, door shut)")
 	return G.L("Pritsche", "Cot")
 

@@ -5,25 +5,26 @@ extends RefCounted
 
 const V := {
 	# Bildfilter (shaders/paint.gdshader)
-	"pixel": 4.0, # 3D in 1/pixel Auflösung, scharf hochskaliert
-	"glass_pixel": 2.0, # durch Fernglas und Zielfernrohr feinere Pixel (main._update_glass)
-	"palette": 0.12, # Stärke der Rasterpunkte zwischen den Palettenfarben (PALETTE)
-	"shadow_tint": Color(0.9, 1.0, 0.98), # dunkle Töne leicht kühl
+	"pixel": 0.0, # feste Pixelgröße (0 = aus "lines" berechnen, main.pixel_size)
+	"lines": 420.0, # angestrebte Bildzeilen: 3D wird in 1/Pixelgröße gerendert und scharf hochskaliert
+	"levels": 34.0, # Helligkeitsstufen
+	"dither": 0.5, # Raster zwischen zwei Stufen
+	"shadow_tint": Color(0.93, 0.98, 1.05), # dunkle Töne leicht kühl
 	"light_tint": Color(1.02, 1.0, 0.97), # helle Töne kaum warm (stärker zog Nebel und Himmel ins Beige)
-	"vignette": [0.5, 0.7],
-	"grain": [0.035, 0.06],
+	"vignette": [0.28, 0.66],
+	"grain": [0.018, 0.022],
 	# Himmel, Licht, Nebel (sky.gd)
-	"sat": [0.82, 0.7],
+	"sat": [0.98, 0.72],
 	"contrast": [1.12, 1.05],
 	"exposure": [1.2, 1.5],
 	"sun": 2.2,
-	"moon": 0.16,
-	"ambient": [0.8, 0.4],
+	"moon": 0.75,
+	"ambient": [0.72, 1.15],
 	"shadow_blur": 0.5,
-	"day_top": Color(0.28, 0.36, 0.46),
-	"day_hor": Color(0.6, 0.64, 0.62),
-	"fog": [0.0105, 0.024], # Distanznebel (forest.set_quality kürzt die Sichtweite danach); Tag: halb verschleiert nach ~65 m, fast weg nach ~300 m
-	"fog_col": [Color(0.52, 0.57, 0.55), Color(0.02, 0.025, 0.03)],
+	"day_top": Color(0.27, 0.38, 0.52),
+	"day_hor": Color(0.62, 0.66, 0.68),
+	"fog": [0.0085, 0.024], # Distanznebel mittags (forest.set_quality kürzt die Sichtweite danach); morgens und abends dichter (sky.gd, haze_day)
+	"fog_col": [Color(0.52, 0.565, 0.59), Color(0.045, 0.06, 0.072)],
 	"aerial": 0.0,
 	"haze": 0.3, # Faktor auf den Lichtstrahlen-Dunst am Tag
 	# Taschenlampe (player.gd): spot_angle_attenuation – klein = hell bis zum Rand mit harter Kante

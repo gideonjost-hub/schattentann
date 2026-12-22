@@ -20,33 +20,39 @@ static func collect() -> Dictionary:
 	var cp = G.camp
 	var it = G.items
 	var g := {"time": G.time, "day": G.day, "nights": G.nights, "clock": G.clock, "evidence": G.evidence,
-		"evidence_log": G.evidence_log, "crate_ready_day": G.crate_ready_day, "read_hut": G.read_hut, "stats": G.stats,
+		"evidence_log": G.evidence_log, "lair": G.lair["index"], "crate_ready_day": G.crate_ready_day, "read_hut": G.read_hut, "stats": G.stats,
 		"diff": G.diff, "bearings": G.bearings, "hut_ammo": G.hut_ammo_taken, "marks": G.marks}
 	var placed := []
 	for o in G.placed:
 		var e := {"type": o["type"], "pos": _v3(o["pos"]), "yaw": o["yaw"]}
-		for k in ["num", "broken", "armed", "strong", "eaten"]:
+		for k in ["num", "broken", "armed", "strong", "eaten", "sprung"]:
 			if o.has(k):
 				e[k] = o[k]
 		placed.append(e)
 	var docs := []
-	for i in G.clues.list.size():
+	for i in G.clues.fixed_clues: # später entstandene Spuren gibt es nach dem Laden nicht mehr
 		var c: Dictionary = G.clues.list[i]
-		if c["documented"] or c["discovered"]:
-			docs.append([i, c["documented"], c["discovered"]])
+		if c["documented"] or c["discovered"] or c.get("hair", false):
+			docs.append([i, c["documented"], c["discovered"], c.get("hair", false)])
+	var trk := [] # Fährten: sonst gäbe dieselbe Spur nach jedem Laden wieder Beweise
+	for id in G.clues.tracks:
+		var t: Dictionary = G.clues.tracks[id]
+		if id < G.clues.fixed_tracks and (t["documented"] or t["discovered"] or t["cast"]):
+			trk.append([id, t["documented"], t["discovered"], t["cast"], t.get("x"), t.get("z")])
 	var pr = G.progress
 	return {
 		"v": VERSION, "saved": Time.get_datetime_string_from_system(false, true), "g": g,
 		"player": {"pos": _v3(pl.global_position), "yaw": pl.yaw, "hp": pl.hp, "battery": pl.battery},
 		"camp": {"fuel": cp.fuel, "wood": cp.wood, "pile": cp.pile, "gas": cp.gas, "gen_on": cp.gen_on, "cans": cp.cans, "cable_cut": cp.cable_cut, "medkits": cp.medkits},
-		"items": {"counts": it.counts, "pelts": it.pelts, "mag": it.mag, "reserve": it.reserve, "cam_num": it.cam_num, "creature_photos": it.creature_photos, "placed": placed},
-		"creature": {"hp": cr.hp, "alive": cr.alive, "anger": cr.anger, "wound": cr.wound, "pos": _v3(cr.global_position)},
+		"items": {"counts": it.counts, "pelts": it.pelts, "mag": it.mag, "reserve": it.reserve, "cam_num": it.cam_num, "creature_photos": it.creature_photos, "placed": placed, "photos": it.photos_to_save()},
+		"creature": {"hp": cr.hp, "alive": cr.alive, "anger": cr.anger, "wound": cr.wound, "limbs": cr.limbs, "pos": _v3(cr.global_position)},
 		"progress": {"reported": pr.reported, "claimed": pr.claimed, "delivered": pr.delivered, "crate": pr.crate, "night_vision": pr.night_vision,
 			"big_caliber": pr.big_caliber, "heavy_trap": pr.heavy_trap, "extract_ready": pr.extract_ready, "cams_placed": pr.cams_placed,
 			"meat_placed": pr.meat_placed, "cam_creature": pr.cam_creature, "pending": pr.pending,
 			"heli_at": -1.0 if pr.heli.is_empty() else (float(pr.heli["at"]) if pr.heli.get("state", "") == "waiting" else G.time)},
-		"clues": docs,
+		"clues": docs, "tracks": trk,
 		"story": G.story.to_save(), "events": G.events.to_save(), "hunt": G.hunt.to_save(),
+		"senses": G.senses.to_save(), "habits": G.habits.to_save(), "places": G.places.to_save(),
 		"flow": G.flow.to_save() if G.flow else {},
 		"weather": {"kind": G.weather.kind, "next": G.weather.next},
 		"runlog": G.runlog.to_save() if is_instance_valid(G.runlog) else {},
@@ -116,7 +122,7 @@ static func blocked() -> String:
 	var cr = G.creature
 	if cr and cr.alive and cr.state == "script": # Regie bewegt das Biest gerade (Verfolger, Hinterhalt)
 		return G.L("Jetzt nicht – gerade passiert etwas.", "Not now – something is happening.")
-	if cr and cr.alive and (cr.frenzy_on or (cr.state in ["charge", "stalk", "freeze", "throw", "scare", "trapped"] and cr.distance_to_player() < 90.0)):
+	if cr and cr.alive and (cr.frenzy_on or (cr.state in ["charge", "stalk", "freeze", "throw", "scare", "trapped", "lurk", "roof", "window", "dayhunt", "search", "bluff", "stagger", "recover"] and cr.distance_to_player() < 90.0)):
 		return G.L("Nicht speichern, solange das Biest in der Nähe ist.", "Can't save while the beast is close.")
 	return ""
 
@@ -172,6 +178,7 @@ static func apply(d: Dictionary) -> void:
 	for k in ["pelts", "mag", "reserve", "cam_num", "creature_photos"]:
 		if it.has(k):
 			G.items.set(k, int(it[k]))
+	G.items.photos_from_save(it.get("photos", []))
 	for o in it.get("placed", []):
 		var extra: Dictionary = o.duplicate()
 		if extra.has("num"):
@@ -180,6 +187,9 @@ static func apply(d: Dictionary) -> void:
 		if o.has("armed") and not o["armed"] and G.items.has_method("_close_jaws"):
 			obj["armed"] = false
 			G.items._close_jaws(obj)
+			if o.get("sprung", false):
+				obj["sprung"] = true
+				G.items.add_trap_stone(obj)
 		if o.has("eaten"):
 			obj["eaten"] = o["eaten"]
 	var cr = G.creature
@@ -187,6 +197,9 @@ static func apply(d: Dictionary) -> void:
 	cr.hp = float(cd.get("hp", cr.hp))
 	cr.anger = int(cd.get("anger", cr.anger))
 	cr.wound = int(cd.get("wound", cr.wound))
+	for k in cr.limbs:
+		cr.limbs[k] = float(cd.get("limbs", {}).get(k, 0.0))
+	cr.apply_limbs()
 	if cd.has("pos"):
 		var cpos := _to_v3(cd["pos"])
 		cr.global_position = Vector3(cpos.x, Terrain.height_at(cpos.x, cpos.z), cpos.z)
@@ -219,6 +232,17 @@ static func apply(d: Dictionary) -> void:
 		if i < G.clues.list.size():
 			G.clues.list[i]["documented"] = e[1]
 			G.clues.list[i]["discovered"] = e[2]
+			if e.size() > 3 and e[3]:
+				G.clues.list[i]["hair"] = true
+	for e in d.get("tracks", []):
+		if G.clues.tracks.has(int(e[0])):
+			var t: Dictionary = G.clues.tracks[int(e[0])]
+			t["documented"] = e[1]
+			t["discovered"] = e[2]
+			t["cast"] = e[3]
+			if e[4] != null:
+				t["x"] = float(e[4])
+				t["z"] = float(e[5])
 	if d.has("story"):
 		G.story.from_save(d["story"])
 	if d.has("events"):
@@ -227,6 +251,9 @@ static func apply(d: Dictionary) -> void:
 		G.hunt.from_save(d["hunt"])
 	if G.flow and d.has("flow"):
 		G.flow.from_save(d["flow"])
+	G.senses.from_save(d.get("senses", {}))
+	G.habits.from_save(d.get("habits", {}))
+	G.places.from_save(d.get("places", {}))
 	var w: Dictionary = d.get("weather", {})
 	G.weather.kind = w.get("kind", G.weather.kind)
 	G.weather.next = w.get("next", G.weather.next)

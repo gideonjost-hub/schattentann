@@ -18,13 +18,13 @@ const FAR_IMG := ["far_fir_0", "far_fir_1", "far_fir_2", "far_pine_0", "far_pine
 const FAR_ASPECT := [0.6, 0.6, 0.6, 0.6, 0.6, 0.8, 0.5]
 const T_OAK := 5
 const T_BIRCH := 6
-const BLOB_VAL := 0.5 # Helligkeit der Ballenkronen (Instanzfarbe × Eckfarbe × das)
+const BLOB_VAL := 0.6 # Helligkeit der Ballenkronen (Instanzfarbe × Eckfarbe × das)
 const BLOB_GAIN := 0.75 # Sonnenlicht auf Ballenkronen
 const NEEDLE_GAIN := 0.5 # Sonnenlicht auf Fichte/Kiefer (hellere Grundfarbe, damit der Schatten nicht schwarz wird)
 ## Laub (Oktober): kräftiges Grün gemischt mit Herbstfarben (Ocker, Rost, Gold – dunkler als reines Orange, sonst lachsfarben im Nebel)
-const LEAF := [Color(0.8, 0.55, 0.14), Color(0.72, 0.36, 0.1), Color(0.6, 0.2, 0.08), Color(0.82, 0.68, 0.2), Color(0.42, 0.8, 0.16),
-	Color(0.3, 0.72, 0.16), Color(0.52, 0.86, 0.14)]
-const BIRCH_LEAF := [Color(0.6, 0.88, 0.2), Color(0.86, 0.85, 0.2), Color(1.0, 0.82, 0.16), Color(0.45, 0.82, 0.22)]
+const LEAF := [Color(0.62, 0.45, 0.16), Color(0.52, 0.27, 0.1), Color(0.42, 0.17, 0.09), Color(0.66, 0.54, 0.2), Color(0.38, 0.42, 0.15),
+	Color(0.27, 0.36, 0.14), Color(0.5, 0.36, 0.14)]
+const BIRCH_LEAF := [Color(0.7, 0.58, 0.18), Color(0.62, 0.5, 0.16), Color(0.74, 0.62, 0.24), Color(0.44, 0.46, 0.17)]
 var near_meshes: Array[ArrayMesh] = []
 var far_meshes: Array[ArrayMesh] = []
 var far2_meshes: Array[ArrayMesh] = []
@@ -69,10 +69,10 @@ func _ready() -> void:
 	# Kronen: kleine Pixel-Texturen; Farbe = Eckfarbe × Instanzfarbe × tint (× TEX_GAIN, weil die Texturen im Mittel
 	# dunkler sind als eine weiße Fläche); Ballenkronen abgedunkelt, sonst überstrahlt die Sonnenseite weiß
 	var g := TreeGen.TEX_GAIN
-	var needle_t := ImageTexture.create_from_image(TreeGen.needle_pixel_image())
-	mat_blob = _foliage_mat(ImageTexture.create_from_image(TreeGen.leaf_pixel_image()), Color(BLOB_VAL * g, BLOB_VAL * g, BLOB_VAL * g))
+	var needle_t := ImageTexture.create_from_image(TreeGen.fir_image())
+	mat_blob = _foliage_mat(ImageTexture.create_from_image(TreeGen.leaf_image()), Color(BLOB_VAL * g, BLOB_VAL * g, BLOB_VAL * g))
 	mat_blob.set_shader_parameter("light_gain", BLOB_GAIN)
-	mat_blob.set_shader_parameter("alpha_cut", 0.0)
+	mat_blob.set_shader_parameter("alpha_cut", 0.4)
 	mat_blob.set_shader_parameter("translucency", 0.2)
 	mat_blob.set_shader_parameter("wind", 0.3)
 	mat_blob.set_shader_parameter("flutter", 0.0)
@@ -82,13 +82,14 @@ func _ready() -> void:
 	mat_needle.set_shader_parameter("tint", TreeGen.FIR_COL * g)
 	mat_needle.set_shader_parameter("light_gain", NEEDLE_GAIN)
 	mat_pine = mat_needle.duplicate() as ShaderMaterial
+	mat_pine.set_shader_parameter("tex", ImageTexture.create_from_image(TreeGen.pine_image()))
 	mat_pine.set_shader_parameter("tint", TreeGen.PINE_COL * g)
 	mat_birch_bark = mat_bark.duplicate() as ShaderMaterial
 	mat_birch_bark.set_shader_parameter("albedo_tex", ImageTexture.create_from_image(TreeGen.birch_bark_image()))
 	var flat := Image.create(4, 4, false, Image.FORMAT_RGBA8)
 	flat.fill(Color(0.5, 0.5, 1.0))
 	mat_birch_bark.set_shader_parameter("normal_tex", ImageTexture.create_from_image(flat))
-	mat_birch_bark.set_shader_parameter("tint", Color(1.0, 1.0, 1.0))
+	mat_birch_bark.set_shader_parameter("tint", Color(0.72, 0.73, 0.72)) # reines Weiß brannte in Sonne und Lampe aus
 	for i in 3:
 		near_meshes.append(TreeGen.fir(0, 100 + i))
 		far_meshes.append(TreeGen.fir(1, 100 + i))
@@ -138,6 +139,8 @@ func _ok_spot(x: float, z: float) -> bool:
 		return false
 	if Vector2(x - G.HUT.x, z - G.HUT.y).length() < 22.0:
 		return false
+	if G.near_place(x, z):
+		return false
 	for s in G.LAIR_SPOTS:
 		if Vector2(x - s["x"], z - s["z"]).length() < 18.0:
 			return false
@@ -171,7 +174,7 @@ func _scatter() -> void:
 				continue
 			var pine := rng.randf() < lerpf(0.45, 0.15, d) # am Waldrand/auf Wiesen mehr Kiefern
 			var type := (3 + rng.randi() % 2) if pine else rng.randi() % 3
-			var s := rng.randf_range(0.6, 1.3) * lerpf(0.85, 1.15, d)
+			var s := rng.randf_range(0.72, 1.35) * lerpf(0.85, 1.15, d)
 			if edge > 0.3:
 				s *= 1.3
 			var y := Terrain.height_at(x, z) - 0.15
@@ -188,7 +191,7 @@ func _scatter() -> void:
 			# Mischwald: gloom = 1 nahe der Höhle des Biests und auf den Randhügeln (dort bleibt Fichtenwald),
 			# sonst viele Laubbäume und Birken auch mitten im Wald
 			var gloom := maxf(smoothstep(250.0, 110.0, Vector2(x - G.lair["x"], z - G.lair["z"]).length()), edge)
-			var leafy := lerpf(0.6, 0.0, gloom) * lerpf(1.0, 0.75, smoothstep(0.5, 0.9, d))
+			var leafy := lerpf(0.3, 0.0, gloom) * lerpf(1.0, 0.75, smoothstep(0.5, 0.9, d))
 			if type < T_OAK:
 				tint *= lerpf(1.0, 0.82, gloom) # Fichten am Biest dunkler
 			var m_roll := rng_mix.randf()

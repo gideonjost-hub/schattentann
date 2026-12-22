@@ -20,6 +20,7 @@ func _ready() -> void:
 		RenderingServer.global_shader_parameter_add("player_pos", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
 		# Kronendach-Karte (forest.build_canopy, shaders/canopy.gdshaderinc)
 		RenderingServer.global_shader_parameter_add("canopy_tex", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null)
+		RenderingServer.global_shader_parameter_add("wind_vec", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO)
 		RenderingServer.global_shader_parameter_add("canopy_set", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(-G.HALF, 1.0 / G.SIZE, 0.0, 0.0))
 		# Nebel der Wildtiere (sky.gd, shaders/animal*.gdshader)
 		RenderingServer.global_shader_parameter_add("animal_fog", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0.5, 0.5, 0.5, 0.01))
@@ -30,11 +31,8 @@ func _ready() -> void:
 		args = {"mute": "1"} if args.has("mute") else {}
 	# Testläufe (Bilder, Selbsttest) ohne Ton
 	AudioServer.set_bus_mute(0, args.has("mute") or args.has("shot") or args.has("selftest"))
-	if args.has("title"): # --title=<0-4>: Titel-Variante (footage.gd), nur für diesen Start
-		G.settings["title_style"] = int(args["title"])
-	if args.has("ui"): # --ui=<0-4>: Oberflächen-Stil (ui_style.gd), nur für diesen Start
-		G.settings["ui_style"] = int(args["ui"])
-	UI.apply(int(G.settings.get("ui_style", 0))) # vor HUD und Menü
+	if args.has("lair"): # --lair=<0-3>: Höhlenplatz
+		G.pick_lair(int(args["lair"]))
 	G.main = self
 	G.look = Look.V # Grafikwerte (Retro-Stil), vor allem anderen
 	var style: Node = preload("res://scripts/style.gd").new() # vor allem anderen: sieht jeden neuen Mesh-Knoten
@@ -75,7 +73,7 @@ func _ready() -> void:
 	add_child(scares)
 	var hud := preload("res://scripts/hud.gd").new()
 	add_child(hud)
-	for s in ["runlog", "items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt", "birds", "story_flow", "devmode"]:
+	for s in ["runlog", "items", "clues", "progress", "weather", "events", "story", "wildlife", "hunt", "senses", "habits", "places", "birds", "story_flow", "devmode"]:
 		var n: Node = load("res://scripts/%s.gd" % s).new()
 		n.name = s.capitalize()
 		world.add_child(n)
@@ -86,8 +84,9 @@ func _ready() -> void:
 	apply_window()
 	apply_vsync()
 	apply_ui_scale()
-	if not get_window().size_changed.is_connected(apply_ui_scale):
-		get_window().size_changed.connect(apply_ui_scale)
+	for f: Callable in [apply_ui_scale, _on_resized]:
+		if not get_window().size_changed.is_connected(f):
+			get_window().size_changed.connect(f)
 	cr.max_hp = 320.0 * float(G.D["hp"])
 	cr.hp = cr.max_hp
 	_apply_debug_args()
@@ -126,7 +125,7 @@ func _ready() -> void:
 			if args.has("flowcall"):
 				G.flow.call(str(args["flowcall"]))
 		if args.has("selftest"):
-			var st: Node = load("res://scripts/selftest.gd").new()
+			var st: Node = load({"2": "res://scripts/selftest2.gd", "3": "res://scripts/nachtprobe.gd", "4": "res://scripts/selftest4.gd", "5": "res://scripts/durchspiel.gd"}.get(str(args.get("teil", "1")), "res://scripts/selftest.gd")).new()
 			st.out_dir = str(args["selftest"]) if str(args["selftest"]) != "1" else ""
 			add_child(st)
 			st.run()
@@ -148,7 +147,7 @@ func _ready() -> void:
 						G.runlog.add("enc" if m.begins_with("Es") else ("hurt" if m.begins_with("-") else ("hit" if m.begins_with("Tr") else ("phase" if m.begins_with("Die") else "fire"))), m, 20)
 					G.menu.show_end(false, "death")
 				_:
-					_title_scene(G.menu.title_style())
+					_title_scene()
 					G.menu.show_title()
 		return
 	if not G.pending_load.is_empty():
@@ -163,61 +162,73 @@ func _ready() -> void:
 		start_game(false)
 		G.menu.show_mixer("pause")
 	else:
-		_title_scene(G.menu.title_style())
+		_title_scene()
 		G.menu.show_title()
 
-## Titelszene je Variante (footage.gd): Uhrzeit, Standort beim Camp, Blickrichtung; bei den Found-Footage-Varianten
-## steht das Biest irgendwo im Bild (Entfernung, seitlicher Versatz, Haltung). Das Spiel steht still.
-const TITLE_SCENES := [
-	{"time": 19.6, "at": Vector2(6, 7), "yaw": 0.0, "pitch": 0.0}, # klassisch: Abenddämmerung am Lagerfeuer
-	{"time": 19.0, "at": Vector2(0, 0), "yaw": 180.0, "pitch": 0.02, "cr": 15.0, "side": 4.5, "pose": "watch"}, # VHS: Abend, Biest am Waldrand
-	{"time": 1.5, "at": Vector2(0, 0), "yaw": 185.0, "pitch": 0.0, "cr": 12.0, "side": 3.0, "pose": "peer", "flash": true}, # Nachtsicht: Lampe als Infrarotstrahler
-	{"time": 2.5, "at": Vector2(0, 8), "yaw": 180.0, "pitch": 0.06, "cr": 7.0, "side": 2.5, "pose": "walk", "cyaw": 80.0, "low": 0.9, "flash": true}, # Wildkamera: tief, Blitz, läuft quer durchs Bild
-	{"time": 15.5, "at": Vector2(0, 0), "yaw": 240.0, "pitch": 0.0, "cr": 18.0, "side": 16.0, "pose": "watch"}, # 16 mm: vor den dunklen Fichten (hell vor Nebel verschwindet es): Tag, Waldrand
+## Titelszene: Abend im Camp, das Biest steht am Waldrand. Alle paar Sekunden „blinzelt“ das Bild, danach steht es
+## woanders – jedes Mal näher, bis es weg ist. Das Spiel steht dabei still.
+const TITLE_AT := {"time": 19.9, "at": Vector2(2, 9), "yaw": 30.0, "pitch": 0.0}
+## Entfernung, seitlicher Versatz, Haltung je Schritt ({} = nicht zu sehen)
+const TITLE_STEPS := [
+	{"cr": 34.0, "side": 14.0, "pose": "watch"},
+	{"cr": 27.0, "side": 5.0, "pose": "watch"},
+	{"cr": 19.0, "side": 11.0, "pose": "peer"},
+	{},
+	{"cr": 9.5, "side": 4.5, "pose": "peer"},
+	{},
 ]
+var _title_step := 0
+var _title_t := 7.0
+var _title_sc := {}
 
-func _title_scene(st: int) -> void:
+func _title_scene() -> void:
 	var player = G.player
-	var sc: Dictionary = TITLE_SCENES[clampi(st, 0, TITLE_SCENES.size() - 1)]
-	sc = sc.duplicate()
-	for k in ["time", "yaw", "pitch", "cr", "side", "cyaw"]: # Testbilder: --t<name>=<wert> überschreibt die Szene
+	var sc: Dictionary = TITLE_AT.duplicate()
+	for k in ["time", "yaw", "pitch"]: # Bildaufbau ausprobieren: --ttime, --tyaw, --tpitch, --tat=x,z, --tstep=<n>
 		if args.has("t" + k):
 			sc[k] = float(args["t" + k])
 	if args.has("tat"):
 		var ta := str(args["tat"]).split(",")
 		sc["at"] = Vector2(float(ta[0]), float(ta[1]))
-	if args.has("tpose"):
-		sc["pose"] = str(args["tpose"])
 	G.time = float(sc["time"])
 	var at: Vector2 = sc["at"]
 	player.spawn(Vector3(G.CAMP.x + at.x, 0, G.CAMP.y + at.y), float(sc["yaw"]))
 	player.pitch = float(sc["pitch"])
 	player.rotation = Vector3(0, player.yaw, 0) # der Spieler dreht sich sonst erst, wenn das Spiel läuft
 	player.head.rotation = Vector3(player.pitch, 0, 0)
-	if sc.has("low"): # Wildkamera: tief am Stamm
-		player.global_position.y -= float(sc["low"])
-	if sc.get("flash", false):
-		player.flash_on = true
-	if not sc.has("cr"):
-		return
+	_title_sc = sc
+	_title_step = int(args.get("tstep", "0"))
+	_title_place()
+
+func _title_place() -> void:
+	var player = G.player
 	var cr = G.creature
+	var st: Dictionary = TITLE_STEPS[_title_step % TITLE_STEPS.size()]
+	cr.visible = not st.is_empty()
+	if st.is_empty():
+		return
 	var yw: float = player.yaw
 	var fwd := Vector3(-sin(yw), 0, -cos(yw))
 	var right := Vector3(cos(yw), 0, -sin(yw))
-	var cp: Vector3 = (player.global_position as Vector3) + fwd * float(sc["cr"]) + right * float(sc.get("side", 0.0))
+	var cp: Vector3 = (player.global_position as Vector3) + fwd * float(st["cr"]) + right * float(st["side"])
 	cr.global_position = Vector3(cp.x, Terrain.height_at(cp.x, cp.z), cp.z)
 	var to: Vector3 = player.global_position - cr.global_position
-	cr.heading = atan2(-to.x, -to.z) + deg_to_rad(float(sc.get("cyaw", 0.0)))
+	cr.heading = atan2(-to.x, -to.z)
 	cr.rotation.y = cr.heading
 	cr.set_state("script", {"tense": true})
-	match str(sc["pose"]):
-		"walk": cr.hunch = 0.1
-		"peer": cr.peer = 1.0
-		"watch":
-			cr.hunch = 0.32
-			cr.peer = 0.5
+	cr.peer = 1.0 if st["pose"] == "peer" else 0.4
+	cr.hunch = 0.0 if st["pose"] == "peer" else 0.32
 	for i in 8: # Haltung sofort einnehmen (das Spiel läuft auf dem Titel nicht)
 		cr.animate(0.25, true)
+
+func _title_tick(dt: float) -> void:
+	_title_t -= dt
+	if _title_t > 0.0:
+		return
+	_title_t = randf_range(6.0, 11.0)
+	G.menu.blink(func():
+		_title_step += 1
+		_title_place())
 
 var _last_day := 1
 var _gpu_sum := 0.0
@@ -244,12 +255,14 @@ func start_game(intro: bool) -> void:
 func new_game(diff: String) -> void:
 	G.reset_state()
 	G.set_difficulty(diff)
+	G.pick_lair()
 	G.skip_title = true
 	_reload()
 
 func load_game(d: Dictionary) -> void:
 	G.reset_state()
 	G.set_difficulty(d["g"]["diff"])
+	G.pick_lair(int(d["g"].get("lair", 0))) # vor dem Aufbau der Welt: Wald, Spuren und Tagebuch-Strecke hängen daran
 	G.pending_load = d
 	_reload()
 
@@ -279,7 +292,7 @@ func apply_quality(q: String) -> void:
 	apply_paint()
 
 ## Bildfilter (shaders/paint.gdshader) über dem 3D-Bild, unter dem HUD: grobe Pixel, Farbstimmung, Vignette,
-## Filmkorn, feste Farbpalette mit Rasterpunkten
+## Filmkorn, wenige Farbstufen mit feinem Raster
 var _paint: CanvasLayer
 var _paint_mat: ShaderMaterial
 func apply_paint() -> void:
@@ -299,14 +312,9 @@ func apply_paint() -> void:
 	var lt: Color = lk["light_tint"]
 	_paint_mat.set_shader_parameter("shadow_tint", Vector3(st.r, st.g, st.b))
 	_paint_mat.set_shader_parameter("light_tint", Vector3(lt.r, lt.g, lt.b))
-	_paint_mat.set_shader_parameter("pixel", float(lk["pixel"]))
-	var pal := PackedVector3Array()
-	for c: Color in Look.PALETTE:
-		pal.append(Vector3(c.r, c.g, c.b))
-	pal.resize(48) # feste Größe der Uniform im Shader
-	_paint_mat.set_shader_parameter("pal", pal)
-	_paint_mat.set_shader_parameter("pal_n", Look.PALETTE.size())
-	_paint_mat.set_shader_parameter("pal_dither", float(lk["palette"]))
+	_paint_mat.set_shader_parameter("pixel", pixel_size())
+	_paint_mat.set_shader_parameter("levels", float(lk["levels"]))
+	_paint_mat.set_shader_parameter("dither", float(lk["dither"]))
 	_paint_mat.set_shader_parameter("gamma", float(G.settings.get("brightness", 1.0)))
 
 var _glass := false
@@ -318,16 +326,30 @@ func _update_glass() -> void:
 	if on == _glass:
 		return
 	_glass = on
-	var px := float(G.look["glass_pixel"]) if on else float(G.look["pixel"])
+	var px := maxf(1.0, pixel_size() - 1.0) if on else pixel_size()
 	get_viewport().scaling_3d_scale = 1.0 / maxf(1.0, px)
 	if _paint_mat:
 		_paint_mat.set_shader_parameter("pixel", px)
+
+## Pixelgröße in Bildpunkten: aus der Fensterhöhe, damit das Bild auf jedem Schirm ~360–480 Zeilen hat
+## (720p: 2, 1080p und 1440p: 3, 4K: 5). --pixel=<n> bzw. Look "pixel" > 0 legt sie fest.
+func pixel_size() -> float:
+	var fix := float(G.look["pixel"])
+	if fix > 0.0:
+		return maxf(1.0, fix)
+	return maxf(1.0, roundf(get_window().size.y / float(G.look["lines"])))
+
+## Fenstergröße geändert: Pixelgröße folgt
+func _on_resized() -> void:
+	if _paint_mat:
+		_paint_mat.set_shader_parameter("pixel", pixel_size())
+		apply_render_scale()
 
 ## 3D wirklich in 1/pixel Auflösung, scharf hochskaliert (grobe Pixel, HUD bleibt scharf; spart viel GPU)
 func apply_render_scale() -> void:
 	_glass = false # Fernglas-Pixel prüft _update_glass im nächsten Bild neu
 	var vp := get_viewport()
-	vp.scaling_3d_scale = 1.0 / maxf(1.0, float(G.look["pixel"]))
+	vp.scaling_3d_scale = 1.0 / pixel_size()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_NEAREST
 
 ## Oberfläche ganzzahlig skalieren (Pixelschrift bleibt scharf): Auto = 1× bis ~1340 px Fensterhöhe (1080p), 2× ab ~1340 (1440p), 3× ab ~2060 (4K).
@@ -446,6 +468,16 @@ func _apply_debug_args() -> void:
 		var f := Vector3(-sin(pl.yaw), 0, -cos(pl.yaw))
 		var s: Vector3 = pl.global_position + f * 3.0 - Vector3(f.z, 0, -f.x) * -4.0
 		G.clues.walk_trail(s.x, s.z, pl.yaw - PI * 0.5, 12, RandomNumberGenerator.new())
+	if args.has("window"): # --window=<0-2>: im Bauwagen vor diesem Fenster stehen; mit --atwindow steht das Biest davor
+		var cb = G.camp.cabin
+		var wi := int(args["window"])
+		var side: float = cb.WINS[wi][1]
+		var zd: Vector3 = cb.global_transform.basis.z * side
+		G.player.spawn(cb.to_global(Vector3(cb.WINS[wi][0] + float(args.get("wx", "0.0")), 0, -0.35 * side)), rad_to_deg(atan2(-zd.x, -zd.z)) + float(args.get("wyaw", "0")))
+		G.player.global_position.y = cb.to_global(Vector3(0, cb.FY + 0.05, 0)).y
+		G.camp.toggle_door(false, false)
+		if args.has("atwindow"):
+			get_tree().create_timer(0.3).timeout.connect(func(): G.creature.start_window(wi))
 	if args.has("creature"):
 		var d := float(args["creature"])
 		var pl = G.player
@@ -517,6 +549,8 @@ func _process(dt: float) -> void:
 				SaveGame.write(0)
 				if Platform.demo and G.day >= 4: # nach Nacht 3 (falscher George, Nachahmungen)
 					end_game(false, "demo")
+	if not G.running and not _title_sc.is_empty() and not args.has("shot") and G.menu.bg.visible:
+		_title_tick(dt)
 	Sfx.update_ambience(G.night_factor(), G.player.in_cabin)
 	if args.has("shot"):
 		_frames += 1

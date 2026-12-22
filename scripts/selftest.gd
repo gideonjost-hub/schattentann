@@ -33,7 +33,7 @@ func run() -> void:
 	var pl = G.player
 	var cr = G.creature
 	# Mausblick durch die echte Eingabekette (HUD darf nichts schlucken)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# echte Maus nicht einfangen: der Test läuft neben anderen Programmen (player._input lässt ihn trotzdem durch)
 	var yaw0: float = pl.yaw
 	for k in 3:
 		var mm := InputEventMouseMotion.new()

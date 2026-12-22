@@ -76,6 +76,7 @@ static func _smax(a: float, b: float, k: float) -> float:
 var _camp_h := 0.0
 var _hut_h := 0.0
 var _lair_hs: Array[float] = []
+var _place_hs: Array[float] = []
 
 func height_raw(x: float, z: float) -> float:
 	var h := _base(x, z)
@@ -94,6 +95,11 @@ func height_raw(x: float, z: float) -> float:
 	for i in G.LAIR_SPOTS.size():
 		var s: Dictionary = G.LAIR_SPOTS[i]
 		h = _flatten(h, x, z, s["x"], s["z"], _lair_hs[i], 9, 22)
+	var pi := 0
+	for id in G.PLACES:
+		var pl: Vector3 = G.PLACES[id]
+		h = _flatten(h, x, z, pl.x, pl.y, _place_hs[pi], pl.z * 0.7, pl.z * 0.7 + 14.0)
+		pi += 1
 	var dr := road_dist(x, z)
 	if dr < 7.0:
 		h -= (1.0 - smoothstep(1.5, 7.0, dr)) * 0.3
@@ -103,6 +109,8 @@ func _build() -> void:
 	var t0 := Time.get_ticks_msec()
 	_camp_h = _base(G.CAMP.x, G.CAMP.y)
 	_hut_h = _base(G.HUT.x, G.HUT.y)
+	for id in G.PLACES:
+		_place_hs.append(_base(G.PLACES[id].x, G.PLACES[id].y))
 	for s in G.LAIR_SPOTS:
 		_lair_hs.append(_base(s["x"], s["z"]))
 	var W := N + 1
