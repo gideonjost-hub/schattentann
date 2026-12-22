@@ -48,9 +48,9 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	body = StaticBody3D.new()
 	body.collision_layer = 3
 	add_child(body)
-	var wall: StandardMaterial3D = camp._planks(Color(0.95, 0.3, 0.2)) # rot gestrichen
-	var inner: StandardMaterial3D = camp._planks(Color(0.75, 0.62, 0.45))
-	var floor_m: StandardMaterial3D = camp._planks(Color(0.45, 0.34, 0.25))
+	var wall: StandardMaterial3D = camp._planks(Color(1.0, 0.95, 0.92), "rot") # rot gestrichen, blättert ab
+	var inner: StandardMaterial3D = camp._planks(Color(0.85, 0.78, 0.66))
+	var floor_m: StandardMaterial3D = camp._planks(Color(0.8, 0.7, 0.6), "dunkel")
 	var dark: StandardMaterial3D = camp._mat(Color(0.08, 0.08, 0.08))
 	# Boden + Fahrgestell
 	_box(Vector3(LEN, 0.12, WID), floor_m, Vector3(0, FY - 0.06, 0), true)
@@ -122,7 +122,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	door_col.disabled = true
 	body.add_child(door_col)
 	# Treppe: sichtbare Stufen + Rampe als Kollision
-	var step_m: StandardMaterial3D = camp._planks(Color(0.5, 0.4, 0.3))
+	var step_m: StandardMaterial3D = camp._planks(Color(1.0, 0.9, 0.8))
 	for i in 3:
 		_box(Vector3(DW, 0.06, 0.32), step_m, Vector3(DOOR_X, FY - 0.15 - i * 0.18, WID * 0.5 + 0.2 + i * 0.3))
 	var ramp := CollisionShape3D.new()

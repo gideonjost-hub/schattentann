@@ -21,18 +21,7 @@ const DUSK_HOR := Color(0.95, 0.55, 0.3)
 func _ready() -> void:
 	mat = ShaderMaterial.new()
 	mat.shader = load("res://shaders/sky.gdshader")
-	var nt := NoiseTexture2D.new()
-	nt.width = 512
-	nt.height = 512
-	nt.seamless = true
-	nt.generate_mipmaps = true
-	var fn := FastNoiseLite.new()
-	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	fn.frequency = 0.006
-	fn.fractal_octaves = 5
-	fn.fractal_gain = 0.55
-	nt.noise = fn
-	mat.set_shader_parameter("clouds", nt)
+	mat.set_shader_parameter("noise", _cloud_noise())
 	var sky := Sky.new()
 	sky.sky_material = mat
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
@@ -86,6 +75,19 @@ func _ready() -> void:
 	mist.material = mist_mat
 	add_child(mist)
 
+## 3D-Rauschen 64³ für die Wolken: im PNG liegen 8×8 Scheiben nebeneinander
+func _cloud_noise() -> ImageTexture3D:
+	var img := (load("res://assets/textures/natur/wolken.png") as Texture2D).get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.convert(Image.FORMAT_RGB8)
+	var slices: Array[Image] = []
+	for z in 64:
+		slices.append(img.get_region(Rect2i((z % 8) * 64, (z / 8) * 64, 64, 64)))
+	var tex := ImageTexture3D.new()
+	tex.create(Image.FORMAT_RGB8, 64, 64, 64, false, slices)
+	return tex
+
 var mist: FogVolume
 var mist_mat: FogMaterial
 
@@ -133,7 +135,7 @@ func _process(dt: float) -> void:
 	mat.set_shader_parameter("top_col", top)
 	mat.set_shader_parameter("hor_col", hor)
 	# unter dem Horizont: im Wetternebel Nebelgrau (abgedunkelt wurde der Dämmerungston ein brauner Streifen)
-	mat.set_shader_parameter("ground_col", hor.darkened(0.6).lerp(Color(0.42, 0.46, 0.48) * (1.0 - nf * 0.9), fog_k))
+	mat.set_shader_parameter("ground_col", hor.darkened(0.6).lerp(Color(0.6, 0.64, 0.68) * (1.0 - nf * 0.9), smoothstep(0.0, 0.5, fog_k)))
 	mat.set_shader_parameter("sun_col", sun_c)
 	mat.set_shader_parameter("sun_dir", sun)
 	mat.set_shader_parameter("moon_dir", moon)
@@ -141,13 +143,15 @@ func _process(dt: float) -> void:
 	mat.set_shader_parameter("dusk", dusk)
 	mat.set_shader_parameter("t", t)
 	# nachts weniger Wolken (Sterne sichtbar), Wetter mehr
-	mat.set_shader_parameter("cloud_cover", lerpf(0.5, 0.62, nf) - cloud_k * 0.45)
+	mat.set_shader_parameter("cloud_cover", lerpf(lerpf(0.4, 0.3, nf), 0.86, cloud_k))
 	mat.set_shader_parameter("cloud_dark", dark_k)
-	mat.set_shader_parameter("cloud_lit", Color(1.0, 0.97, 0.93).lerp(Color(1.0, 0.8, 0.52), dusk).lerp(Color(0.05, 0.06, 0.08), nf))
-	mat.set_shader_parameter("cloud_shade", Color(0.55, 0.58, 0.64).lerp(Color(0.5, 0.44, 0.38), dusk).lerp(Color(0.015, 0.02, 0.03), nf))
+	mat.set_shader_parameter("cloud_lit", Color(1.0, 0.97, 0.93).lerp(Color(1.0, 0.62, 0.34), dusk).lerp(Color(0.2, 0.24, 0.32), nf) * (1.0 - cloud_k * 0.55))
+	mat.set_shader_parameter("cloud_top", top.lerp(Color(0.72, 0.76, 0.82), 0.45 * (1.0 - nf)))
+	mat.set_shader_parameter("cloud_shade", Color(0.5, 0.54, 0.6).lerp(Color(0.46, 0.38, 0.38), dusk).lerp(Color(0.02, 0.026, 0.038), nf) * (1.0 - cloud_k * 0.25))
 
 	# Licht: Sonne am Tag, Mond in der Nacht (gleiches Licht, damit nur EINE Schattenkarte)
 	var use_moon := nf > 0.55
+	mat.set_shader_parameter("light_dir", moon if use_moon else sun)
 	var dir := moon if use_moon else sun
 	light.look_at_from_position(Vector3.ZERO, -dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.FORWARD)
 	if use_moon:
@@ -190,7 +194,8 @@ func _process(dt: float) -> void:
 	env.volumetric_fog_density = (haze + lerpf(0.0, 0.004, nf) + fog_k * 0.012) * glass
 	env.volumetric_fog_albedo = Color(0.85, 0.88, 0.92).lerp(Color(0.95, 0.88, 0.75), dusk).lerp(Color(0.86, 0.88, 0.9), cloud_k).lerp(Color(0.85, 0.88, 0.92), nf).lerp(Color(0.78, 0.84, 0.9), fog_k)
 	env.volumetric_fog_emission = Color(0, 0, 0)
-	env.volumetric_fog_ambient_inject = lerpf(0.0, 0.12, nf)
+	# Wetternebel und Frühnebel bekommen Himmelslicht: ohne wurden lange Wege durch den Bodennebel ein schwarzer Streifen am Horizont
+	env.volumetric_fog_ambient_inject = lerpf(fog_k * 0.6, 0.12, nf)
 	# Bodennebel: nachts und im Morgengrauen dicht, tagsüber weg
 	var morning := smoothstep(4.0, 6.0, h) * smoothstep(9.5, 7.0, h)
 	var md := maxf(nf * 0.016, morning * 0.014) + dusk * 0.006 + fog_k * 0.03

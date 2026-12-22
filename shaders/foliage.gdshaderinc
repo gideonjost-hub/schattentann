@@ -21,11 +21,15 @@ uniform bool use_custom = true; // Tönung je Instanz (MultiMesh custom data)
 uniform float base_dark = 0.0; // Gras: Halmansatz abdunkeln (Tiefe zwischen den Halmen)
 uniform float light_gain = 0.9; // Stärke des gemalten Sonnenlichts (Gras etwas gedämpfter)
 uniform float flutter = 1.0; // Flattern der Kartenspitzen (geschlossene Kronen: 0, sonst reißen Flächen auf)
+uniform float recolor = -1.0; // Fotolaub: 0 = Fotofarbe, 1 = ganz in Instanzfarbe (Helligkeit aus dem Foto); < 0 = Textur × Instanzfarbe
+uniform float photo_avg = 0.25; // mittlere Helligkeit des Fotos (linear)
+uniform float shadow_holes = 0.0; // Kronen: Anteil der Lücken im Schatten
 uniform bool use_canopy = false; // Gras/Farn am Boden: Kronendach dämpft Himmelslicht (Kronen selbst nicht)
 
 varying float inst_fade;
 varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
 varying vec3 vcol;
+varying vec3 icol; // Instanzfarbe (recolor)
 varying vec3 shade; // Abdunklung unten, hellere Spitzen
 varying float canopy;
 varying float canopy_sunk; // Sonnenfaktor aus der Kronendach-Karte (fragment -> light)
@@ -52,7 +56,8 @@ void vertex() {
 	VERTEX += lean * k * wind * gust * 0.7;
 	// Flattern an den Kartenspitzen
 	VERTEX.y += sin(TIME * 3.1 + ph * 5.0 + VERTEX.x * 2.0) * 0.04 * wind * flutter * UV.x;
-	vcol = COLOR.rgb * (use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0));
+	icol = use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0);
+	vcol = COLOR.rgb * (recolor < 0.0 ? icol : vec3(1.0));
 	float hg = clamp(max(VERTEX.y, 0.0) / max(wind_height, 0.01), 0.0, 1.0);
 	shade = vec3(mix(1.0 - base_dark, 1.0, sqrt(hg))) * mix(vec3(1.0), vec3(1.12, 1.08, 0.82), base_dark * hg * hg);
 	POSITION = retro_snap(VERTEX, MODELVIEW_MATRIX, PROJECTION_MATRIX, VIEWPORT_SIZE); // Retro: wackelnde Ecken
@@ -71,11 +76,20 @@ void fragment() {
 	if (inst_fade < 0.999 && mix(dith, 1.0 - dith, fade_in) > inst_fade) {
 		discard;
 	}
+	if (recolor >= 0.0) { // Fotofarbe zur Instanzfarbe hin verschieben, Zeichnung bleibt
+		t.rgb = mix(t.rgb, dot(t.rgb, vec3(0.25, 0.6, 0.15)) / photo_avg * icol, recolor);
+	}
 	ALBEDO = t.rgb * tint * vcol * shade;
 	canopy = use_canopy ? canopy_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) : 0.0;
 	canopy_sunk = canopy_sun(canopy, length(VERTEX));
 	if (use_canopy) {
 		AO = canopy_ao(canopy);
+	}
+	if (shadow_holes > 0.0 && IN_SHADOW_PASS) { // Lücken im Kronenschatten: Sonnenflecken am Waldboden
+		vec3 c = floor((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz * 1.7);
+		if (fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453) < shadow_holes) {
+			a = 0.0;
+		}
 	}
 	ALPHA = a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;

@@ -1,28 +1,28 @@
 extends SceneTree
-## Rendert die Fernansichten der Bäume (dieselben Meshes wie nah, mit Pixel-Texturen) von der Seite.
+## Rendert die Fernansichten der Bäume (dieselben Meshes und Fotos wie nah) von der Seite.
 ## Aufruf: Godot --path . --script res://tools/paint.gd   (schreibt nach assets/textures/painted/), danach --headless --import
-## Fichte/Kiefer werden in Nadelfarbe aufgenommen, Laubbaum/Birke weiß (Laubfarbe je Instanz im Spiel).
+## Aufgenommen wird die reine Fotofarbe; Tönung, Laubfarbe je Instanz und Licht kommen im Spiel dazu (forest.gd).
 
 const OUT := "res://assets/textures/painted/"
 var vp: SubViewport
 var holder: MeshInstance3D
 var cam: Camera3D
-var jobs: Array = [] # [name, mesh, Laubfarbe, Seitenverhältnis, (Rindenbild oder null), Kronentextur]
+var jobs: Array = [] # [name, mesh, Seitenverhältnis, Rindenbild, Kronentextur]
 var wait := 0
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	_setup_vp()
-	var g := TreeGen.TEX_GAIN
-	var nt := TreeGen.fir_image()
-	var pt := TreeGen.pine_image()
-	var lt := TreeGen.leaf_image()
-	for i in 3:
-		jobs.append(["far_fir_%d" % i, TreeGen.fir(0, 100 + i), TreeGen.FIR_COL * g, 0.6, null, nt])
-	for i in 2:
-		jobs.append(["far_pine_%d" % i, TreeGen.pine(0, 200 + i), TreeGen.PINE_COL * g, 0.6, null, pt])
-	jobs.append(["far_oak", TreeGen.oak(0, 300), Color.WHITE, 0.8, null, lt])
-	jobs.append(["far_birch", TreeGen.birch(0, 400), Color.WHITE, 0.5, TreeGen.birch_bark_image(), lt])
+	var needle := _img("nadel.webp")
+	var leaf := _img("laub.webp")
+	var barks := ["r_fichte_d.jpg", "r_fichte_d.jpg", "r_fichte_d.jpg", "r_kiefer_d.jpg", "r_kiefer_d.jpg", "r_buche_d.jpg", "", "r_eiche_d.jpg"]
+	for i in TreeGen.FAR_IMG.size():
+		jobs.append([TreeGen.FAR_IMG[i], TreeGen.tree_mesh(i, 0), TreeGen.FAR_ASPECT[i], TreeGen.birch_bark_image() if barks[i] == "" else _img(barks[i]), leaf if i >= 5 else needle])
+
+func _img(f: String) -> Image:
+	var im := Image.load_from_file(ProjectSettings.globalize_path("res://assets/textures/natur/" + f))
+	im.generate_mipmaps()
+	return im
 
 func _setup_vp() -> void:
 	vp = SubViewport.new()
@@ -82,23 +82,14 @@ func _process(_d: float) -> bool:
 	var j: Array = jobs.pop_front()
 	cur = j[0]
 	var mesh: ArrayMesh = j[1]
-	var aspect: float = j[3]
+	var aspect: float = j[2]
 	vp.size = Vector2i(int(512 * aspect), 512)
 	cam.position = Vector3(0, TreeGen.IMP_H * 0.5, 60)
 	holder.mesh = mesh
-	var bark: ShaderMaterial
-	if j.size() > 4 and j[4] != null: # eigene Rinde (Birke)
-		bark = _flat(j[4], 0.0)
-		bark.set_shader_parameter("tint", Vector3(0.8, 0.8, 0.8))
-	else:
-		bark = _flat(Image.load_from_file(ProjectSettings.globalize_path("res://assets/textures/pine_bark/pine_bark_Diffuse_1k.jpg")), 0.0)
-		bark.set_shader_parameter("tint", Vector3(0.45, 0.4, 0.36))
+	var bark := _flat(j[3], 0.0)
+	bark.set_shader_parameter("tint", Vector3(0.7, 0.68, 0.66))
 	holder.set_surface_override_material(0, bark)
-	var leaf := _flat(j[5], 0.4) # ausgestanzte Zweigkarten
-	# im Spiel wandelt die source_color-Uniform die Farbe nach linear um -> hier genauso, sonst wird die Ferne blass
-	var lc: Color = (j[2] as Color).srgb_to_linear()
-	leaf.set_shader_parameter("tint", Vector3(lc.r, lc.g, lc.b))
-	holder.set_surface_override_material(1, leaf)
+	holder.set_surface_override_material(1, _flat(j[4], 0.35)) # Fotofarbe pur; Tönung und Instanzfarbe rechnet das Spiel
 	wait = 8
 	return false
 

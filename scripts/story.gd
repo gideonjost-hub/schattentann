@@ -49,12 +49,12 @@ func _mat(c: Color, rough := 0.9, emit := Color.BLACK) -> StandardMaterial3D:
 	_mats[key] = m
 	return m
 
-func _tex_mat(folder: String, base: String, tint: Color, scale: float) -> StandardMaterial3D:
+func _tex_mat(base: String, tint: Color, scale: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	var T := "res://assets/textures/%s/%s_" % [folder, base]
-	m.albedo_texture = load(T + "Diffuse_1k.jpg") if ResourceLoader.exists(T + "Diffuse_1k.jpg") else load(T + "diff_1k.jpg")
+	var T := "res://assets/textures/natur/" + base
+	m.albedo_texture = load(T + "_d.jpg")
 	m.normal_enabled = true
-	m.normal_texture = load(T + "nor_gl_1k.jpg")
+	m.normal_texture = load(T + "_n.jpg")
 	m.albedo_color = tint
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3.ONE * scale
@@ -134,11 +134,11 @@ func _build_hut() -> void:
 	var W := 6.0
 	var D := 5.0
 	var Hh := 2.8
-	var logm := _tex_mat("pine_bark", "pine_bark", Color(0.85, 0.72, 0.6), 0.8)
-	var plank := _tex_mat("weathered_plank_siding", "weathered_plank_siding", Color(0.6, 0.5, 0.42), 0.45)
+	var logm := _tex_mat("r_kiefer", Color(1.1, 1.0, 0.92), 0.8)
+	var plank := _tex_mat("h_braun", Color(1.0, 0.95, 0.9), 0.45)
 	var dark := _mat(Color(0.23, 0.17, 0.12))
-	var roofm := _tex_mat("weathered_plank_siding", "weathered_plank_siding", Color(0.32, 0.3, 0.28), 0.6)
-	var stone := _tex_mat("rock_face", "rock_face", Color(0.75, 0.73, 0.7), 0.5)
+	var roofm := _tex_mat("h_dunkel", Color(0.75, 0.75, 0.72), 0.6)
+	var stone := _tex_mat("b_fels", Color(0.8, 0.8, 0.78), 0.5)
 	var glass := _mat(Color(0.05, 0.07, 0.08), 0.15, Color(0.02, 0.025, 0.03))
 	var B := Batch.new()
 	var R := 0.15

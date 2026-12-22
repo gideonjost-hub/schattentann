@@ -1071,11 +1071,11 @@ func build_roadblock() -> void:
 	_block = Node3D.new()
 	add_child(_block)
 	var bark := StandardMaterial3D.new()
-	var T := "res://assets/textures/pine_bark/pine_bark_"
-	bark.albedo_texture = load(T + "Diffuse_1k.jpg")
+	var T := "res://assets/textures/natur/r_fichte_"
+	bark.albedo_texture = load(T + "d.jpg")
 	bark.normal_enabled = true
-	bark.normal_texture = load(T + "nor_gl_1k.jpg")
-	bark.albedo_color = Color(0.55, 0.45, 0.37)
+	bark.normal_texture = load(T + "n.jpg")
+	bark.albedo_color = Color(1.0, 0.95, 0.9)
 	bark.uv1_triplanar = true
 	bark.uv1_scale = Vector3.ONE * 0.8
 	var wood := StandardMaterial3D.new()

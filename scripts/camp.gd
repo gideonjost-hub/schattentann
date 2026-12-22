@@ -13,6 +13,7 @@ var cable_cut := false
 var medkits := 1 # Verbandskasten im Bauwagen (Nachschub: 1 pro Tag aus der Kiste, höchstens 2)
 var fire_light: OmniLight3D
 var flames: GPUParticles3D
+var tongues: Array[MeshInstance3D] = []
 var sparks: GPUParticles3D
 var smoke: GPUParticles3D
 var fire_snd: AudioStreamPlayer3D
@@ -42,11 +43,11 @@ func _ready() -> void:
 	_build_pickup(c + Vector3(-5.0, 0, -10.0), 1.9)
 	cabin = _build_cabin(c + Vector3(9.0, 0, -6.0), -0.35)
 	crate_pos = c + Vector3(3.5, 0, 4.5)
-	_box(crate_pos + Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.7), _planks(Color(0.85, 0.62, 0.38)), 0.4, true)
+	_box(crate_pos + Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.7), _planks(Color(1.5, 1.2, 0.85)), 0.4, true)
 	pile_pos = c + Vector3(-4.5, 0, 6.0)
 	_build_pile(pile_pos)
 	gen_pos = c + Vector3(13.0, 0, -1.0)
-	_box(gen_pos + Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 0.6), _mat(Color(0.98, 0.74, 0.1), 0.5), 0.0, true)
+	_box(gen_pos + Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 0.6), _worn(Color(0.98, 0.74, 0.1), 0.5, true, 1.4), 0.0, true)
 	if Sfx.rec.has("generator"):
 		gen_snd = Sfx.loop3d("generator", self, -60.0, 3.0, 50.0)
 		gen_snd.position = to_local(gen_pos + Vector3(0, 0.4, 0))
@@ -59,13 +60,46 @@ func _mat(col: Color, rough := 0.85) -> StandardMaterial3D:
 	m.roughness = rough
 	return m
 
-func _planks(tint: Color) -> StandardMaterial3D:
+## Lack, Blech, Stoff und Stein mit Schmutz: grobes Fleckenbild (im Code gewürfelt) über der Grundfarbe
+static var _grime_tex: Array = [null, null]
+func _worn(col: Color, rough := 0.85, rust := false, scale := 0.6) -> StandardMaterial3D:
+	var k := 1 if rust else 0
+	if _grime_tex[k] == null:
+		var fn := FastNoiseLite.new()
+		fn.seed = 11 + k
+		fn.frequency = 0.03
+		fn.fractal_octaves = 4
+		var fine := FastNoiseLite.new()
+		fine.seed = 5
+		fine.frequency = 0.16
+		var a := fn.get_seamless_image(128, 128)
+		var b := fine.get_seamless_image(128, 128)
+		var img := Image.create(128, 128, false, Image.FORMAT_RGB8)
+		for y in 128:
+			for x in 128:
+				var n := a.get_pixel(x, y).r
+				var f := b.get_pixel(x, y).r
+				var c := Color.WHITE * lerpf(0.8, 1.05, f) * lerpf(0.66, 1.0, smoothstep(0.3, 0.55, n))
+				if rust and n + (f - 0.5) * 0.35 > 0.72:
+					c = Color(0.95, 0.42, 0.2) * lerpf(0.4, 0.75, f)
+				img.set_pixel(x, y, c)
+		img.generate_mipmaps()
+		_grime_tex[k] = ImageTexture.create_from_image(img)
+	var m := _mat(col, rough)
+	m.albedo_texture = _grime_tex[k]
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * scale
+	return m
+
+const NAT := "res://assets/textures/natur/"
+
+## Bretter: h_braun (verwittert), h_dunkel (Boden, senkrecht) oder h_rot (abblätternder roter Lack)
+func _planks(tint: Color, kind := "braun") -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	var T := "res://assets/textures/weathered_plank_siding/weathered_plank_siding_"
-	m.albedo_texture = load(T + "Diffuse_1k.jpg")
+	m.albedo_texture = load(NAT + "h_%s_d.jpg" % kind)
 	m.normal_enabled = true
-	m.normal_texture = load(T + "nor_gl_1k.jpg")
-	m.roughness_texture = load(T + "Rough_1k.jpg")
+	m.normal_texture = load(NAT + "h_%s_n.jpg" % kind)
+	m.roughness = 0.85
 	m.albedo_color = tint
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3(0.45, 0.45, 0.45)
@@ -73,10 +107,10 @@ func _planks(tint: Color) -> StandardMaterial3D:
 
 func _bark() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	var T := "res://assets/textures/pine_bark/pine_bark_"
-	m.albedo_texture = load(T + "Diffuse_1k.jpg")
+	m.albedo_texture = load(NAT + "r_kiefer_d.jpg")
+	m.albedo_color = Color(1.1, 1.08, 1.05)
 	m.normal_enabled = true
-	m.normal_texture = load(T + "nor_gl_1k.jpg")
+	m.normal_texture = load(NAT + "r_kiefer_n.jpg")
 	m.uv1_scale = Vector3(1, 1, 1)
 	return m
 
@@ -146,7 +180,9 @@ func _particles(amount: int, life: float, mat: ParticleProcessMaterial, size: fl
 
 func _build_fire(c: Vector3) -> void:
 	# Steinring + Scheite
-	var stone := _mat(Color(0.36, 0.35, 0.34), 0.9)
+	var stone := _worn(Color(0.6, 0.6, 0.58), 0.95)
+	stone.albedo_texture = load(NAT + "b_fels_d.jpg")
+	stone.uv1_scale = Vector3.ONE * 1.3
 	for i in 11:
 		var a := TAU * i / 11.0
 		var s := MeshInstance3D.new()
@@ -211,8 +247,24 @@ func _build_fire(c: Vector3) -> void:
 	fd.albedo_texture = _radial_tex(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
 	fd.albedo_color = Color(1.15, 0.78, 0.5)
 	fd.disable_receive_shadows = true
-	flames = _particles(48, 0.9, fm, 0.55, fd)
+	fd.albedo_color = Color(0.5, 0.26, 0.12)
+	flames = _particles(26, 0.9, fm, 0.55, fd)
 	flames.global_position = c + Vector3(0, 0.15, 0)
+	for i in 2: # züngelnde Flammen (shaders/flame.gdshader), die Teilchen geben nur noch den Schein
+		var q := QuadMesh.new()
+		q.size = Vector2(1.25, 1.75) if i == 0 else Vector2(0.95, 1.2)
+		q.center_offset = Vector3(0, q.size.y * 0.5, 0)
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/flame.gdshader")
+		m.set_shader_parameter("seed", 1.7 + i * 5.3)
+		var f := MeshInstance3D.new()
+		f.mesh = q
+		f.material_override = m
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.custom_aabb = AABB(Vector3(-1, 0, -1), Vector3(2, 2, 2))
+		add_child(f)
+		f.global_position = c + Vector3(0.12 * i, 0.06, -0.1 * i)
+		tongues.append(f)
 	# Funken
 	var spm := ParticleProcessMaterial.new()
 	spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
@@ -276,7 +328,7 @@ func _build_fire(c: Vector3) -> void:
 ## Firstzelt: Stoffbahnen mit leichtem Durchhang, Giebel hinten zu, vorne halb offene Tür,
 ## Stangen + Firststange, Bodenplane, Spannleinen mit Heringen
 func _build_tent(p: Vector3, rot: float) -> void:
-	var cloth := _mat(Color(0.92, 0.5, 0.12), 0.8) # kräftiges Orange
+	var cloth := _worn(Color(0.92, 0.5, 0.12), 0.85) # kräftiges Orange
 	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var dark := _mat(Color(0.04, 0.045, 0.04), 1.0)
 	var root := Node3D.new()
@@ -419,7 +471,7 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	root.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 	root.rotation.y = rot
 	pickup = root
-	var paint := _mat(Color(0.12, 0.48, 0.55), 0.4) # Türkis-Lack
+	var paint := _worn(Color(0.13, 0.5, 0.56), 0.45, true) # Türkis-Lack
 	paint.metallic = 0.3
 	var glass := _mat(Color(0.05, 0.06, 0.07), 0.1)
 	glass.metallic = 0.5
@@ -462,7 +514,7 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	sm.radial_segments = 10
 	sm.rings = 5
 	tarp.mesh = sm
-	tarp.material_override = _mat(Color(0.2, 0.42, 0.2), 0.9)
+	tarp.material_override = _worn(Color(0.22, 0.42, 0.2), 0.9)
 	tarp.position = Vector3(-1.6, 1.15, 0.2)
 	tarp.scale = Vector3(1.3, 0.45, 0.9)
 	root.add_child(tarp)
@@ -596,6 +648,9 @@ func _fire_visual(dt: float) -> void:
 	fire_light.light_energy = 8.0 * k * fl
 	fire_light.visible = k > 0.01
 	flames.emitting = k > 0.01
+	for f in tongues:
+		f.visible = k > 0.01
+		(f.material_override as ShaderMaterial).set_shader_parameter("power", clampf(k, 0.0, 1.0))
 	flames.amount_ratio = clampf(0.25 + k, 0.0, 1.0)
 	sparks.emitting = k > 0.2
 	smoke.emitting = fuel > 0.0

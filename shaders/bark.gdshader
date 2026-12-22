@@ -17,6 +17,7 @@ varying float inst_fade;
 varying float fade_in; // 1 = Instanz wird eingeblendet (nahe Grenze): Gegenmuster, damit sich zwei LOD-Stufen lückenlos ergänzen
 varying vec3 vcol;
 varying float vtint; // 0 = Instanzfarbe nicht auf die Rinde (Laubbäume: Herbstfarbe nur fürs Laub)
+varying vec3 wood; // Eckfarbe: Moos am Fuß, rötliche Kiefernrinde
 varying vec3 wpos;
 varying float canopy;
 varying float canopy_sunk; // Sonnenfaktor aus der Kronendach-Karte (fragment -> light)
@@ -30,6 +31,7 @@ void vertex() {
 		VERTEX = vec3(0.0);
 	}
 	vcol = use_custom ? INSTANCE_CUSTOM.rgb : vec3(1.0);
+	wood = COLOR.rgb;
 	vtint = use_custom ? INSTANCE_CUSTOM.a : 1.0;
 	UV *= uv_scale;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -42,7 +44,7 @@ void fragment() {
 		discard;
 	}
 	// Rinde mit groben Texeln (Retro), matt (light() unten)
-	ALBEDO = retro_tex(albedo_tex, UV, 0.0).rgb * tint * mix(vec3(1.0), vcol, 0.5 * vtint);
+	ALBEDO = retro_tex(albedo_tex, UV, 0.0).rgb * tint * wood * mix(vec3(1.0), vcol, 0.5 * vtint);
 	NORMAL_MAP = retro_tex(normal_tex, UV, 0.0).rgb;
 	NORMAL_MAP_DEPTH = 1.5;
 	ROUGHNESS = 0.9;

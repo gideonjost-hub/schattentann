@@ -15,18 +15,18 @@ const V := {
 	"grain": [0.018, 0.022],
 	# Himmel, Licht, Nebel (sky.gd)
 	"sat": [0.98, 0.72],
-	"contrast": [1.12, 1.05],
+	"contrast": [1.06, 1.05],
 	"exposure": [1.2, 1.5],
-	"sun": 2.2,
+	"sun": 2.4,
 	"moon": 0.75,
-	"ambient": [0.72, 1.15],
+	"ambient": [2.0, 1.15],
 	"shadow_blur": 0.5,
-	"day_top": Color(0.27, 0.38, 0.52),
-	"day_hor": Color(0.62, 0.66, 0.68),
-	"fog": [0.0085, 0.024], # Distanznebel mittags (forest.set_quality kürzt die Sichtweite danach); morgens und abends dichter (sky.gd, haze_day)
-	"fog_col": [Color(0.52, 0.565, 0.59), Color(0.045, 0.06, 0.072)],
+	"day_top": Color(0.17, 0.34, 0.6),
+	"day_hor": Color(0.6, 0.7, 0.78),
+	"fog": [0.0052, 0.024], # Distanznebel mittags (forest.set_quality kürzt die Sichtweite danach); morgens und abends dichter (sky.gd, haze_day)
+	"fog_col": [Color(0.5, 0.585, 0.65), Color(0.045, 0.06, 0.072)],
 	"aerial": 0.0,
-	"haze": 0.3, # Faktor auf den Lichtstrahlen-Dunst am Tag
+	"haze": 0.45, # Faktor auf den Lichtstrahlen-Dunst am Tag
 	# Taschenlampe (player.gd): spot_angle_attenuation – klein = hell bis zum Rand mit harter Kante
 	"lamp_edge": 0.15,
 }

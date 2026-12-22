@@ -103,7 +103,7 @@ func _ready() -> void:
 				"grass": grass.visible = false
 				"gun": G.player.cam.cull_mask &= ~2 # Ego-Modelle (Gewehr, Hände) aus
 				"trees": forest.visible = false
-				"near": for m in forest.near_mmi: m.visible = false
+				"near": for m in forest.near_mmi + forest.shadow_mmi: m.visible = false
 				"far": for m in forest.far_mmi: m.visible = false
 				"far2": for m in forest.far2_mmi: m.visible = false
 				"half": get_viewport().scaling_3d_scale = 0.5

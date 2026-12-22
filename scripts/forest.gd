@@ -8,27 +8,31 @@ const GATHER_R := 67.0 # so weit werden nahe Bäume gesammelt (mit Überblendzon
 const CHUNK := 100.0
 const CELL := 25.0 # Raster für Abfragen
 
-## Baumtypen: 0..2 Fichte (3 Varianten), 3..4 Kiefer (2 Varianten), 5 Laubbaum, 6 Birke (Laubfarbe je Instanz)
-## Laubbäume und Birken mit Ballenkronen; Mischwald hell um Camp/See/Wiesen, zur Höhle des Biests
+## Baumtypen: 0..2 Fichte (3 Varianten), 3..4 Kiefer (2 Varianten), 5 und 7 Laubbaum, 6 Birke (Laubfarbe je Instanz)
+## Kronen aus fotografierten Zweigen; Mischwald hell um Camp/See/Wiesen, zur Höhle des Biests
 ## und zu den Randhügeln hin immer mehr Fichten (die Stimmung kippt, wo es wohnt).
 const Look := preload("res://scripts/look.gd")
 const P := "res://assets/textures/painted/"
 const NOAA := preload("res://shaders/foliage_noaa.gdshader")
-const FAR_IMG := ["far_fir_0", "far_fir_1", "far_fir_2", "far_pine_0", "far_pine_1", "far_oak", "far_birch"]
-const FAR_ASPECT := [0.6, 0.6, 0.6, 0.6, 0.6, 0.8, 0.5]
 const T_OAK := 5
 const T_BIRCH := 6
-const BLOB_VAL := 0.6 # Helligkeit der Ballenkronen (Instanzfarbe × Eckfarbe × das)
-const BLOB_GAIN := 0.75 # Sonnenlicht auf Ballenkronen
-const NEEDLE_GAIN := 0.5 # Sonnenlicht auf Fichte/Kiefer (hellere Grundfarbe, damit der Schatten nicht schwarz wird)
+const T_OAK2 := 7 # zweite Laubbaumform (Eiche/Buche)
+const LEAF_GAIN := 0.85 # Sonnenlicht auf Laub
+const NEEDLE_GAIN := 0.68 # Sonnenlicht auf Fichte/Kiefer
+const FIR_TINT := Color(1.22, 1.24, 1.02) # Fotofarbe × das (als sRGB-Farbe, Werte > 1 erlaubt)
+const PINE_TINT := Color(1.5, 1.52, 1.1)
+const LEAF_TINT := Color(0.7, 0.71, 0.55)
+const RECOLOR := 0.45 # Laub: Anteil der Instanzfarbe (Rest = Fotofarbe)
+const NAT := "res://assets/textures/natur/"
 ## Laub (Oktober): kräftiges Grün gemischt mit Herbstfarben (Ocker, Rost, Gold – dunkler als reines Orange, sonst lachsfarben im Nebel)
-const LEAF := [Color(0.62, 0.45, 0.16), Color(0.52, 0.27, 0.1), Color(0.42, 0.17, 0.09), Color(0.66, 0.54, 0.2), Color(0.38, 0.42, 0.15),
+const LEAF := [Color(0.62, 0.45, 0.16), Color(0.54, 0.31, 0.08), Color(0.46, 0.22, 0.06), Color(0.66, 0.54, 0.2), Color(0.38, 0.42, 0.15),
 	Color(0.27, 0.36, 0.14), Color(0.5, 0.36, 0.14)]
 const BIRCH_LEAF := [Color(0.7, 0.58, 0.18), Color(0.62, 0.5, 0.16), Color(0.74, 0.62, 0.24), Color(0.44, 0.46, 0.17)]
 var near_meshes: Array[ArrayMesh] = []
 var far_meshes: Array[ArrayMesh] = []
 var far2_meshes: Array[ArrayMesh] = []
 var near_mmi: Array[MultiMeshInstance3D] = []
+var shadow_mmi: Array[MultiMeshInstance3D] = [] # nur Schatten der nahen Bäume (grobe Meshes)
 var trees: Array = [] # [x, y, z, scale, rot, type, r, tint]
 var tree_buf: Array[PackedFloat32Array] = [] # vorberechnete 16 Floats je Baum
 var grid := {} # Vector2i -> Array[int] (Baum-Indizes)
@@ -36,8 +40,8 @@ var colliders := {} # Vector2i -> Array[Vector3] (x, z, r) für KI-Ausweichen
 var _last_gather := Vector3(1e9, 0, 1e9)
 var mat_needle: ShaderMaterial
 var mat_pine: ShaderMaterial
-var mat_blob: ShaderMaterial # Ballenkronen (Laubbaum, Birke): ohne Textur, Farbe aus Eckfarben × Instanzfarbe
-var mat_birch_bark: ShaderMaterial
+var mat_leaf: ShaderMaterial # Laubbäume und Birken
+var bark: Array[ShaderMaterial] = [] # je Baumtyp
 var far_mmi: Array[MultiMeshInstance3D] = []
 var far2_mmi: Array[MultiMeshInstance3D] = []
 
@@ -56,72 +60,52 @@ func set_quality(q: String) -> void:
 		m.visibility_range_end = r
 		m.visibility_range_end_margin = 30.0
 		m.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-var mat_bark: ShaderMaterial
 
 func _ready() -> void:
-	var T := "res://assets/textures/pine_bark/pine_bark_"
-	mat_bark = ShaderMaterial.new()
-	mat_bark.shader = load("res://shaders/bark.gdshader")
-	mat_bark.set_shader_parameter("albedo_tex", load(T + "Diffuse_1k.jpg"))
-	mat_bark.set_shader_parameter("normal_tex", load(T + "nor_gl_1k.jpg"))
-	mat_bark.set_shader_parameter("uv_scale", Vector2(1.0, 1.0))
-	mat_bark.set_shader_parameter("tint", Color(0.6, 0.55, 0.5)) # Stämme dunkler, weniger orange
-	# Kronen: kleine Pixel-Texturen; Farbe = Eckfarbe × Instanzfarbe × tint (× TEX_GAIN, weil die Texturen im Mittel
-	# dunkler sind als eine weiße Fläche); Ballenkronen abgedunkelt, sonst überstrahlt die Sonnenseite weiß
-	var g := TreeGen.TEX_GAIN
-	var needle_t := ImageTexture.create_from_image(TreeGen.fir_image())
-	mat_blob = _foliage_mat(ImageTexture.create_from_image(TreeGen.leaf_image()), Color(BLOB_VAL * g, BLOB_VAL * g, BLOB_VAL * g))
-	mat_blob.set_shader_parameter("light_gain", BLOB_GAIN)
-	mat_blob.set_shader_parameter("alpha_cut", 0.4)
-	mat_blob.set_shader_parameter("translucency", 0.2)
-	mat_blob.set_shader_parameter("wind", 0.3)
-	mat_blob.set_shader_parameter("flutter", 0.0)
-	# Fichte/Kiefer: geschlossene Formen wie die Ballenkronen, Nadelfarbe im Material
-	mat_needle = mat_blob.duplicate() as ShaderMaterial
-	mat_needle.set_shader_parameter("tex", needle_t)
-	mat_needle.set_shader_parameter("tint", TreeGen.FIR_COL * g)
-	mat_needle.set_shader_parameter("light_gain", NEEDLE_GAIN)
-	mat_pine = mat_needle.duplicate() as ShaderMaterial
-	mat_pine.set_shader_parameter("tex", ImageTexture.create_from_image(TreeGen.pine_image()))
-	mat_pine.set_shader_parameter("tint", TreeGen.PINE_COL * g)
-	mat_birch_bark = mat_bark.duplicate() as ShaderMaterial
-	mat_birch_bark.set_shader_parameter("albedo_tex", ImageTexture.create_from_image(TreeGen.birch_bark_image()))
-	var flat := Image.create(4, 4, false, Image.FORMAT_RGBA8)
-	flat.fill(Color(0.5, 0.5, 1.0))
-	mat_birch_bark.set_shader_parameter("normal_tex", ImageTexture.create_from_image(flat))
-	mat_birch_bark.set_shader_parameter("tint", Color(0.72, 0.73, 0.72)) # reines Weiß brannte in Sonne und Lampe aus
-	for i in 3:
-		near_meshes.append(TreeGen.fir(0, 100 + i))
-		far_meshes.append(TreeGen.fir(1, 100 + i))
-		far2_meshes.append(TreeGen.impostor(FAR_ASPECT[i]))
-	for i in 2:
-		near_meshes.append(TreeGen.pine(0, 200 + i))
-		far_meshes.append(TreeGen.pine(1, 200 + i))
-		far2_meshes.append(TreeGen.impostor(FAR_ASPECT[3 + i]))
-	near_meshes.append(TreeGen.oak(0, 300))
-	far_meshes.append(TreeGen.oak(1, 300))
-	far2_meshes.append(TreeGen.impostor(FAR_ASPECT[T_OAK]))
-	near_meshes.append(TreeGen.birch(0, 400))
-	far_meshes.append(TreeGen.birch(1, 400))
-	far2_meshes.append(TreeGen.impostor(FAR_ASPECT[T_BIRCH]))
+	var fichte := _bark_mat(load(NAT + "r_fichte_d.jpg"), load(NAT + "r_fichte_n.jpg"), Color(0.95, 0.9, 0.86))
+	var kiefer := _bark_mat(load(NAT + "r_kiefer_d.jpg"), load(NAT + "r_kiefer_n.jpg"), Color(0.9, 0.86, 0.82))
+	var ahorn := _bark_mat(load(NAT + "r_buche_d.jpg"), load(NAT + "r_buche_n.jpg"), Color(0.85, 0.83, 0.8))
+	var eiche := _bark_mat(load(NAT + "r_eiche_d.jpg"), load(NAT + "r_eiche_n.jpg"), Color(0.9, 0.88, 0.85))
+	var birke := _bark_mat(ImageTexture.create_from_image(TreeGen.birch_bark_image()), load(NAT + "r_buche_n.jpg"), Color(0.72, 0.73, 0.72)) # reines Weiß brannte in Sonne und Lampe aus
+	bark = [fichte, fichte, fichte, kiefer, kiefer, ahorn, birke, eiche]
+	mat_needle = _foliage_mat(load(NAT + "nadel.webp"), FIR_TINT, NEEDLE_GAIN)
+	mat_pine = _foliage_mat(load(NAT + "nadel.webp"), PINE_TINT, NEEDLE_GAIN)
+	mat_leaf = _foliage_mat(load(NAT + "laub.webp"), LEAF_TINT, LEAF_GAIN)
+	mat_leaf.set_shader_parameter("recolor", RECOLOR)
+	mat_leaf.set_shader_parameter("translucency", 0.55)
+	for i in TreeGen.FAR_IMG.size():
+		near_meshes.append(TreeGen.tree_mesh(i, 0))
+		far_meshes.append(TreeGen.tree_mesh(i, 1))
+		far2_meshes.append(TreeGen.impostor(TreeGen.FAR_ASPECT[i]))
 	_scatter()
 	build_canopy()
 	_build_far()
 	_build_near()
 	_build_colliders()
 
-func _foliage_mat(t: Texture2D, tint: Color) -> ShaderMaterial:
+func _bark_mat(a: Texture2D, n: Texture2D, tint: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/bark.gdshader")
+	m.set_shader_parameter("albedo_tex", a)
+	m.set_shader_parameter("normal_tex", n)
+	m.set_shader_parameter("tint", tint)
+	return m
+
+func _foliage_mat(t: Texture2D, tint: Color, gain: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/foliage.gdshader")
 	m.set_shader_parameter("tex", t)
 	m.set_shader_parameter("tint", tint)
-	m.set_shader_parameter("wind", 0.5)
+	m.set_shader_parameter("light_gain", gain)
+	m.set_shader_parameter("wind", 0.3)
 	m.set_shader_parameter("alpha_cut", 0.4)
+	m.set_shader_parameter("shadow_holes", 0.42)
+	m.set_shader_parameter("translucency", 0.16)
 	return m
 
-## Kronen-/Rindenmaterial je Baumtyp (needle, pine, blob bzw. bark, birch)
-func _crown_mat(i: int, needle: ShaderMaterial, pine: ShaderMaterial, blob: ShaderMaterial) -> ShaderMaterial:
-	return blob if i >= T_OAK else (pine if i >= 3 else needle)
+## Kronenmaterial je Baumtyp
+func _crown_mat(i: int, needle: ShaderMaterial, pine: ShaderMaterial, leaf: ShaderMaterial) -> ShaderMaterial:
+	return leaf if i >= T_OAK else (pine if i >= 3 else needle)
 
 ## Material-Kopie mit LOD-Grenzen
 func _lod(m: ShaderMaterial, near: float, far: float) -> ShaderMaterial:
@@ -204,6 +188,8 @@ func _scatter() -> void:
 				tint = (BIRCH_LEAF[m_col % BIRCH_LEAF.size()] if m_birch else LEAF[m_col % LEAF.size()])
 				r = (0.25 if m_birch else 0.55) * s
 				bark_tint = 0.0
+			if type == T_OAK and fposmod(x * 7.31 + z * 3.17, 1.0) < 0.5: # zweite Laubbaumform (ohne Zufallszahl: Verteilung bleibt)
+				type = T_OAK2
 			var idx := trees.size()
 			trees.append([x, y, z, s, rng.randf() * TAU, type, r, tint])
 			var b := Basis(Vector3.UP, trees[idx][4]).scaled(Vector3(s, s * rng.randf_range(0.92, 1.12), s))
@@ -239,29 +225,25 @@ func _build_far() -> void:
 		var lo: float = NEAR_R if lod == 1 else MID_R
 		var hi: float = MID_R if lod == 1 else 1e6
 		var meshes: Array[ArrayMesh] = far_meshes if lod == 1 else far2_meshes
-		var fb := _lod(mat_bark, lo, hi)
 		var fn := _lod(mat_needle, lo, hi)
 		var fp := _lod(mat_pine, lo, hi)
-		var fl := _lod(mat_blob, lo, hi)
-		var fbb := _lod(mat_birch_bark, lo, hi)
+		var fl := _lod(mat_leaf, lo, hi)
 		# ferne Bäume ohne Alpha-zu-Abdeckung (klein auf dem Bild, spart viel Füllrate)
 		for fm: ShaderMaterial in [fn, fp, fl]:
 			fm.shader = NOAA
 		for i in meshes.size():
-			if lod == 2: # Fernansicht: ein gemaltes Bild je Baumform
-				var v := BLOB_VAL * TreeGen.TEX_GAIN if i >= T_OAK else 1.0
-				var im := _foliage_mat(load(P + FAR_IMG[i] + ".png"), Color(v, v, v))
-				im.shader = NOAA
+			var cm := _crown_mat(i, fn, fp, fl)
+			if lod == 2: # Fernansicht: ein gerendertes Bild je Baumform, gleiche Farben und gleiches Licht wie nah
+				var im := cm.duplicate() as ShaderMaterial
+				im.set_shader_parameter("tex", load(P + TreeGen.FAR_IMG[i] + ".png"))
 				im.set_shader_parameter("translucency", 0.2)
-				im.set_shader_parameter("light_gain", BLOB_GAIN if i >= T_OAK else NEEDLE_GAIN) # wie die nahen Bäume
-				im.set_shader_parameter("lod_near", lo)
-				im.set_shader_parameter("lod_far", hi)
 				im.set_shader_parameter("alpha_cut", 0.35)
 				im.set_shader_parameter("wind", 0.15)
+				im.set_shader_parameter("flutter", 0.0)
 				meshes[i].surface_set_material(0, im)
 				continue
-			meshes[i].surface_set_material(0, fbb if i == T_BIRCH else fb)
-			meshes[i].surface_set_material(1, _crown_mat(i, fn, fp, fl))
+			meshes[i].surface_set_material(0, _lod(bark[i], lo, hi))
+			meshes[i].surface_set_material(1, cm)
 		for k in per:
 			var buf: PackedFloat32Array = per[k]
 			var mm := _mm(meshes[k.z], buf.size() / 16)
@@ -276,30 +258,27 @@ func _build_far() -> void:
 				far2_mmi.append(mmi)
 
 func _build_near() -> void:
-	var nb := _lod(mat_bark, -1000.0, NEAR_R)
 	var nn := _lod(mat_needle, -1000.0, NEAR_R)
 	var np := _lod(mat_pine, -1000.0, NEAR_R)
-	var nl := _lod(mat_blob, -1000.0, NEAR_R)
-	var nbb := _lod(mat_birch_bark, -1000.0, NEAR_R)
+	var nl := _lod(mat_leaf, -1000.0, NEAR_R)
 	for i in near_meshes.size():
 		var fm := _crown_mat(i, nn, np, nl)
-		var bm: ShaderMaterial = nbb if i == T_BIRCH else nb
+		var bm := _lod(bark[i], -1000.0, NEAR_R)
 		near_meshes[i].surface_set_material(0, bm)
 		near_meshes[i].surface_set_material(1, fm)
-		# Schatten aus dem groben Mesh (spart den Großteil der Dreiecke in den 4 Schattenkaskaden)
-		var sm: ArrayMesh
-		if i == T_BIRCH:
-			sm = TreeGen.birch(1, 400)
-		elif i == T_OAK:
-			sm = TreeGen.oak(1, 300)
-		else:
-			sm = TreeGen.pine(1, 200 + i - 3) if i >= 3 else TreeGen.fir(1, 100 + i)
+		# Schatten aus dem groben Mesh (spart den Großteil der Dreiecke in den 4 Schattenkaskaden). Eigener Knoten:
+		# ArrayMesh.shadow_mesh ignoriert Godot bei ausgestanzten Materialien
+		var sm := TreeGen.tree_mesh(i, 2)
 		sm.surface_set_material(0, bm)
 		sm.surface_set_material(1, fm)
-		near_meshes[i].shadow_mesh = sm
+		var smi := MultiMeshInstance3D.new()
+		smi.multimesh = _mm(sm, 0)
+		smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		add_child(smi)
+		shadow_mmi.append(smi)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = _mm(near_meshes[i], 0)
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 		near_mmi.append(mmi)
 
@@ -326,11 +305,11 @@ func gather(pos: Vector3, force := false) -> void:
 				if ddx * ddx + ddz * ddz < r2:
 					bufs[t[5]].append_array(tree_buf[idx])
 	for i in near_mmi.size():
-		var mm := near_mmi[i].multimesh
 		var n := bufs[i].size() / 16
-		mm.instance_count = n
-		if n > 0:
-			mm.buffer = bufs[i]
+		for mm: MultiMesh in [near_mmi[i].multimesh, shadow_mmi[i].multimesh]:
+			mm.instance_count = n
+			if n > 0:
+				mm.buffer = bufs[i]
 
 func _build_colliders() -> void:
 	var bodies := {}
@@ -372,7 +351,7 @@ func _process(_dt: float) -> void:
 ## Kronendach-Karte für die Shader (siehe LICHT.md): Kronenfläche aller Bäume je 3,1-m-Zelle über die ganze Welt,
 ## weichgezeichnet. Wert = Anteil verdeckter Himmel (0..1).
 const CANOPY_RES := 256
-const CANOPY_AO := 0.5 # wie stark dichtes Kronendach das Himmelslicht dämpft
+const CANOPY_AO := 0.42 # wie stark dichtes Kronendach das Himmelslicht dämpft
 var canopy_img: Image
 func build_canopy() -> void:
 	var n := CANOPY_RES

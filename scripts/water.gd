@@ -1,5 +1,5 @@
 extends MeshInstance3D
-## See-Fläche (Wasserspiegel G.WATER). Spiegelung über Bildschirmraum-Reflexionen (Grafikstufe hoch/ultra).
+## See-Fläche (Wasserspiegel G.WATER). Spiegelung rechnet der Shader selbst (alle Grafikstufen).
 
 func _ready() -> void:
 	var pm := PlaneMesh.new()
@@ -29,6 +29,17 @@ func _process(_dt: float) -> void:
 	var m := material_override as ShaderMaterial
 	var nf := G.night_factor()
 	m.set_shader_parameter("glint", 1.0 - nf)
+	if G.sky: # Spiegelbild: Himmelsfarben und Sonne aus dem Himmel
+		var sm: ShaderMaterial = G.sky.mat
+		var hor: Color = sm.get_shader_parameter("hor_col")
+		var dim: float = G.sky.env.background_energy_multiplier
+		m.set_shader_parameter("sky_top", (sm.get_shader_parameter("top_col") as Color) * dim)
+		m.set_shader_parameter("sky_hor", hor * dim)
+		m.set_shader_parameter("wood_col", hor.lerp(Color(0.07, 0.1, 0.08) * (1.0 - nf * 0.9), 0.62))
+		var sd: Vector3 = sm.get_shader_parameter("sun_dir")
+		m.set_shader_parameter("sun_dir", sd)
+		m.set_shader_parameter("sun_col", sm.get_shader_parameter("sun_col"))
+		m.set_shader_parameter("sun_glint", (1.0 - nf) * (1.0 - G.sky.cloud_k) * smoothstep(-0.02, 0.08, sd.y))
 	# nachts: Mondbahn auf dem Wasser (bei Wolken/Regen schwächer)
 	var mg := 0.0
 	if G.sky and nf > 0.5:

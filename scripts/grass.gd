@@ -1,6 +1,6 @@
 extends Node3D
-## Bodenbewuchs in Zellen um den Spieler: Gras (gemalte Büschel mit breiten Halmen – Foto-Halme wurden im groben Pixelraster
-## zu schwarzen Fetzen), Farne (CC0 fern_02, im Herbst teils rostbraun), Zwergsträucher (Heidelbeere, Heide) und Falllaub
+## Bodenbewuchs in Zellen um den Spieler: Gras und Kräuter aus Fotos (natur/wiese.png: 128 px je Büschel, Halme verdickt –
+## feine Foto-Halme zerfielen im groben Pixelraster zu schwarzen Fetzen), Farne (CC0 fern_02, im Herbst teils rostbraun), Unterholz (Beerenzweige, Nesseln, Stauden) und Falllaub
 ## unter Laubbäumen und Birken. Farben stehen in den Instanzdaten (linear); die Wiese im Boden-Shader nimmt dieselben Flecken.
 ## Je Zelle werden die Instanzdaten einmal berechnet und zwischengespeichert; bei Zellwechsel neu zusammengesetzt.
 
@@ -14,7 +14,7 @@ var grass_mmi: Array[MultiMeshInstance3D] = []
 var fern_mmi: Array[MultiMeshInstance3D] = []
 var cache := {} # Vector2i -> Array[PackedFloat32Array] (je Variante)
 var fcache := {}
-var ucache := {} # Vector2i -> [strauch0, strauch1, laub]
+var ucache := {} # Vector2i -> [je Sorte …, laub]
 var hcache := {} # Vector2i -> Array[PackedFloat32Array]: jedes zweite Büschel (äußerer Ring)
 var _pending: Array[Vector2i] = [] # vorab zu berechnende Zellen (in kleinen Portionen je Bild)
 var _cell := Vector2i(999999, 0)
@@ -26,23 +26,26 @@ var shrub_mmi: Array[MultiMeshInstance3D] = []
 var litter_mmi: MultiMeshInstance3D
 
 ## Farben (sRGB): Gras von oliv über Stroh bis Rostgold, Sträucher, Farn
-const GREEN := Color(0.35, 0.39, 0.19)
-const STRAW := Color(0.54, 0.48, 0.27)
-const RUST := Color(0.5, 0.35, 0.19)
+const GREEN := Color(0.31, 0.38, 0.17)
+const STRAW := Color(0.52, 0.45, 0.25)
+const RUST := Color(0.48, 0.32, 0.17)
+const KINDS := 4 # Beerenzweige, Weidenruten, Nesseln, Stauden
 const SHRUBS := [Color(0.24, 0.31, 0.15), Color(0.42, 0.2, 0.13), Color(0.4, 0.27, 0.33), Color(0.33, 0.33, 0.15)]
 
 func _ready() -> void:
 	grass_mat = ShaderMaterial.new()
 	grass_mat.shader = load("res://shaders/foliage_noaa.gdshader")
-	grass_mat.set_shader_parameter("tex", ImageTexture.create_from_image(grass_image()))
+	grass_mat.set_shader_parameter("tex", load("res://assets/textures/natur/wiese.png"))
 	grass_mat.set_shader_parameter("alpha_cut", 0.45)
 	grass_mat.set_shader_parameter("wind", 0.6)
 	grass_mat.set_shader_parameter("wind_height", 0.9)
-	grass_mat.set_shader_parameter("light_gain", 0.8)
+	grass_mat.set_shader_parameter("light_gain", 0.72)
 	grass_mat.set_shader_parameter("translucency", 0.45)
-	grass_mat.set_shader_parameter("base_dark", 0.3)
+	grass_mat.set_shader_parameter("base_dark", 0.32)
 	grass_mat.set_shader_parameter("fade", 8.0)
 	grass_mat.set_shader_parameter("use_canopy", true)
+	grass_mat.set_shader_parameter("recolor", 0.6) # Fotofarbe halb zur Wiesenfarbe hin
+	grass_mat.set_shader_parameter("photo_avg", 0.17)
 	fern_mat = ShaderMaterial.new()
 	fern_mat.shader = load("res://shaders/foliage.gdshader")
 	fern_mat.set_shader_parameter("use_canopy", true)
@@ -54,10 +57,12 @@ func _ready() -> void:
 	fern_mat.set_shader_parameter("fade", 6.0)
 	fern_mat.set_shader_parameter("light_gain", 0.75)
 	shrub_mat = grass_mat.duplicate() as ShaderMaterial
-	shrub_mat.set_shader_parameter("tex", ImageTexture.create_from_image(shrub_image()))
+	shrub_mat.set_shader_parameter("recolor", 0.4)
+	shrub_mat.set_shader_parameter("photo_avg", 0.14)
 	shrub_mat.set_shader_parameter("wind", 0.2)
 	shrub_mat.set_shader_parameter("base_dark", 0.45)
 	litter_mat = grass_mat.duplicate() as ShaderMaterial
+	litter_mat.set_shader_parameter("recolor", -1.0)
 	litter_mat.set_shader_parameter("tex", ImageTexture.create_from_image(litter_image()))
 	litter_mat.set_shader_parameter("wind", 0.0)
 	litter_mat.set_shader_parameter("flutter", 0.0)
@@ -65,7 +70,7 @@ func _ready() -> void:
 	litter_mat.set_shader_parameter("translucency", 0.0)
 	for i in 4:
 		clump_meshes.append(_clump(300 + i))
-	for i in 2:
+	for i in KINDS:
 		shrub_mmi.append(_mmi(_shrub(500 + i, i), shrub_mat, false))
 	litter_mmi = _mmi(_leaf_quad(), litter_mat, false)
 	var ps: PackedScene = load("res://assets/models/fern_02/fern_02_1k.gltf")
@@ -110,68 +115,6 @@ func set_quality(q: String) -> void:
 static func patch(x: float, z: float) -> float:
 	return clampf(0.5 + 0.3 * sin(x * 0.083 + z * 0.031) + 0.25 * sin(z * 0.071 - x * 0.047 + 1.3), 0.0, 1.0)
 
-static func _blade(img: Image, x0: float, y0: float, lean: float, curl: float, length: float, w0: float, v: float) -> void:
-	var n := int(length)
-	for j in n:
-		var k := float(j) / n
-		var x := x0 + lean * k * length * 0.5 + curl * k * k * length * 0.4
-		var w := maxf(0.5, w0 * (1.0 - k * k))
-		var vv := lerpf(0.5, 1.0, sqrt(k)) * v
-		for i in range(int(floor(x - w)), int(ceil(x + w)) + 1):
-			if absf(i + 0.5 - x) <= w and i >= 0 and i < img.get_width() and y0 - j >= 0:
-				var e := 0.84 if i + 0.5 > x + w * 0.2 and w > 0.8 else 1.0 # eine Kante dunkler: Halm wirkt gefaltet
-				img.set_pixel(i, int(y0) - j, Color(vv * e, vv * e, vv * e * 0.96))
-
-## 4 Grasbüschel nebeneinander, je 64×64: hohe schmale, dichte kurze, überhängende, mit Rispen
-static func grass_image() -> Image:
-	var img := TreeGen._clear_image(256, 64)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 81
-	for t in 4:
-		var cx := t * 64.0 + 32.0
-		var n: int = [17, 24, 15, 16][t]
-		for i in n:
-			var side := rng.randf_range(-1.0, 1.0)
-			var ln: float = rng.randf_range(0.5, 1.0) * float([58, 40, 52, 56][t]) * (1.0 - 0.3 * absf(side))
-			var curl: float = side * float([0.35, 0.7, 1.15, 0.4][t]) + rng.randf_range(-0.2, 0.2)
-			_blade(img, cx + side * 15.0, 63.0, side * 0.45, curl * 0.7, ln, rng.randf_range(1.0, 2.1), rng.randf_range(0.62, 0.98))
-			if t == 3 and i % 3 == 0: # Rispe am Ende
-				var ex := cx + side * 15.0 + side * 0.225 * ln + curl * 0.28 * ln
-				for q in 9:
-					TreeGen._px(img, int(ex + rng.randf_range(-1.6, 1.6)), clampi(int(63.0 - ln) + q - 2, 0, 63), rng.randf_range(0.85, 1.0))
-	TreeGen._lift(img)
-	img.generate_mipmaps()
-	return img
-
-## 2 Zwergsträucher je 64×64: Heidelbeere (Blättchen an Zweigen), Heide (aufrechte Triebe mit Blütenpunkten)
-static func shrub_image() -> Image:
-	var img := TreeGen._clear_image(128, 64)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 82
-	for i in 15:
-		var side := rng.randf_range(-1.0, 1.0)
-		var ln := rng.randf_range(26.0, 54.0) * (1.0 - 0.35 * absf(side))
-		for j in int(ln):
-			var x := 32.0 + side * (6.0 + 22.0 * j / ln)
-			TreeGen._px(img, int(x), 63 - j, 0.35)
-			if j > 6 and rng.randf() < 0.75:
-				var lx := int(x + rng.randf_range(-5.0, 5.0))
-				var v := rng.randf_range(0.5, 1.0) * lerpf(0.75, 1.05, j / ln)
-				for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 0)]:
-					TreeGen._px(img, clampi(lx + d.x, 1, 62), clampi(63 - j + d.y, 1, 63), v * (0.8 if d.y else 1.0))
-	for i in 26:
-		var side := rng.randf_range(-1.0, 1.0)
-		var ln := rng.randf_range(20.0, 46.0) * (1.0 - 0.3 * absf(side))
-		for j in int(ln):
-			var x := 96.0 + side * (11.0 + 15.0 * j / ln)
-			var v := lerpf(0.4, 0.95, j / ln) * rng.randf_range(0.8, 1.05)
-			TreeGen._px(img, clampi(int(x), 65, 126), 63 - j, v)
-			if rng.randf() < 0.6:
-				TreeGen._px(img, clampi(int(x) + (1 if rng.randf() < 0.5 else -1), 65, 126), 63 - j, v * 0.9)
-	TreeGen._lift(img)
-	img.generate_mipmaps()
-	return img
-
 ## Falllaub von oben: einzelne Blätter mit Lücken
 static func litter_image() -> Image:
 	var img := TreeGen._clear_image(64, 64)
@@ -192,8 +135,8 @@ static func litter_image() -> Image:
 	img.generate_mipmaps()
 	return img
 
-## gekreuzte Karten; u0/du = Ausschnitt der Textur, bow = wie weit die Karten sich nach außen neigen
-func _cards(rng: RandomNumberGenerator, count: int, w: float, h: float, us: Array, du: float, bow: float) -> ArrayMesh:
+## gekreuzte Karten; tiles = Kacheln aus wiese.png (8 × 2), bow = wie weit die Karten sich nach außen neigen
+func _cards(rng: RandomNumberGenerator, count: int, w: float, h: float, tiles: Array, bow: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var a0 := rng.randf() * TAU
@@ -204,7 +147,10 @@ func _cards(rng: RandomNumberGenerator, count: int, w: float, h: float, us: Arra
 		var bend := side * rng.randf_range(-bow, bow)
 		var at := side * rng.randf_range(-0.1, 0.1) * w
 		var hh := h * rng.randf_range(0.85, 1.15)
-		var u0: float = us[b % us.size()]
+		var tile: int = tiles[b % tiles.size()]
+		var du := 0.125
+		var u0 := (tile % 8) * du
+		var v0 := (tile / 8) * 0.5
 		var flip := rng.randf() < 0.5
 		var ua := u0 + (du - 0.004 if flip else 0.004)
 		var ub := u0 + (0.004 if flip else du - 0.004)
@@ -220,7 +166,7 @@ func _cards(rng: RandomNumberGenerator, count: int, w: float, h: float, us: Arra
 			for v in [[l0, ua, f0], [r0, ub, f0], [l1, ua, f1], [r0, ub, f0], [r1, ub, f1], [l1, ua, f1]]:
 				st.set_color(Color.WHITE)
 				st.set_normal(Vector3.UP)
-				st.set_uv(Vector2(v[1], 0.995 - 0.99 * float(v[2])))
+				st.set_uv(Vector2(v[1], v0 + 0.497 - 0.494 * float(v[2])))
 				st.add_vertex(v[0])
 	return st.commit()
 
@@ -229,12 +175,12 @@ func _clump(seed_v: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
 	var i := seed_v % 4
-	return _cards(rng, 3, 0.82, 0.62, [i * 0.25, ((i + 1) % 4) * 0.25, i * 0.25], 0.25, 0.2)
+	return _cards(rng, 3, 0.95, 0.95, [[2, 3, 2], [3, 4, 5], [4, 5, 4], [1, 2, 5]][i], 0.2)
 
 func _shrub(seed_v: int, kind: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
-	return _cards(rng, 3, 0.95, 0.6, [kind * 0.5], 0.5, 0.25)
+	return _cards(rng, 3, [0.7, 0.85, 0.75, 0.8][kind], [0.6, 0.7, 0.8, 0.75][kind], [[8, 9], [12, 13, 15], [6], [7]][kind], 0.2)
 
 func _leaf_quad() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -344,17 +290,19 @@ func _fern_data(key: Vector2i) -> Array:
 	fcache[key] = out
 	return out
 
-## Zwergsträucher (Waldrand, lichter Wald) und Falllaub unter Laubbäumen: [strauch0, strauch1, laub]
+## Zwergsträucher (Waldrand, lichter Wald) und Falllaub unter Laubbäumen: [je Sorte …, laub]
 func _under_data(key: Vector2i) -> Array:
 	if ucache.has(key):
 		return ucache[key]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(key) + 177
-	var out: Array = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
-	for i in 14:
+	var out: Array = []
+	for i in KINDS + 1:
+		out.append(PackedFloat32Array())
+	for i in 18:
 		var x := (key.x + rng.randf()) * CELL
 		var z := (key.y + rng.randf()) * CELL
-		var kind := rng.randi() % 2
+		var kind: int = [0, 0, 1, 1, 2, 3, 3][rng.randi() % 7]
 		var roll := rng.randf()
 		var d := Terrain.forest_density(x, z)
 		var spot := smoothstep(0.1, 0.6, sin(x * 0.19 + 1.7) * sin(z * 0.23 + x * 0.05)) # wächst in Teppichen
@@ -364,7 +312,7 @@ func _under_data(key: Vector2i) -> Array:
 			continue
 		var s := rng.randf_range(0.75, 1.3)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.05), s))
-		var c: Color = SHRUBS[(rng.randi() % 2) if kind == 0 else 2 + rng.randi() % 2] * rng.randf_range(0.85, 1.15)
+		var c: Color = SHRUBS[rng.randi() % 4] * rng.randf_range(0.85, 1.15)
 		_push(out[kind], b, Vector3(x, Terrain.height_at(x, z) - 0.03, z), c.srgb_to_linear())
 	var o := Vector2(key) * CELL
 	var F = G.world.forest if G.world else null
@@ -376,7 +324,7 @@ func _under_data(key: Vector2i) -> Array:
 					var t: Array = F.trees[ti]
 					if t[5] < F.T_OAK or t[0] < o.x or t[0] >= o.x + CELL or t[2] < o.y or t[2] >= o.y + CELL:
 						continue
-					var rad: float = (4.6 if t[5] == F.T_OAK else 3.2) * t[3]
+					var rad: float = (3.2 if t[5] == F.T_BIRCH else 4.6) * t[3]
 					for k in 15:
 						var q := Vector2(t[0], t[2]) + Vector2.from_angle(rng.randf() * TAU) * rad * sqrt(rng.randf())
 						if not _open(q.x, q.y):
@@ -387,7 +335,7 @@ func _under_data(key: Vector2i) -> Array:
 						var bx := Vector3(cos(ang), 0, sin(ang))
 						bx = (bx - n * bx.dot(n)).normalized()
 						var s := rng.randf_range(1.1, 1.8)
-						_push(out[2], Basis(bx, n, bx.cross(n)).scaled(Vector3.ONE * s), Vector3(q.x, y + 0.05, q.y), ((t[7] as Color) * rng.randf_range(0.75, 1.1)).srgb_to_linear())
+						_push(out[KINDS], Basis(bx, n, bx.cross(n)).scaled(Vector3.ONE * s), Vector3(q.x, y + 0.05, q.y), ((t[7] as Color) * rng.randf_range(0.75, 1.1)).srgb_to_linear())
 	ucache[key] = out
 	return out
 
@@ -432,17 +380,19 @@ func refresh(pos: Vector3, force := false) -> void:
 			var d := _fern_data(cell + Vector2i(dx, dz))
 			for i in d.size():
 				fb[i].append_array(d[i])
-	var ub: Array = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	var ub: Array = []
+	for i in KINDS + 1:
+		ub.append(PackedFloat32Array())
 	for dz in range(-r, r + 1):
 		for dx in range(-r, r + 1):
 			if Vector2(dx, dz).length() * CELL > radius + CELL:
 				continue
 			var d := _under_data(cell + Vector2i(dx, dz))
-			for i in 3:
+			for i in KINDS + 1:
 				ub[i].append_array(d[i])
-	for i in 2:
+	for i in KINDS:
 		_fill(shrub_mmi[i].multimesh, ub[i])
-	_fill(litter_mmi.multimesh, ub[2])
+	_fill(litter_mmi.multimesh, ub[KINDS])
 	for i in grass_mmi.size():
 		_fill(grass_mmi[i].multimesh, bufs[i])
 	for i in fern_mmi.size():

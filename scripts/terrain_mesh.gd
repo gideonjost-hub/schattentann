@@ -10,10 +10,10 @@ static func tex(path: String) -> Texture2D:
 func _ready() -> void:
 	material = ShaderMaterial.new()
 	material.shader = load("res://shaders/terrain.gdshader")
-	var T := "res://assets/textures/"
-	for pair in [["leaves", "forest_leaves_02"], ["needles", "forest_ground_04"], ["meadow", "aerial_grass_rock"], ["road", "gravel_road"], ["rock", "rock_face"]]:
-		material.set_shader_parameter(pair[0] + "_a", tex(T + pair[1] + "/" + pair[1] + "_Diffuse_1k.jpg"))
-		material.set_shader_parameter(pair[0] + "_n", tex(T + pair[1] + "/" + pair[1] + "_nor_gl_1k.jpg"))
+	var T := "res://assets/textures/natur/b_"
+	for pair in [["leaves", "laub"], ["needles", "matsch"], ["moss", "nadel"], ["meadow", "gras"], ["road", "weg"], ["rock", "fels"]]:
+		material.set_shader_parameter(pair[0] + "_a", tex(T + pair[1] + "_d.jpg"))
+		material.set_shader_parameter(pair[0] + "_n", tex(T + pair[1] + "_n.jpg"))
 	var nt := NoiseTexture2D.new()
 	nt.width = 256
 	nt.height = 256

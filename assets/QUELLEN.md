@@ -15,6 +15,20 @@ Texturen und Modelle: [Poly Haven](https://polyhaven.com) – Auflösung jeweils
 | pine_bark | Baumrinde | https://polyhaven.com/a/pine_bark |
 | weathered_plank_siding | Bauwagen, Hütte | https://polyhaven.com/a/weathered_plank_siding |
 
+Diese sieben Ordner werden seit der Naturüberarbeitung nicht mehr geladen (ersetzt durch `natur/`).
+
+### `assets/textures/natur/` (bearbeitet: verkleinert, Atlanten gerendert, Farbe angepasst)
+
+| Dateien | Inhalt | Quelle (alle CC0) |
+|---|---|---|
+| `nadel.webp` | Fichten- und Kiefernzweige | Poly Haven: fir_tree_01, fir_sapling_medium, pine_sapling_medium |
+| `laub.webp` | Laubzweige | ambientCG (ambientcg.com): LeafSet006, 007, 011, 012, 015, 021, 024, 027, 028, 030 |
+| `wiese.png` | Gräser, Nesseln, Stauden, Zweige | Poly Haven: grass_medium_01, grass_medium_02, nettle_plant, shrub_01–04 |
+| `b_*` | Boden (`_d` Farbe, `_n` Normale + Höhe im Blaukanal) | Poly Haven: leaves_forest_ground, brown_mud_leaves_01, leafy_grass, forrest_ground_01, stony_dirt_path, mud_forest, mossy_rock |
+| `r_*` | Rinde | Poly Haven: bark_brown_02, pine_bark, jolcham_oak_bark_01, tree_bark_03 |
+| `h_*` | Bretter (`h_rot`: umgefärbt) | Poly Haven: weathered_brown_planks, weathered_planks, green_rough_planks |
+| `wolken.png` | Rauschen für die Wolken | selbst erzeugt |
+
 ## Modelle (`assets/models/`)
 
 | Ordner | Verwendung | Quelle |
