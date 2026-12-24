@@ -124,6 +124,10 @@ Alle CC0 1.0. Freesound-Aufnahmen als Vorschau-MP3 (128 kbit/s) von der Seite ge
 
 Bearbeitet (Hilfsseite im Browser, Web Audio): mono, 22050 Hz, Hochpass, zugeschnitten (Einzelschritte/-rufe aus längeren Aufnahmen), ein- und ausgeblendet, Lautstärke angeglichen; Schleifen mit Überblendung nahtlos, Regen/Feuer/See weich begrenzt. Fehlt eine Aufnahme, erzeugt `audio.gd` den Ton synthetisch.
 
+## Selbst gebaut (Blender)
+
+`models/eigen/`: Pickup, Generator, Kiste, Holzstapel, Camp-Kleinkram, Bauwagen (außen, innen) und Gewehr – eigene Modelle samt gebackener Farbe, erzeugt von `tools/blender/modelle.py`; keine fremden Vorlagen oder Bilder.
+
 ## Per Code erzeugt
 
 Bäume (Stämme, Kronen, Pixel-Texturen der Kronen, Birkenrinde), Himmel, Wasser, Kreatur und ihre Geräusche, übrige Geräusche (Funkstimme, Piepen, Schreck-Akzent, Geisterfunk).

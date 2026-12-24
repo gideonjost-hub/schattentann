@@ -56,6 +56,15 @@ Licht in Echtzeit besteht aus zwei Teilen: **direktes Licht** (Sonne, Mond, Lamp
    - Edwins Seite vom 19. Okt. verrät den Kniff. Selbsttest „Lampe: Biest weicht zurück, Licht lockt es an“.
 6. *Bewusst nicht:* SDFGI/VoxelGI (zu teuer bzw. Lichtlecks, das grobe Pixelraster frisst die Feinheiten), Augenanpassung (unruhig mit der festen Palette), physikalische Lichteinheiten (bringen im stilisierten Look nichts).
 
+## 4. Zweite Runde (Dezember 2026)
+
+- **Taschenlampe:** weiche 256²-Maske mit weitem Kegel statt harter Kante, Rücknahme vor nahen Flächen, zurückgeworfenes Licht am Auftreffpunkt. Vor der Wagenwand waren vorher 3 % der Fläche überstrahlt (hellste Stellen 254 von 255), jetzt 0,6 % (230).
+- **Anpassung an den Ort:** Entgegen Punkt 6 oben gibt es nun eine kleine, langsame Augenanpassung – aber nicht nach Bildhelligkeit (das war unruhig), sondern nach Kronendach und Wagen. Dichter Fichtenwald mittags: Mittel 56 statt 40. Bauwagen mit Lampe: 5 % statt 46 % reines Schwarz.
+- **Wolkenschatten** auf Boden, Rinde und Laub; **Abendrot** und blaue Stunde auch im See; Mond wandert jetzt von Ost nach West.
+- **Feuer:** trägt nachts über den ganzen Platz, tags nur ein Viertel.
+- **Außenlampe** am Bauwagen mit Strom.
+- Messen und vergleichen: `--tour` (siehe CLAUDE.md).
+
 ## Quellen
 - [Clustered Shading (Olsson u. a.)](https://www.cse.chalmers.se/~uffe/clustered_shading_preprint.pdf), [Clustered Shading mit Schatten](https://www.cse.chalmers.se/~uffe/ClusteredWithShadows.pdf)
 - [NVIDIA: Direct and Indirect Lighting](https://blogs.nvidia.com/blog/direct-indirect-lighting)

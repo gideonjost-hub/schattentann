@@ -1,4 +1,5 @@
 extends Node3D
+const Modelle := preload("res://scripts/modelle.gd")
 ## Begehbarer Forst-Bauwagen (Port von cabin.js + monitor.js): Bretterwände mit Türöffnung, Bogendach,
 ## Innenraum mit Funkstation, 2×2 Kamera-Monitoren (live, IR-Nachtsicht), Pritsche, Ofen, Pinnwand, Deckenlampe.
 ## Lokale Koordinaten: x = Länge (−3.2..3.2), z = Breite (−1.25..1.25, Tür auf +z), y = 0 am Boden.
@@ -20,6 +21,7 @@ var body: StaticBody3D
 var win_mat: StandardMaterial3D
 var win_in: StandardMaterial3D # Scheiben von innen: tagsüber hell (draußen spiegeln sie dunkel)
 var lamp: OmniLight3D
+var porch: OmniLight3D # Lampe neben der Tür (brennt mit Strom)
 var moon_lights: Array[SpotLight3D] = [] # Mondlicht durch die Fenster (nachts, ohne Strom sonst stockdunkel)
 var moon_fill: OmniLight3D
 var lamp_mat: StandardMaterial3D
@@ -51,15 +53,10 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	var wall: StandardMaterial3D = camp._planks(Color(1.0, 0.95, 0.92), "rot") # rot gestrichen, blättert ab
 	var inner: StandardMaterial3D = camp._planks(Color(0.85, 0.78, 0.66))
 	var floor_m: StandardMaterial3D = camp._planks(Color(0.8, 0.7, 0.6), "dunkel")
-	var dark: StandardMaterial3D = camp._mat(Color(0.08, 0.08, 0.08))
 	# Boden + Fahrgestell
 	_box(Vector3(LEN, 0.12, WID), floor_m, Vector3(0, FY - 0.06, 0), true)
-	_box(Vector3(LEN - 0.4, 0.15, WID - 0.3), dark, Vector3(0, FY - 0.2, 0))
-	for x in [-2.2, 2.2]:
-		for z in [-1.1, 1.1]:
-			var wh := _cyl(0.38, 0.38, 0.22, dark, Vector3(x, 0.38, z), 16)
-			wh.rotation.x = PI * 0.5
-	_box(Vector3(0.08, 0.08, 1.4), dark, Vector3(-LEN * 0.5 - 0.7, 0.45, 0)).rotation.y = PI * 0.5
+	# Fahrgestell, Räder, Leisten, Fensterrahmen, Läden, Vorhänge, Stufen, Türrahmen, Dachrinne: ein gebackenes Modell
+	Modelle.teil("wagen", "aussen", self)
 	# Wände: außen grün gestrichen, innen Holz (zwei Schalen)
 	var wy := FY + HGT * 0.5
 	for m in [[wall, 0.0], [inner, T]]:
@@ -93,27 +90,16 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	win_mat.emission = Color(1.0, 0.75, 0.4)
 	win_mat.emission_energy_multiplier = 0.0
 	win_in = win_mat.duplicate()
-	var trim: StandardMaterial3D = camp._planks(Color(1.5, 1.45, 1.35)) # verwittertes Weiß: reines Weiß leuchtete nachts wie eine Lampe
 	for w in WINS:
 		for s in [1.0, -1.0]: # außen/innen
 			var z: float = w[1] * (WID * 0.5 + 0.012 * s - (T * 2.0 if s < 0.0 else 0.0))
 			_box(Vector3(0.9, 0.7, 0.01), win_mat if s > 0.0 else win_in, Vector3(w[0], FY + 1.45, z))
-			_box(Vector3(1.0, 0.06, 0.03), trim, Vector3(w[0], FY + 1.82, z))
-			_box(Vector3(1.0, 0.06, 0.03), trim, Vector3(w[0], FY + 1.08, z))
-			_box(Vector3(0.03, 0.7, 0.03), trim, Vector3(w[0], FY + 1.45, z))
 	# Tür: schwenkt nach außen auf; zu = Kollision (Spieler sicher vor dem Hineingreifen)
 	door_hinge = Node3D.new()
 	add_child(door_hinge)
 	door_hinge.position = Vector3(DOOR_X - DW * 0.5, FY, WID * 0.5 + 0.03)
 	door_hinge.rotation.y = DOOR_OPEN_ROT
-	var leaf := _box(Vector3(DW, DH, 0.05), camp._mat(Color(0.82, 0.62, 0.22)), Vector3(DW * 0.5, DH * 0.5, 0))
-	remove_child(leaf)
-	door_hinge.add_child(leaf)
-	var knob_m: StandardMaterial3D = camp._mat(Color(0.15, 0.15, 0.16), 0.4)
-	for kz in [0.05, -0.05]:
-		var knob := _box(Vector3(0.1, 0.05, 0.05), knob_m, Vector3(DW - 0.13, 1.0, kz))
-		remove_child(knob)
-		door_hinge.add_child(knob)
+	Modelle.teil("wagen", "tuer", door_hinge)
 	door_col = CollisionShape3D.new()
 	var dcs := BoxShape3D.new()
 	dcs.size = Vector3(DW, DH, 0.12)
@@ -121,10 +107,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	door_col.position = Vector3(DOOR_X, FY + DH * 0.5, WID * 0.5 - T * 0.5)
 	door_col.disabled = true
 	body.add_child(door_col)
-	# Treppe: sichtbare Stufen + Rampe als Kollision
-	var step_m: StandardMaterial3D = camp._planks(Color(1.0, 0.9, 0.8))
-	for i in 3:
-		_box(Vector3(DW, 0.06, 0.32), step_m, Vector3(DOOR_X, FY - 0.15 - i * 0.18, WID * 0.5 + 0.2 + i * 0.3))
+	# Treppe: Stufen im Modell, Rampe als Kollision
 	var ramp := CollisionShape3D.new()
 	var rs := BoxShape3D.new()
 	rs.size = Vector3(DW + 0.2, 0.1, 1.45)
@@ -133,7 +116,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	ramp.rotation.x = atan2(FY, 1.3)
 	body.add_child(ramp)
 	door_outside = to_global(Vector3(DOOR_X, 0, WID * 0.5 + 1.5))
-	_interior(inner, dark)
+	_interior()
 	_mast()
 	_build_views()
 	_build_monitors()
@@ -204,77 +187,35 @@ func _roof(metal: StandardMaterial3D, inner: StandardMaterial3D) -> void:
 				var p0 := Vector3(sx * hx, y0 + sin(a0) * rh * k, cos(a0) * rw * k)
 				var p1 := Vector3(sx * hx, y0 + sin(a1) * rh * k, cos(a1) * rw * k)
 				for v in [c, p0, p1, c, p1, p0]:
-					st.set_normal(Vector3(sx, 0, 0))
+					st.set_normal(Vector3(sx if k == 1.0 else -sx, 0, 0))
 					st.set_uv(Vector2(v.z, v.y))
 					st.add_vertex(v)
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		mi.material_override = side[0]
 		add_child(mi)
-	# Rippen
-	for x in range(-3, 4):
-		_box(Vector3(0.04, 0.03, WID + 0.2), metal, Vector3(x * 0.95, y0 + rh + 0.01, 0))
 
-func _interior(inner: StandardMaterial3D, dark: StandardMaterial3D) -> void:
-	var furn: StandardMaterial3D = camp._mat(Color(0.36, 0.26, 0.17))
-	var furn_d: StandardMaterial3D = camp._mat(Color(0.24, 0.17, 0.11))
+func _interior() -> void:
 	var bz := -WID * 0.5 + T * 2.0 # Innenseite Rückwand
-	# Pritsche (West, an der Rückwand)
-	_box(Vector3(1.9, 0.06, 0.75), furn, Vector3(-2.15, FY + 0.42, bz + 0.4))
-	for lx in [-3.0, -1.3]:
-		for lz in [bz + 0.07, bz + 0.73]:
-			_box(Vector3(0.05, 0.42, 0.05), furn_d, Vector3(lx, FY + 0.21, lz))
-	_box(Vector3(1.85, 0.12, 0.7), camp._mat(Color(0.3, 0.33, 0.24)), Vector3(-2.15, FY + 0.51, bz + 0.4))
-	_box(Vector3(0.4, 0.1, 0.5), camp._mat(Color(0.78, 0.76, 0.7)), Vector3(-2.85, FY + 0.62, bz + 0.4))
-	_box(Vector3(1.1, 0.03, 0.72), camp._mat(Color(0.45, 0.16, 0.12)), Vector3(-1.75, FY + 0.585, bz + 0.4)) # Decke
+	# Möbel, Funkstation, Monitorgehäuse, Ofen, Jacke, Regal: ein gebackenes Modell (tools/blender/modelle.py).
+	# Alles, was leuchtet oder sich ändert (Schirme, Lämpchen, Birne, Beweiswand), bleibt hier einzeln.
+	Modelle.teil("einrichtung", "innen", self)
 	cot_pos = to_global(Vector3(-2.0, FY + 0.6, bz + 0.4))
-	# Verbandskasten an der Rückwand über dem Kopfende der Pritsche: weiß mit rotem Kreuz
-	_box(Vector3(0.34, 0.26, 0.1), camp._mat(Color(0.92, 0.9, 0.84)), Vector3(-2.85, FY + 1.3, bz + 0.06))
-	_box(Vector3(0.16, 0.05, 0.02), camp._mat(Color(0.8, 0.1, 0.08)), Vector3(-2.85, FY + 1.3, bz + 0.115))
-	_box(Vector3(0.05, 0.16, 0.02), camp._mat(Color(0.8, 0.1, 0.08)), Vector3(-2.85, FY + 1.3, bz + 0.115))
 	medkit_pos = to_global(Vector3(-2.85, FY + 1.3, bz + 0.1))
-	# Schreibtisch (Ost, an der Rückwand) + Stuhl
-	var dx := 1.15
-	var dlen := 2.5
-	var ddep := 0.62
-	var dz := bz + ddep * 0.5
-	_box(Vector3(dlen, 0.05, ddep), furn, Vector3(dx, FY + 0.75, dz))
-	_box(Vector3(0.5, 0.7, ddep - 0.06), furn_d, Vector3(dx - dlen * 0.5 + 0.3, FY + 0.37, dz))
-	for lx in [dx + dlen * 0.5 - 0.05]:
-		for lz in [bz + 0.05, bz + ddep - 0.05]:
-			_box(Vector3(0.05, 0.75, 0.05), furn_d, Vector3(lx, FY + 0.37, lz))
-	_box(Vector3(0.42, 0.05, 0.42), furn_d, Vector3(0.9, FY + 0.46, dz + 0.65))
-	_box(Vector3(0.42, 0.45, 0.04), furn_d, Vector3(0.9, FY + 0.7, dz + 0.86))
-	for lx in [0.72, 1.08]:
-		for lz in [dz + 0.47, dz + 0.83]:
-			_box(Vector3(0.04, 0.46, 0.04), dark, Vector3(lx, FY + 0.23, lz))
-	# Funkstation (links auf dem Tisch)
-	var ty := FY + 0.775
-	var radio_m: StandardMaterial3D = camp._mat(Color(0.2, 0.21, 0.2), 0.5)
-	_box(Vector3(0.46, 0.2, 0.3), radio_m, Vector3(0.25, ty + 0.1, bz + 0.2))
-	_box(Vector3(0.4, 0.12, 0.01), camp._mat(Color(0.1, 0.1, 0.1)), Vector3(0.25, ty + 0.11, bz + 0.355))
-	for i in 3:
-		_cyl(0.022, 0.022, 0.02, camp._mat(Color(0.7, 0.7, 0.68)), Vector3(0.1 + i * 0.12, ty + 0.06, bz + 0.36), 10).rotation.x = PI * 0.5
+	var ty := FY + 0.775 # Tischplatte
 	led_mat = StandardMaterial3D.new()
 	led_mat.albedo_color = Color(0.2, 1.0, 0.3)
 	led_mat.emission_enabled = true
 	led_mat.emission = Color(0.2, 1.0, 0.3)
 	_box(Vector3(0.02, 0.02, 0.01), led_mat, Vector3(0.43, ty + 0.17, bz + 0.356))
-	_box(Vector3(0.18, 0.22, 0.16), radio_m, Vector3(-0.1, ty + 0.11, bz + 0.15)) # Lautsprecher
-	_cyl(0.05, 0.06, 0.02, dark, Vector3(0.0, ty + 0.01, bz + 0.48)) # Mikrofon
-	_cyl(0.008, 0.008, 0.18, dark, Vector3(0.0, ty + 0.1, bz + 0.48))
-	_box(Vector3(0.05, 0.06, 0.05), dark, Vector3(0.0, ty + 0.2, bz + 0.48))
-	_box(Vector3(0.3, 0.42, 0.005), camp._mat(Color(0.9, 0.88, 0.8)), Vector3(0.25, FY + 1.35, bz + 0.003)) # Frequenzliste
 	radio_pos = to_global(Vector3(0.25, ty + 0.2, bz + 0.3))
 	# Monitorwand: 2×2 Röhrenmonitore (rechts auf dem Tisch)
-	var crt: StandardMaterial3D = camp._mat(Color(0.75, 0.72, 0.64), 0.6)
 	_off_mat = StandardMaterial3D.new()
 	_off_mat.albedo_color = Color(0.03, 0.04, 0.035)
 	_off_mat.roughness = 0.15
 	for i in 4:
 		var mx := 1.45 + (i % 2) * 0.42
 		var my := ty + 0.17 + (i / 2) * 0.35
-		_box(Vector3(0.4, 0.33, 0.32), crt, Vector3(mx, my, bz + 0.19))
 		var scr := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(0.33, 0.25)
@@ -284,21 +225,7 @@ func _interior(inner: StandardMaterial3D, dark: StandardMaterial3D) -> void:
 		add_child(scr)
 		feeds.append({"screen": scr})
 	monitor_pos = to_global(Vector3(1.66, ty + 0.35, bz + 0.3))
-	_box(Vector3(0.45, 0.02, 0.15), dark, Vector3(1.66, ty + 0.01, bz + 0.48)) # Tastatur
-	_cyl(0.04, 0.035, 0.09, camp._mat(Color(0.7, 0.2, 0.15)), Vector3(2.2, ty + 0.045, bz + 0.45), 10) # Tasse
-	# Ofen + Holzkiste (Ostecke, rechts neben der Tür)
-	var iron: StandardMaterial3D = camp._mat(Color(0.12, 0.11, 0.1), 0.7)
-	var ox := LEN * 0.5 - T * 2.0 - 0.32
-	var oz := WID * 0.5 - T * 2.0 - 0.32
-	_box(Vector3(0.5, 0.65, 0.5), iron, Vector3(ox, FY + 0.33, oz))
-	_box(Vector3(0.3, 0.2, 0.01), camp._mat(Color(1.0, 0.45, 0.15)), Vector3(ox - 0.255, FY + 0.3, oz)).rotation.y = PI * 0.5
-	_cyl(0.06, 0.06, HGT + 0.9, iron, Vector3(ox, FY + 0.65 + (HGT + 0.9) * 0.5, oz))
-	_box(Vector3(0.45, 0.35, 0.4), furn_d, Vector3(ox, FY + 0.18, oz - 0.6))
 	_evidence_wall()
-	# Haken mit Jacke an der Westwand
-	_box(Vector3(0.12, 0.7, 0.42), camp._mat(Color(0.35, 0.3, 0.16)), Vector3(-LEN * 0.5 + T * 2.0 + 0.07, FY + 1.3, 0.6))
-	# Teppich
-	_box(Vector3(1.8, 0.01, 0.9), camp._mat(Color(0.4, 0.17, 0.12)), Vector3(-0.2, FY + 0.005, 0.25))
 	# Deckenlampe + Licht (ohne Schatten)
 	lamp_mat = StandardMaterial3D.new()
 	lamp_mat.albedo_color = Color(1.0, 0.9, 0.7)
@@ -318,6 +245,24 @@ func _interior(inner: StandardMaterial3D, dark: StandardMaterial3D) -> void:
 	lamp.light_energy = 0.0
 	lamp.position = Vector3(0.0, FY + HGT - 0.05, 0.1)
 	add_child(lamp)
+	# Außenlampe neben der Tür: warmer Schein über den Stufen, solange der Generator läuft
+	porch = OmniLight3D.new()
+	porch.light_color = Color(1.0, 0.76, 0.46)
+	porch.omni_range = 7.5
+	porch.omni_attenuation = 1.3
+	porch.light_energy = 0.0
+	porch.shadow_enabled = false
+	porch.position = Vector3(2.35, FY + 1.75, WID * 0.5 + 0.34)
+	add_child(porch)
+	var pb := MeshInstance3D.new()
+	var ps := SphereMesh.new()
+	ps.radius = 0.045
+	ps.height = 0.1
+	pb.mesh = ps
+	pb.material_override = lamp_mat
+	pb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pb.position = Vector3(2.35, FY + 1.87, WID * 0.5 + 0.2)
+	add_child(pb)
 	# Mondlicht: kühle, schwache Kegel von den Fenstern schräg nach unten in den Wagen
 	for w in [[-1.6, 1.0], [0.1, 1.0], [-1.5, -1.0]]:
 		var ml := SpotLight3D.new()
@@ -349,7 +294,7 @@ var wall_pos := Vector3.ZERO
 func _evidence_wall() -> void:
 	var px := LEN * 0.5 - T * 2.0 - 0.012
 	_box(Vector3(0.03, 1.12, 1.5), camp._mat(Color(0.3, 0.2, 0.12)), Vector3(px + 0.004, FY + 1.45, -0.38))
-	_box(Vector3(0.02, 1.04, 1.42), camp._mat(Color(0.56, 0.41, 0.25)), Vector3(px - 0.006, FY + 1.45, -0.38))
+	_box(Vector3(0.02, 1.04, 1.42), camp._worn(Color(0.62, 0.47, 0.3), 0.95, false, 0.7), Vector3(px - 0.006, FY + 1.45, -0.38))
 	wall_pos = to_global(Vector3(px - 0.05, FY + 1.45, -0.38))
 	_wall = Node3D.new() # z = nach rechts, y = hoch, Mitte der Wand
 	add_child(_wall)
@@ -446,6 +391,8 @@ func _process(dt: float) -> void:
 	var pw: bool = camp != null and camp.has_power()
 	lamp.light_energy = lerpf(lamp.light_energy, 1.3 if pw else 0.3 * (1.0 - G.night_factor()), minf(1.0, dt * 6.0))
 	lamp_mat.emission_energy_multiplier = 3.0 if pw else 0.0
+	porch.light_energy = lerpf(porch.light_energy, 2.2 * G.night_factor() if pw else 0.0, minf(1.0, dt * 6.0))
+	porch.visible = porch.light_energy > 0.02
 	led_mat.emission_energy_multiplier = 4.0 if pw else 0.0
 	var moon: float = G.night_factor() * (1.0 - (float(G.weather.k["cloud"]) * 0.6 if G.weather else 0.0))
 	# Fensterlicht: nachts Mond (bläulich, nur ohne Strom), tagsüber kühles Tageslicht

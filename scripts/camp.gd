@@ -1,5 +1,6 @@
 extends Node3D
 const CabinScript := preload("res://scripts/cabin.gd")
+const Modelle := preload("res://scripts/modelle.gd")
 ## Camp: Lagerfeuer (Brennstoff, Holz), Zelt, Bauwagen, Kiste, Holzstapel, Generator. Entspricht camp.js + Camp-Teil von world.js.
 
 const CARRY_MAX := 4
@@ -43,11 +44,12 @@ func _ready() -> void:
 	_build_pickup(c + Vector3(-5.0, 0, -10.0), 1.9)
 	cabin = _build_cabin(c + Vector3(9.0, 0, -6.0), -0.35)
 	crate_pos = c + Vector3(3.5, 0, 4.5)
-	_box(crate_pos + Vector3(0, 0.35, 0), Vector3(1.2, 0.7, 0.7), _planks(Color(1.5, 1.2, 0.85)), 0.4, true)
+	_solid("kiste", "kiste", crate_pos + Vector3(0, 0.36, 0), 0.4, Vector3(1.2, 0.7, 0.7))
 	pile_pos = c + Vector3(-4.5, 0, 6.0)
 	_build_pile(pile_pos)
 	gen_pos = c + Vector3(13.0, 0, -1.0)
-	_box(gen_pos + Vector3(0, 0.4, 0), Vector3(0.9, 0.8, 0.6), _worn(Color(0.98, 0.74, 0.1), 0.5, true, 1.4), 0.0, true)
+	_solid("generator", "generator", gen_pos, 0.0, Vector3(0.9, 0.8, 0.6), 0.4)
+	_deko(c)
 	if Sfx.rec.has("generator"):
 		gen_snd = Sfx.loop3d("generator", self, -60.0, 3.0, 50.0)
 		gen_snd.position = to_local(gen_pos + Vector3(0, 0.4, 0))
@@ -315,8 +317,8 @@ func _build_fire(c: Vector3) -> void:
 	# Licht
 	fire_light = OmniLight3D.new()
 	fire_light.light_color = Color(1.0, 0.55, 0.22)
-	fire_light.omni_range = 26.0
-	fire_light.omni_attenuation = 1.4
+	fire_light.omni_range = 32.0
+	fire_light.omni_attenuation = 1.05 # Feuerschein trägt über den ganzen Platz
 	fire_light.light_energy = 3.0
 	fire_light.shadow_enabled = true
 	fire_light.light_volumetric_fog_energy = 0.6
@@ -471,83 +473,11 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	root.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
 	root.rotation.y = rot
 	pickup = root
-	var paint := _worn(Color(0.13, 0.5, 0.56), 0.45, true) # Türkis-Lack
-	paint.metallic = 0.3
-	var glass := _mat(Color(0.05, 0.06, 0.07), 0.1)
-	glass.metallic = 0.5
-	var black := _mat(Color(0.05, 0.05, 0.05), 0.9)
-	var chrome := _mat(Color(0.6, 0.6, 0.62), 0.3)
-	chrome.metallic = 0.8
-	var bx := func(size: Vector3, m: Material, pos: Vector3, rz := 0.0) -> MeshInstance3D:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = size
-		mi.mesh = bm
-		mi.material_override = m
-		mi.position = pos
-		mi.rotation.z = rz
-		root.add_child(mi)
-		return mi
-	bx.call(Vector3(4.7, 0.5, 1.84), paint, Vector3(0, 0.78, 0)) # Unterbau
-	bx.call(Vector3(1.35, 0.24, 1.76), paint, Vector3(1.7, 1.12, 0), -0.05) # Motorhaube
-	bx.call(Vector3(1.4, 0.72, 1.8), paint, Vector3(0.35, 1.38, 0)) # Kabine
-	bx.call(Vector3(1.25, 0.06, 1.74), paint, Vector3(0.3, 1.76, 0)) # Dach
-	bx.call(Vector3(0.05, 0.55, 1.6), glass, Vector3(1.07, 1.42, 0), 0.35) # Frontscheibe
-	bx.call(Vector3(0.03, 0.36, 1.45), glass, Vector3(-0.36, 1.5, 0)) # Heckscheibe
-	for s in [-1.0, 1.0]:
-		bx.call(Vector3(0.9, 0.4, 0.02), glass, Vector3(0.4, 1.5, s * 0.905)) # Seitenfenster
-		bx.call(Vector3(0.02, 0.6, 0.02), black, Vector3(0.0, 1.1, s * 0.91)) # Türfuge
-		bx.call(Vector3(2.0, 0.42, 0.06), paint, Vector3(-1.4, 1.24, s * 0.89)) # Bordwand
-		bx.call(Vector3(0.06, 0.12, 0.2), black, Vector3(0.98, 1.45, s * 1.0)) # Spiegel
-		bx.call(Vector3(0.04, 0.12, 0.22), _mat(Color(1.0, 0.95, 0.8), 0.2), Vector3(2.36, 1.02, s * 0.68)) # Scheinwerfer
-		bx.call(Vector3(0.04, 0.12, 0.12), _mat(Color(0.6, 0.05, 0.04), 0.3), Vector3(-2.37, 1.1, s * 0.82)) # Rücklicht
-	bx.call(Vector3(0.06, 0.42, 1.84), paint, Vector3(-2.36, 1.24, 0)) # Heckklappe
-	bx.call(Vector3(1.95, 0.04, 1.72), _mat(Color(0.2, 0.2, 0.2), 0.8), Vector3(-1.4, 1.04, 0)) # Ladeboden
-	bx.call(Vector3(0.04, 0.26, 1.0), black, Vector3(2.36, 1.0, 0)) # Grill
-	bx.call(Vector3(0.12, 0.16, 1.9), chrome, Vector3(2.42, 0.7, 0)) # Stoßstange vorne
-	bx.call(Vector3(0.12, 0.16, 1.9), chrome, Vector3(-2.42, 0.7, 0))
-	# Ladung: Plane über einem Bündel + Kanister
-	var tarp := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	sm.radial_segments = 10
-	sm.rings = 5
-	tarp.mesh = sm
-	tarp.material_override = _worn(Color(0.22, 0.42, 0.2), 0.9)
-	tarp.position = Vector3(-1.6, 1.15, 0.2)
-	tarp.scale = Vector3(1.3, 0.45, 0.9)
-	root.add_child(tarp)
-	pickup_can = bx.call(Vector3(0.18, 0.34, 0.3), _mat(Color(0.85, 0.12, 0.08), 0.6), Vector3(-0.8, 1.23, -0.55)) # Kanister
-	# Räder: Reifen + Felge
-	for x in [1.5, -1.45]:
+	Modelle.teil("pickup", "karosse", root)
+	pickup_can = Modelle.teil("pickup", "kanister", root, Vector3(-0.72, 1.0, -0.55), 0.2)
+	for x in [1.5, -1.45]: # Räder: Reifen + Felge (Achse z)
 		for s in [-1.0, 1.0]:
-			var tire := MeshInstance3D.new()
-			var tm := CylinderMesh.new()
-			tm.top_radius = 0.38
-			tm.bottom_radius = 0.38
-			tm.height = 0.26
-			tm.radial_segments = 16
-			tire.mesh = tm
-			tire.material_override = black
-			tire.position = Vector3(x, 0.38, s * 0.84)
-			tire.rotation.x = PI * 0.5
-			root.add_child(tire)
-			var rim := MeshInstance3D.new()
-			var rm := CylinderMesh.new()
-			rm.top_radius = 0.2
-			rm.bottom_radius = 0.2
-			rm.height = 0.27
-			rm.radial_segments = 10
-			rim.mesh = rm
-			rim.material_override = chrome
-			rim.position = Vector3(x, 0.38, s * 0.845)
-			rim.rotation.x = PI * 0.5
-			root.add_child(rim)
-			tires.append([tire, rim])
-	for mi in root.get_children():
-		if mi is MeshInstance3D:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			tires.append([Modelle.teil("pickup", "reifen", root, Vector3(x, 0.38, s * 0.8)), Modelle.teil("pickup", "felge", root, Vector3(x, 0.38, s * 0.8))])
 	var b := StaticBody3D.new()
 	b.collision_layer = 3
 	var cs := CollisionShape3D.new()
@@ -561,34 +491,7 @@ func _build_pickup(p: Vector3, rot: float) -> void:
 	door = Node3D.new()
 	door.position = Vector3(1.04, 0, -0.93)
 	root.add_child(door)
-	var dpanel := MeshInstance3D.new()
-	var dbm := BoxMesh.new()
-	dbm.size = Vector3(1.02, 0.58, 0.05)
-	dpanel.mesh = dbm
-	dpanel.material_override = paint
-	dpanel.position = Vector3(-0.52, 1.03, 0)
-	door.add_child(dpanel)
-	var dwin := MeshInstance3D.new()
-	var dwm := BoxMesh.new()
-	dwm.size = Vector3(0.86, 0.38, 0.03)
-	dwin.mesh = dwm
-	dwin.material_override = glass
-	dwin.position = Vector3(-0.5, 1.5, -0.005)
-	door.add_child(dwin)
-	var dframe := MeshInstance3D.new()
-	var dfm := BoxMesh.new()
-	dfm.size = Vector3(0.06, 0.42, 0.04)
-	dframe.mesh = dfm
-	dframe.material_override = paint
-	dframe.position = Vector3(-0.97, 1.5, 0)
-	door.add_child(dframe)
-	var handle := MeshInstance3D.new()
-	var hbm := BoxMesh.new()
-	hbm.size = Vector3(0.16, 0.04, 0.04)
-	handle.mesh = hbm
-	handle.material_override = chrome
-	handle.position = Vector3(-0.85, 1.22, -0.04)
-	door.add_child(handle)
+	Modelle.teil("pickup", "tuer", door)
 	pickup_home = root.global_transform
 
 ## Bauwagen: eigenes Skript (begehbar, Funkstation, Monitore)
@@ -599,15 +502,41 @@ func _build_cabin(p: Vector3, rot: float) -> Node3D:
 	return cb
 
 func _build_pile(p: Vector3) -> void:
-	var bark := _bark()
-	var y := Terrain.height_at(p.x, p.z)
 	pile_node = Node3D.new()
 	add_child(pile_node)
-	for row in 3:
-		for i in 5 - row:
-			var z := (i - (4 - row) * 0.5) * 0.24
-			var a := Vector3(p.x - 0.6, y + 0.12 + row * 0.2, p.z + z)
-			_log(a, a + Vector3(1.2, 0, randf_range(-0.05, 0.05)), 0.11, bark).reparent(pile_node)
+	pile_node.global_position = Vector3(p.x, Terrain.height_at(p.x, p.z), p.z)
+	Modelle.teil("holzstapel", "stapel", pile_node)
+
+## Modell mit Kollisionskasten (mid = Höhe der Kastenmitte über dem Drehpunkt des Modells)
+func _solid(file: String, part: String, pos: Vector3, rot: float, size: Vector3, mid := 0.0) -> MeshInstance3D:
+	var mi := Modelle.teil(file, part, self, Vector3.ZERO, rot)
+	mi.global_position = pos
+	var b := StaticBody3D.new()
+	b.collision_layer = 3
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	cs.position.y = mid
+	b.add_child(cs)
+	mi.add_child(b)
+	return mi
+
+## Bewohntes Camp: Bänke am Feuer, Dreibein mit Kessel, Hackklotz, Tisch, Stuhl, Kühlbox, Wäscheleine, Laterne.
+## Laufwege (Feuer, Kiste, Holzstapel, Generator, Wagentür, Zelt) bleiben frei; feste Kästen nur an den großen Teilen.
+func _deko(c: Vector3) -> void:
+	var at := func(x: float, z: float) -> Vector3:
+		return Vector3(c.x + x, Terrain.height_at(c.x + x, c.z + z), c.z + z)
+	_solid("camp", "bank", at.call(-2.35, 0.7), 1.35, Vector3(1.7, 0.46, 0.38), 0.23)
+	_solid("camp", "bank", at.call(0.5, -2.45), 0.12, Vector3(1.7, 0.46, 0.38), 0.23)
+	Modelle.teil("camp", "dreibein", self).global_position = c
+	_solid("camp", "klotz", at.call(-6.4, 4.4), 0.7, Vector3(0.55, 0.46, 0.55), 0.23)
+	_solid("camp", "tisch", at.call(-3.9, -4.9), 0.25, Vector3(1.15, 0.72, 0.68), 0.36)
+	Modelle.teil("camp", "stuhl", self, Vector3.ZERO, -2.17).global_position = at.call(2.2, 1.5)
+	Modelle.teil("camp", "kuehlbox", self, Vector3.ZERO, 0.6).global_position = at.call(-5.3, -4.6)
+	Modelle.teil("camp", "leine", self, Vector3.ZERO, 0.9).global_position = at.call(-10.2, 2.6)
+	Modelle.teil("camp", "pfosten", self, Vector3.ZERO, 2.6).global_position = at.call(5.6, -1.6)
+	Modelle.teil("camp", "laterne", self).global_position = at.call(5.6 - 0.31 * cos(0.54), -1.6 - 0.31 * sin(0.54)) + Vector3(0, 1.36, 0)
 
 # ---------------- Ablauf ----------------
 func _process(dt: float) -> void:
@@ -645,7 +574,7 @@ func _fire_visual(dt: float) -> void:
 	var k := clampf(fuel / 40.0, 0.0, 1.0)
 	_flick += dt * 9.0
 	var fl := 0.82 + 0.1 * sin(_flick) + 0.08 * sin(_flick * 2.3 + 1.0) + randf_range(-0.04, 0.04)
-	fire_light.light_energy = 8.0 * k * fl
+	fire_light.light_energy = lerpf(2.5, 10.0, G.night_factor()) * k * fl # tags überstrahlt ihn die Sonne (sonst wird alles im Camp orange)
 	fire_light.visible = k > 0.01
 	flames.emitting = k > 0.01
 	for f in tongues:
@@ -820,7 +749,7 @@ func set_tires_flat(on: bool) -> void:
 	for t in tires:
 		var tire: MeshInstance3D = t[0]
 		var rim: MeshInstance3D = t[1]
-		tire.scale = Vector3(1.22 if on else 1.0, 1.15 if on else 1.0, k)
+		tire.scale = Vector3(1.22 if on else 1.0, k, 1.15 if on else 1.0)
 		tire.position.y = 0.38 * k
 		rim.position.y = 0.38 * k + (0.02 if on else 0.0)
 	for c in pickup.get_children():

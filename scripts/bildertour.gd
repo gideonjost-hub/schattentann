@@ -29,6 +29,18 @@ const VIEWS := {
 	"lampe_wand": {"t": 23.5, "cabin": [0.0, 3.2, 0], "flash": true},
 	"lampe_nebel": {"t": 23.5, "p": [-120, 60, 15, -3], "flash": true, "wetter": "nebel"},
 	"lampe_biest": {"t": 23.5, "p": [-120, 60, 15, 0], "flash": true, "biest": 14.0},
+	"nah_pickup": {"t": 13.0, "p": [-58, 168, 60, -8]},
+	"nah_zelt": {"t": 13.0, "p": [-62, 172, 100, -10]},
+	"nah_wagen": {"t": 13.0, "p": [-55, 171, -50, 2]},
+	"nah_kiste": {"t": 13.0, "p": [-59.5, 176.5, -60, -22]},
+	"nah_holz": {"t": 13.0, "p": [-62, 173, 150, -20]},
+	"nah_feuer": {"t": 21.5, "p": [-60, 174.5, 0, -15]},
+	"nah_gen": {"t": 13.0, "p": [-50, 171, -60, -15]},
+	"wagen_tag": {"t": 13.0, "inside": 270.0},
+	"wagen_tag2": {"t": 13.0, "inside": 20.0},
+	"nacht_wagen": {"t": 22.5, "cabin": [1.2, 8.0, 12.0], "strom": true},
+	"wagen_strom": {"t": 22.5, "inside": 20.0, "strom": true},
+	"wagen_strom2": {"t": 22.5, "inside": -60.0, "strom": true},
 	"wagen_innen": {"t": 22.5, "inside": 180.0},
 	"wagen_lampe": {"t": 23.5, "inside": 90.0, "flash": true},
 }
@@ -90,6 +102,7 @@ func _setup(v: Dictionary) -> void:
 		var a: Array = v["p"]
 		p.spawn(Vector3(a[0], 0, a[1]), a[2])
 		p.pitch = deg_to_rad(a[3])
+	G.camp.gen_on = v.has("strom")
 	p.battery = 100.0
 	p.flash_on = v.has("flash")
 	if G.items and v.has("slot"):

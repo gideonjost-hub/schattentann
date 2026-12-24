@@ -58,7 +58,7 @@ void fragment() {
 	float grain = fract(sin(dot(floor(p * 26.0), vec2(12.9898, 78.233))) * 43758.5453);
 	vec2 uvL = p / 2.4, uvN = p / 2.8, uvM = p / 3.4, uvR = p / 2.6, uvK = p / 3.2, uvO = p / 2.9;
 
-	vec3 la = tex2(leaves_a, uvL, m2, grain).rgb * vec3(0.78, 0.68, 0.58);
+	vec3 la = tex2(leaves_a, uvL, m2, grain).rgb * vec3(0.72, 0.665, 0.6);
 	vec3 na = tex2(needles_a, uvN, m2, grain).rgb * vec3(3.4, 3.8, 4.6); // sehr dunkles Foto: angehoben, weniger rot
 	vec3 oa = tex2(moss_a, uvO, m2, grain).rgb * vec3(0.42, 0.62, 0.4);
 	float fern = smoothstep(25.0, 80.0, length(VERTEX)); // Ferne: flachere Normalen
@@ -71,7 +71,7 @@ void fragment() {
 	// Wiese unter dem Gras grasfarben (Lücken lesen sich als Grasnarbe, nicht als nackte Erde)
 	float lm = dot(ma, vec3(0.33));
 	float pn = clamp(0.5 + 0.3 * sin(p.x * 0.083 + p.y * 0.031) + 0.25 * sin(p.y * 0.071 - p.x * 0.047 + 1.3), 0.0, 1.0); // Flecken wie grass.patch()
-	vec3 turf = mix(vec3(0.42, 0.52, 0.2), vec3(0.9, 0.68, 0.3), smoothstep(0.2, 0.9, pn + (m2 - 0.5) * 0.5));
+	vec3 turf = mix(vec3(0.42, 0.52, 0.2), vec3(0.85, 0.67, 0.34), smoothstep(0.2, 0.9, pn + (m2 - 0.5) * 0.5));
 	ma = mix(ma * vec3(0.45, 0.47, 0.42), vec3(lm) * turf * 0.55, 0.65);
 
 	// Höhen aus dem Blaukanal der Normalenbilder -> Steine/Laub/Moos ragen beim Überblenden heraus
@@ -98,7 +98,7 @@ void fragment() {
 	vec3 alb = forest * w.r + ma * w.g + ra * w.b + ka * w.a;
 	// Makro-Variation (Helligkeit + leichte Farbe)
 	alb *= mix(0.78, 1.15, m);
-	alb = mix(alb, alb * vec3(1.05, 0.97, 0.86), m2 * 0.4);
+	alb = mix(alb, alb * vec3(1.02, 0.97, 0.89), m2 * 0.4);
 	// nass am Seeufer
 	float wet = 1.0 - smoothstep(water_level + 0.1, water_level + 0.9, wpos.y);
 	alb *= mix(1.0, 0.55, wet);
