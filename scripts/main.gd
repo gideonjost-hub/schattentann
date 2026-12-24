@@ -20,6 +20,8 @@ func _ready() -> void:
 		RenderingServer.global_shader_parameter_add("player_pos", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO)
 		# Kronendach-Karte (forest.build_canopy, shaders/canopy.gdshaderinc)
 		RenderingServer.global_shader_parameter_add("canopy_tex", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null)
+		RenderingServer.global_shader_parameter_add("cloud_shadow_tex", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, null)
+		RenderingServer.global_shader_parameter_add("cloud_shadow", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(0, 0, 0, 1))
 		RenderingServer.global_shader_parameter_add("wind_vec", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO)
 		RenderingServer.global_shader_parameter_add("canopy_set", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(-G.HALF, 1.0 / G.SIZE, 0.0, 0.0))
 		# Nebel der Wildtiere (sky.gd, shaders/animal*.gdshader)
@@ -552,7 +554,19 @@ func _process(dt: float) -> void:
 	if not G.running and not _title_sc.is_empty() and not args.has("shot") and G.menu.bg.visible:
 		_title_tick(dt)
 	Sfx.update_ambience(G.night_factor(), G.player.in_cabin)
-	if args.has("shot"):
+	if args.has("tour"): # feste Ansichten (scripts/bildertour.gd) statt eines Einzelbilds
+		_frames += 1
+		if _frames == 5:
+			for cl in find_children("*", "CanvasLayer", true, false):
+				if cl != _paint:
+					(cl as CanvasLayer).visible = false
+			if is_instance_valid(G.dev):
+				G.dev.on = false
+				G.dev._apply()
+			var tour: Node = load("res://scripts/bildertour.gd").new()
+			add_child(tour)
+			tour.run()
+	elif args.has("shot"):
 		_frames += 1
 		if args.has("nohud") and _frames == 5: # Testbilder ohne HUD/Entwickler-Infokasten (Bildfilter bleibt)
 			for cl in find_children("*", "CanvasLayer", true, false):

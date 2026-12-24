@@ -15,6 +15,7 @@ uniform vec3 wood_col : source_color = vec3(0.1, 0.14, 0.12); // gespiegelter Wa
 uniform vec3 sun_dir = vec3(0.0, 0.5, 0.8);
 uniform vec3 sun_col : source_color = vec3(1.0);
 uniform float sun_glint = 0.0;
+uniform float afterglow = 0.0; // Nachglühen am Westhimmel (sky.gd)
 uniform float glint = 1.0; // Tag 1, nachts 0 (water.gd)
 uniform vec3 moon_dir = vec3(0.0, 0.5, -0.8); // Richtung zum Mond (sky.gd)
 uniform float moon_glint = 0.0; // nachts bei klarem Himmel 1 (water.gd)
@@ -81,6 +82,10 @@ void fragment() {
 	rd.y = max(rd.y, 0.015);
 	rd = normalize(rd);
 	vec3 refl = mix(sky_hor, sky_top, pow(clamp(rd.y, 0.0, 1.0), 0.55));
+	if (afterglow > 0.0) {
+		float az = max(dot(normalize(rd.xz), normalize(sun_dir.xz + vec2(1e-5))), 0.0);
+		refl += mix(vec3(0.75, 0.2, 0.05), vec3(0.42, 0.24, 0.16), smoothstep(0.0, 0.22, rd.y)) * exp(-rd.y * 5.0) * pow(az, 1.6) * afterglow * 1.3;
+	}
 	refl = mix(wood_col, refl, smoothstep(0.1, 0.24, rd.y + (n2.b - 0.8) * 0.1));
 	float jit = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
 	vec4 hit = trace(VERTEX, normalize((VIEW_MATRIX * vec4(rd, 0.0)).xyz), jit, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);

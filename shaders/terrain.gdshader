@@ -106,7 +106,7 @@ void fragment() {
 	vec3 nrm = nF * w.r + nM * w.g + nR * w.b + nK * w.a;
 
 	canopy = canopy_at(wpos);
-	canopy_sunk = canopy_sun(canopy, length(VERTEX));
+	canopy_sunk = canopy_sun(canopy, length(VERTEX)) * cloud_sun(wpos);
 	AO = canopy_ao(canopy);
 	ALBEDO = alb;
 	NORMAL_MAP = nrm;

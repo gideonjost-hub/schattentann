@@ -38,6 +38,7 @@ func _process(_dt: float) -> void:
 		m.set_shader_parameter("wood_col", hor.lerp(Color(0.07, 0.1, 0.08) * (1.0 - nf * 0.9), 0.62))
 		var sd: Vector3 = sm.get_shader_parameter("sun_dir")
 		m.set_shader_parameter("sun_dir", sd)
+		m.set_shader_parameter("afterglow", G.sky.afterglow)
 		m.set_shader_parameter("sun_col", sm.get_shader_parameter("sun_col"))
 		m.set_shader_parameter("sun_glint", (1.0 - nf) * (1.0 - G.sky.cloud_k) * smoothstep(-0.02, 0.08, sd.y))
 	# nachts: Mondbahn auf dem Wasser (bei Wolken/Regen schwächer)

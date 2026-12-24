@@ -9,26 +9,34 @@ const V := {
 	"lines": 420.0, # angestrebte Bildzeilen: 3D wird in 1/Pixelgröße gerendert und scharf hochskaliert
 	"levels": 34.0, # Helligkeitsstufen
 	"dither": 0.5, # Raster zwischen zwei Stufen
-	"shadow_tint": Color(0.93, 0.98, 1.05), # dunkle Töne leicht kühl
-	"light_tint": Color(1.02, 1.0, 0.97), # helle Töne kaum warm (stärker zog Nebel und Himmel ins Beige)
-	"vignette": [0.28, 0.66],
+	"shadow_tint": Color(0.92, 0.98, 1.05), # dunkle Töne leicht kühl
+	"light_tint": Color(1.03, 1.0, 0.95), # helle Töne kaum warm (stärker zog Nebel und Himmel ins Beige)
+	"vignette": [0.26, 0.5],
 	"grain": [0.018, 0.022],
 	# Himmel, Licht, Nebel (sky.gd)
-	"sat": [0.98, 0.72],
-	"contrast": [1.06, 1.05],
-	"exposure": [1.2, 1.5],
-	"sun": 2.4,
-	"moon": 0.75,
-	"ambient": [2.0, 1.15],
+	"sat": [1.02, 0.66],
+	"contrast": [1.07, 1.05],
+	"exposure": [1.12, 1.28],
+	"exp_dusk": 0.5, # Aufschlag in der blauen Stunde (Sonne weg, Mond noch nicht da)
+	"exp_wood": 0.55, # Auge gewöhnt sich an: heller unter dichtem Kronendach (Tag), im Wagen "exp_cabin"
+	"exp_cabin": [0.15, 0.7],
+	"sun": 2.8, # Sonne kräftig gegen gedämpftes Himmelslicht: Licht und Schatten statt flacher Helligkeit
+	"moon": 0.9,
+	"ambient": [1.95, 1.1],
+	"cloud_shadow": 0.62, # ziehende Wolkenschatten auf Boden, Gras und Bäumen
 	"shadow_blur": 0.5,
-	"day_top": Color(0.17, 0.34, 0.6),
-	"day_hor": Color(0.6, 0.7, 0.78),
-	"fog": [0.0052, 0.024], # Distanznebel mittags (forest.set_quality kürzt die Sichtweite danach); morgens und abends dichter (sky.gd, haze_day)
-	"fog_col": [Color(0.5, 0.585, 0.65), Color(0.045, 0.06, 0.072)],
+	"day_top": Color(0.15, 0.32, 0.58),
+	"day_hor": Color(0.58, 0.69, 0.78),
+	"fog": [0.005, 0.0175], # Distanznebel mittags (forest.set_quality kürzt die Sichtweite danach); morgens und abends dichter (sky.gd, haze_day)
+	"fog_col": [Color(0.49, 0.575, 0.64), Color(0.036, 0.05, 0.057)],
+	"fog_dusk": Color(0.44, 0.4, 0.42), # Dunst bei tiefer Sonne (passt zum Abendhimmel statt kühlgrau davor)
 	"aerial": 0.0,
 	"haze": 0.45, # Faktor auf den Lichtstrahlen-Dunst am Tag
-	# Taschenlampe (player.gd): spot_angle_attenuation – klein = hell bis zum Rand mit harter Kante
-	"lamp_edge": 0.15,
+	# Taschenlampe (player.gd): die Form des Kegels steckt in der Maske _lamp_mask (heller Kern, weicher Hof, schwaches Streulicht)
+	"lamp": 34.0, # Stärke auf freie Sicht; nah dunkler (player._near_factor)
+	"lamp_angle": 40.0, # halber Öffnungswinkel samt Streulicht
+	"lamp_edge": 0.35, # spot_angle_attenuation
+	"lamp_bounce": 0.9, # Streulicht vom angestrahlten Fleck zurück in den Raum
 }
 
 ## Feste Farbpalette (sRGB, 46 Farben, höchstens 48 = Größe im Shader): jedes Bild-Pixel nimmt die nächste Farbe,

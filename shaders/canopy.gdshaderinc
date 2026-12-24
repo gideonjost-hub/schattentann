@@ -4,6 +4,17 @@
 //  - jenseits der Sonnenschatten-Weite ersetzt die Karte den Kronenschatten (sonst hellt der ferne Wald plötzlich auf)
 global uniform sampler2D canopy_tex;
 global uniform vec4 canopy_set; // x: Welt-Ursprung, y: 1/Weltgröße, z: Stärke Himmelslicht, w: Sonnenschatten-Weite (m)
+global uniform sampler2D cloud_shadow_tex : repeat_enable; // weiches Rauschen (sky.gd)
+global uniform vec4 cloud_shadow; // xy: Versatz (ziehen mit dem Wind), z: Stärke 0..1, w: Schwelle (Bewölkung)
+
+// Wolkenschatten: große, weiche Flecken, die über Wiesen und Wald ziehen (nur Sonne)
+float cloud_sun(vec3 wp) {
+	if (cloud_shadow.z <= 0.001) {
+		return 1.0;
+	}
+	float n = textureLod(cloud_shadow_tex, wp.xz * 0.0026 + cloud_shadow.xy, 0.0).r;
+	return 1.0 - cloud_shadow.z * smoothstep(cloud_shadow.w, cloud_shadow.w + 0.16, n);
+}
 
 float canopy_at(vec3 wp) {
 	return textureLod(canopy_tex, (wp.xz - canopy_set.x) * canopy_set.y, 0.0).r;

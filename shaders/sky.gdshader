@@ -19,6 +19,7 @@ uniform vec3 cloud_shade : source_color = vec3(0.4, 0.44, 0.5); // Unterseite
 uniform vec3 light_dir = vec3(0.0, 1.0, 0.0); // Sonne oder Mond
 uniform sampler3D noise : filter_linear, repeat_enable;
 uniform float t = 0.0;
+uniform float afterglow = 0.0; // Nachglühen nach Sonnenuntergang (sky.gd)
 
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
@@ -135,9 +136,14 @@ void sky() {
 	// Sonne: Hof + Scheibe
 	float sd = dot(d, sun_dir);
 	float sun_vis = smoothstep(-0.12, 0.02, sun_dir.y);
-	col += sun_col * pow(max(sd, 0.0), 6.0) * (0.25 + dusk * 0.6) * sun_vis;
+	col += sun_col * pow(max(sd, 0.0), 8.0) * (0.2 + dusk * 0.2) * sun_vis;
 	// Dämmerung: breites goldenes Leuchten auf der Sonnenseite + heller Kern
-	col += sun_col * (pow(max(sd, 0.0), 2.5) * 0.45 + pow(max(sd, 0.0), 40.0) * 0.8) * dusk * sun_vis * (1.0 - night);
+	col += sun_col * (pow(max(sd, 0.0), 5.0) * 0.24 + pow(max(sd, 0.0), 40.0) * 0.8) * dusk * sun_vis * (1.0 - night);
+	// Nachglühen: Glutstreifen am Horizont, wo die Sonne versunken ist (blaue Stunde)
+	if (afterglow > 0.0) {
+		float az = max(dot(normalize(d.xz + vec2(1e-5)), normalize(sun_dir.xz)), 0.0);
+		col += mix(vec3(0.75, 0.2, 0.05), vec3(0.42, 0.24, 0.16), smoothstep(0.0, 0.22, h)) * exp(-max(h, 0.0) * 7.5) * pow(az, 1.6) * afterglow * 1.5;
+	}
 	col += sun_col * pow(max(sd, 0.0), 200.0) * 1.5 * sun_vis;
 	col += sun_col * smoothstep(0.99955, 0.9998, sd) * 30.0 * sun_vis;
 
@@ -147,11 +153,21 @@ void sky() {
 		float s = hash(sp);
 		float star = step(0.9965, s) * (0.4 + 0.6 * hash(sp + 7.0));
 		star *= 0.6 + 0.4 * sin(t * (2.0 + 5.0 * hash(sp + 3.0)) + s * 40.0); // funkeln
-		col += vec3(0.8, 0.85, 1.0) * star * night * smoothstep(0.0, 0.25, h) * 1.4;
+		// Milchstraße: schwaches, wolkiges Band mit mehr kleinen Sternen
+		vec3 mw = normalize(vec3(0.55, 0.42, 0.72));
+		float band = exp(-pow(dot(d, mw) * 3.4, 2.0));
+		float dust = textureLod(noise, d * 0.9 + 0.13, 0.0).g * 0.65 + textureLod(noise, d * 2.7, 0.0).b * 0.35;
+		band *= smoothstep(0.25, 0.75, dust);
+		col += vec3(0.02, 0.026, 0.036) * band * night * smoothstep(0.02, 0.3, h);
+		star += step(0.988, s) * band * 0.3 * hash(sp + 11.0);
+		star *= 0.55 + 1.1 * pow(hash(sp + 5.0), 3.0); // wenige helle, viele schwache
+		col += mix(vec3(0.75, 0.84, 1.0), vec3(1.0, 0.9, 0.78), hash(sp + 9.0)) * star * night * smoothstep(0.0, 0.25, h) * 1.4;
 		float md = dot(d, moon_dir);
 		float disk = smoothstep(0.99935, 0.99955, md);
-		col += vec3(0.85, 0.88, 0.95) * disk * 2.2 * night;
-		col += vec3(0.3, 0.38, 0.55) * pow(max(md, 0.0), 30.0) * 0.12 * night;
+		vec3 mo = d - moon_dir; // Meere: fleckige Scheibe statt weißem Kreis
+		float mare = smoothstep(0.42, 0.62, textureLod(noise, mo * 11.0 + 0.4, 0.0).g);
+		col += mix(vec3(0.88, 0.9, 0.92), vec3(0.5, 0.55, 0.62), mare * 0.75) * disk * 2.0 * night;
+		col += vec3(0.3, 0.38, 0.5) * (pow(max(md, 0.0), 30.0) * 0.12 + pow(max(md, 0.0), 260.0) * 0.3) * night;
 	}
 
 	// Wolken (im halben Durchgang berechnet)

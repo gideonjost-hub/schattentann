@@ -10,6 +10,7 @@ const EYE_CROUCH := 1.0
 var cam: Camera3D
 var head: Node3D
 var flash: SpotLight3D
+var bounce: OmniLight3D # vom Lichtfleck zurückgeworfenes Licht
 var yaw := 0.0
 var pitch := 0.0
 var hp := 100.0
@@ -60,12 +61,12 @@ func _ready() -> void:
 	head.add_child(cam)
 	flash = SpotLight3D.new()
 	flash.position = Vector3(0.18, -0.22, -0.2)
-	flash.spot_range = 75.0
-	flash.spot_angle = 27.0
-	flash.spot_angle_attenuation = float(G.look["lamp_edge"]) # klein: hell bis kurz vor den Rand, dann harte Kante
-	flash.spot_attenuation = 0.75 # flacher Abfall: Lichtkegel reicht spürbar weiter
+	flash.spot_range = 80.0
+	flash.spot_angle = float(G.look["lamp_angle"])
+	flash.spot_angle_attenuation = float(G.look["lamp_edge"])
+	flash.spot_attenuation = 0.7 # flacher Abfall: Lichtkegel reicht spürbar weiter
 	flash.light_energy = 0.0
-	flash.light_color = Color(1.0, 0.94, 0.82)
+	flash.light_color = Color(1.0, 0.93, 0.8)
 	flash.light_volumetric_fog_energy = 0.2 # nur ein Hauch Lichtkegel: mehr macht die Ferne milchig-weiß und verdeckt, was man sucht
 	flash.shadow_enabled = true
 	flash.shadow_bias = 0.03
@@ -75,6 +76,16 @@ func _ready() -> void:
 	if args_has("nomask"):
 		flash.light_projector = null
 	cam.add_child(flash)
+	bounce = OmniLight3D.new() # indirektes Licht, billig: ein schattenloses Licht knapp vor der getroffenen Fläche
+	bounce.omni_range = 7.0
+	bounce.omni_attenuation = 1.1
+	bounce.light_specular = 0.0
+	bounce.light_volumetric_fog_energy = 0.0
+	bounce.light_color = Color(1.0, 0.88, 0.7)
+	bounce.light_energy = 0.0
+	bounce.visible = false
+	bounce.top_level = true
+	add_child(bounce)
 
 func spawn(p: Vector3, yaw_deg := 0.0) -> void:
 	global_position = Vector3(p.x, Terrain.height_at(p.x, p.z) + 0.1, p.z)
@@ -94,10 +105,11 @@ func _input(e: InputEvent) -> void:
 		pitch -= m.y * k * (-1.0 if G.settings["invert_y"] else 1.0)
 		pitch = clampf(pitch, -1.45, 1.45)
 
-## Maske der Taschenlampe (Projektor): heller Kern, dunkler und heller Ring vom Reflektor, leicht unruhige Fläche.
-## Die harte Kante macht weiter spot_angle_attenuation (lamp_edge); die Maske blendet nur kurz davor aus.
+## Maske der Taschenlampe (Projektor) wie bei einer echten Stablampe: heller Kern, weich auslaufender Hof mit einem Hauch
+## Reflektor-Ring, dahinter schwaches Streulicht bis zum Rand (man sieht, was neben dem Kegel steht, statt eine Scheibe
+## mit harter Kante vor sich herzuschieben). Kern neutral, außen wärmer.
 static func _lamp_mask() -> ImageTexture:
-	const N := 128
+	const N := 256
 	var img := Image.create(N, N, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -106,14 +118,16 @@ static func _lamp_mask() -> ImageTexture:
 			var dx := (x + 0.5) / N * 2.0 - 1.0
 			var dy := (y + 0.5) / N * 2.0 - 1.0
 			var r := sqrt(dx * dx + dy * dy)
-			var v := 0.72
-			v += 0.28 * exp(-pow(r / 0.28, 2.0)) # Kern
-			v -= 0.1 * exp(-pow((r - 0.52) / 0.07, 2.0)) # dunkler Ring
-			v += 0.12 * exp(-pow((r - 0.74) / 0.06, 2.0)) # heller Reflektor-Ring
-			v *= 1.0 - smoothstep(0.86, 1.0, r) # Rand
-			v *= 1.0 + 0.05 * sin(atan2(dy, dx) * 7.0 + r * 9.0) + rng.randf_range(-0.03, 0.03) # Kratzer/Staub auf dem Glas
+			var a := atan2(dy, dx)
+			var v := 0.46 * exp(-pow(r / 0.2, 2.0)) # Kern
+			v += 0.4 * (1.0 - smoothstep(0.06, 0.6, r)) # Hof
+			v += 0.03 * exp(-pow((r - 0.47 - 0.008 * sin(a * 3.0)) / 0.035, 2.0)) # Reflektor-Ring
+			v += 0.075 * (1.0 - smoothstep(0.55, 0.98, r)) # Streulicht
+			v *= 1.0 + 0.03 * sin(a * 7.0 + r * 9.0) + rng.randf_range(-0.015, 0.015) # Glas nicht ganz sauber
 			v = clampf(v, 0.0, 1.0)
-			img.set_pixel(x, y, Color(v, v, v, 1.0))
+			# Projektor-Bilder werden als sRGB gelesen: Kurve vorher umkehren, sonst fällt der Hof zu schnell ab
+			var warm := smoothstep(0.1, 0.6, r)
+			img.set_pixel(x, y, Color(v, v * lerpf(1.0, 0.94, warm), v * lerpf(1.0, 0.82, warm)).linear_to_srgb())
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
@@ -280,32 +294,42 @@ func _process(dt: float) -> void:
 			G.note(G.L("Die Batterie ist leer.", "The battery is dead."))
 	var e := 0.0
 	if flash_on:
-		e = 32.0
+		e = float(G.look["lamp"])
 		if battery < 5.0 and randf() < 0.2:
 			e *= randf_range(0.1, 0.6)
 		if flicker > 0.0:
 			flicker -= dt
 			e *= 0.05 if fmod(flicker, 0.18) < 0.09 else 0.6
-		e *= _near_factor()
+		e *= _near_factor(dt)
 	flash.light_energy = lerpf(flash.light_energy, e, minf(1.0, dt * 20.0))
 	flash.visible = flash.light_energy > 0.01
+	# Streulicht vom Lichtfleck: nah kräftig (Wand, Boden, Stamm), ab ~7 m nichts mehr
+	var bk := clampf(1.0 - _hit_d / 7.0, 0.0, 1.0)
+	bounce.light_energy = float(G.look["lamp_bounce"]) * bk * (flash.light_energy / float(G.look["lamp"]) / maxf(_nf, 0.05)) if flash.visible else 0.0
+	bounce.visible = bounce.light_energy > 0.01
+	bounce.global_position = _hit_p
 
-## Abdunkeln, wenn die Lampe auf eine nahe Fläche zeigt (sonst brennt sie aus)
+## Abdunkeln, wenn die Lampe auf eine nahe Fläche zeigt (sonst brennt sie aus): der Fleck bleibt etwa gleich hell, egal wie
+## nah man steht. Abstand 10× je Sekunde gemessen, der Übergang läuft weich (wie das Auge, das sich anpasst).
 var _nf := 1.0
 var _nf_t := 0.0
-func _near_factor() -> float:
-	_nf_t -= get_process_delta_time()
-	if _nf_t > 0.0:
-		return _nf
-	_nf_t = 0.1
-	var from := cam.global_position
-	var to := from - cam.global_transform.basis.z * 6.0
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1, [get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var d := 6.0
-	if hit:
-		d = from.distance_to(hit["position"])
-	_nf = clampf(lerpf(0.12, 1.0, (d - 0.4) / 4.0), 0.12, 1.0)
+var _hit_d := NEAR_REF
+var _hit_p := Vector3.ZERO
+const NEAR_REF := 9.0 # ab hier volle Stärke
+func _near_factor(dt: float) -> float:
+	_nf_t -= dt
+	if _nf_t <= 0.0:
+		_nf_t = 0.1
+		var from := cam.global_position
+		var dir := -cam.global_transform.basis.z
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * NEAR_REF, 1, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		_hit_d = NEAR_REF
+		_hit_p = from + dir * 3.0
+		if hit:
+			_hit_d = from.distance_to(hit["position"])
+			_hit_p = (hit["position"] as Vector3) + (hit["normal"] as Vector3) * 0.5
+	_nf = lerpf(_nf, clampf(pow(_hit_d / NEAR_REF, 0.95), 0.07, 1.0), minf(1.0, dt * 9.0))
 	return _nf
 
 func surface() -> String:

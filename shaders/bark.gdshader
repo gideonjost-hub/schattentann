@@ -50,7 +50,7 @@ void fragment() {
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.2;
 	canopy = canopy_at(wpos);
-	canopy_sunk = canopy_sun(canopy, length(VERTEX));
+	canopy_sunk = canopy_sun(canopy, length(VERTEX)) * cloud_sun(wpos);
 	AO = canopy_ao(canopy * 0.8); // Stämme: etwas weniger (stehen am Rand der Kronen)
 }
 

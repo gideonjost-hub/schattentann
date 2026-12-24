@@ -80,13 +80,14 @@ void fragment() {
 		t.rgb = mix(t.rgb, dot(t.rgb, vec3(0.25, 0.6, 0.15)) / photo_avg * icol, recolor);
 	}
 	ALBEDO = t.rgb * tint * vcol * shade;
-	canopy = use_canopy ? canopy_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz) : 0.0;
-	canopy_sunk = canopy_sun(canopy, length(VERTEX));
+	vec3 wp = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	canopy = use_canopy ? canopy_at(wp) : 0.0;
+	canopy_sunk = canopy_sun(canopy, length(VERTEX)) * cloud_sun(wp);
 	if (use_canopy) {
 		AO = canopy_ao(canopy);
 	}
 	if (shadow_holes > 0.0 && IN_SHADOW_PASS) { // Lücken im Kronenschatten: Sonnenflecken am Waldboden
-		vec3 c = floor((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz * 1.7);
+		vec3 c = floor(wp * 1.7);
 		if (fract(sin(dot(c, vec3(12.9898, 78.233, 37.719))) * 43758.5453) < shadow_holes) {
 			a = 0.0;
 		}

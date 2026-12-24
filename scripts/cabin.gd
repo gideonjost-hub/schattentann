@@ -93,7 +93,7 @@ func build(c: Node, p: Vector3, rot: float) -> void:
 	win_mat.emission = Color(1.0, 0.75, 0.4)
 	win_mat.emission_energy_multiplier = 0.0
 	win_in = win_mat.duplicate()
-	var trim: StandardMaterial3D = camp._mat(Color(0.96, 0.95, 0.9))
+	var trim: StandardMaterial3D = camp._planks(Color(1.5, 1.45, 1.35)) # verwittertes Weiß: reines Weiß leuchtete nachts wie eine Lampe
 	for w in WINS:
 		for s in [1.0, -1.0]: # außen/innen
 			var z: float = w[1] * (WID * 0.5 + 0.012 * s - (T * 2.0 if s < 0.0 else 0.0))
@@ -457,8 +457,8 @@ func _process(dt: float) -> void:
 	moon_fill.light_color = c
 	moon_fill.omni_range = 3.4 + 2.0 * day
 	moon_fill.light_energy = (0.0 if pw else 0.35 * moon) + 1.1 * day
-	win_mat.emission = Color(1.0, 0.75, 0.4) if pw else Color(0.35, 0.45, 0.65)
-	win_mat.emission_energy_multiplier = 1.6 if pw else 0.25 * moon
+	win_mat.emission = Color(1.0, 0.68, 0.32) if pw else Color(0.35, 0.45, 0.55)
+	win_mat.emission_energy_multiplier = lerpf(0.25, 1.5, G.night_factor()) if pw else 0.03 * moon # ohne Strom dunkles Glas
 	win_in.emission = Color(0.35, 0.45, 0.65).lerp(Color(0.72, 0.8, 0.82), day)
 	win_in.emission_energy_multiplier = lerpf(0.25 * moon, 1.0, day)
 	_update_monitors(pw)
@@ -562,7 +562,7 @@ func _update_views(dt: float, pw: bool) -> void:
 	(v["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 	v["ready"] = true
 	var m: ShaderMaterial = v["mat"]
-	m.set_shader_parameter("gain", lerpf(1.0, 3.2, G.night_factor()))
+	m.set_shader_parameter("gain", lerpf(1.0, 1.5, G.night_factor()))
 	m.set_shader_parameter("lamp", 1.0 if pw else 0.0)
 	m.set_shader_parameter("haze", haze[t[0]])
 
